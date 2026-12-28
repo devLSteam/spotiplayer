@@ -1,0 +1,606 @@
+import "fonts/Figtree_400Regular.ttf";
+import "fonts/Figtree_700Bold.ttf";
+import "fonts/Figtree_900Black.ttf";
+import { Feel, Haptics, Look, ScrollFeel } from "look.slint";
+
+export global Theme {
+    out property <color> background: #121212;
+    out property <color> bar: #000000;
+    out property <color> card: #1f1f1f;
+    out property <color> hover: #2a2a2a;
+    out property <color> field: #1f1f1f;
+    out property <color> divider: #ffffff1a;
+    out property <length> gap: 8px;
+    // The window has a side bar and most likely a mouse. Pages look at their own
+    // width for how they lay out what they show.
+    in-out property <bool> wide;
+    // Chosen by the user.
+    out property <color> accent: Look.accents[Look.accent];
+    out property <string> font: Look.fonts[Look.font];
+    out property <color> text: #ffffff;
+    out property <color> muted: #b3b3b3;
+    out property <color> error: #ff7b85;
+    out property <length> touch: 48px;
+    out property <duration> fade: 150ms;
+    // For things that move. They start fast, so the app feels quick.
+    out property <duration> motion: 280ms;
+    out property <easing> ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+// Fades and moves its content in, when it is created and when the key changes.
+export component Reveal inherits Rectangle {
+    in property <int> key;
+    in property <length> from-x;
+    in property <length> from-y;
+    // Runs after the target, which only ever counts up. So it can start over
+    // without having to go back first.
+    property <int> target;
+    property <float> phase;
+    animate phase { duration: Theme.motion; easing: Theme.ease; }
+    property <float> shown: clamp(1 - (root.target - root.phase), 0, 1);
+    function play() {
+        root.target += 1;
+        root.phase = root.target;
+    }
+    changed key => { root.play(); }
+    init => { root.play(); }
+    opacity: root.shown;
+    Rectangle {
+        x: (1 - root.shown) * root.from-x;
+        y: (1 - root.shown) * root.from-y;
+        width: 100%;
+        height: 100%;
+        @children
+    }
+}
+
+// Something is being loaded. Only exists as long as that takes, as it keeps
+// the screen busy.
+export component Pulse inherits Rectangle {
+    opacity: 0.35;
+    animate opacity { duration: 700ms; easing: ease-in-out; iteration-count: -1; direction: alternate; }
+    init => { root.opacity = 1; }
+    @children
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.text;
+    colorize: root.tint;
+    width: 20px;
+    height: 20px;
+}
+
+// Pill-shaped button.
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    // White, like the original's main text buttons.
+    in property <bool> primary: false;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> filled: root.primary || root.selected;
+    property <color> foreground: root.primary ? #000000 : root.selected ? #000000 : Theme.text;
+
+    height: Theme.touch;
+    min-width: layout.min-width;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    property <float> press: touch.pressed ? 1 : 0;
+    animate press { duration: 100ms; easing: ease-out; }
+
+    // The touch target is taller than the visible pill.
+    Rectangle {
+        width: parent.width - root.press * 4px;
+        height: 32px - root.press * 2px;
+        opacity: 1 - root.press * 0.25;
+        border-radius: 16px;
+        background: root.filled ? (touch.has-hover ? #f0f0f0 : #ffffff)
+            : touch.has-hover ? #333333 : #2a2a2a;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: root.filled ? Theme.muted : Theme.text;
+        animate background { duration: Theme.fade; }
+        layout := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            alignment: center;
+            if root.has-icon: VerticalLayout {
+                alignment: center;
+                Icon { source: root.icon; tint: root.foreground; width: 16px; height: 16px; }
+            }
+            Label {
+                text: root.text;
+                color: root.foreground;
+                font-weight: 700;
+                overflow: clip;
+            }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Haptics.play(Feel.tick); root.clicked(); }
+    }
+}
+
+export component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    // Shows that what it started is still going on.
+    in property <bool> working: false;
+    in property <length> size: Theme.touch;
+    in property <length> icon-size: 20px;
+    in property <color> tint: Theme.muted;
+    in property <Feel> feel: root.primary ? Feel.play : Feel.tick;
+    callback clicked();
+
+    width: root.size;
+    height: root.size;
+    opacity: root.enabled || root.working ? 1 : 0.4;
+    animate opacity { duration: Theme.fade; }
+    // Grows a little below the mouse and shrinks when pressed.
+    property <float> scale: touch.pressed ? 0.9 : root.primary && touch.has-hover ? 1.05 : 1;
+    animate scale { duration: 120ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: root.size * root.scale;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.primary ? (touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
+            : touch.has-hover ? Theme.hover : transparent;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.text;
+        animate background { duration: Theme.fade; }
+    }
+    if !root.working: Icon {
+        source: root.icon;
+        tint: root.primary ? #000000 : touch.has-hover && root.tint == Theme.muted ? Theme.text : root.tint;
+        width: root.primary ? root.size * 0.42 : root.icon-size;
+        height: self.width;
+        opacity: touch.pressed ? 0.7 : 1;
+        animate opacity { duration: Theme.fade; }
+    }
+    if root.working: Pulse {
+        width: root.icon-size;
+        height: self.width;
+        Icon { source: root.icon; tint: Theme.accent; width: 100%; height: 100%; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Haptics.play(root.feel); root.clicked(); }
+    }
+}
+
+export component Cover inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 40px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size > 80px ? 8px : 4px;
+    background: #333333;
+    clip: true;
+    // Fades in when it was loaded after the rest, but not when it was there
+    // from the start, such as after scrolling back.
+    property <float> loaded: root.source.width > 0 ? 1 : 0;
+    animate loaded { duration: Theme.motion; easing: ease-out; }
+    if root.loaded < 1: Icon {
+        source: @image-url("icons/music.svg");
+        tint: Theme.muted;
+        width: root.size * 0.4;
+        height: self.width;
+    }
+    if root.source.width > 0: Image {
+        source: root.source;
+        opacity: root.loaded;
+        width: 100%;
+        height: 100%;
+        image-fit: cover;
+    }
+}
+
+export component Progress inherits Rectangle {
+    in property <float> value;
+    in property <color> tint: Theme.accent;
+    height: 4px;
+    border-radius: 2px;
+    background: #4d4d4d;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-value: root.value;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        background: root.tint;
+        border-radius: 2px;
+        animate width { duration: 350ms; easing: ease-out; }
+    }
+}
+
+export component Field inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <InputType> input-type: InputType.text;
+    callback edited(string);
+    height: Theme.touch;
+    border-radius: 6px;
+    background: Theme.field;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.text : #3a3a3a;
+    animate border-color { duration: Theme.fade; }
+    clip: true;
+    Label {
+        x: 14px;
+        width: parent.width - 28px;
+        text: input.text == "" ? root.placeholder : "";
+        color: Theme.muted;
+    }
+    input := TextInput {
+        x: 14px;
+        width: parent.width - 28px;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.input-type;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: #000000;
+        edited => { root.edited(self.text); }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <string> text;
+    // Read aloud where no text is shown.
+    in property <string> label: root.text;
+    in property <bool> checked;
+    callback toggled();
+    height: Theme.touch;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+    HorizontalLayout {
+        spacing: 12px;
+        Label { text: root.text; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: root.checked ? Theme.accent : #535353;
+                animate background { duration: Theme.fade; }
+                Rectangle {
+                    x: root.checked ? 22px : 2px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: #ffffff;
+                    animate x { duration: 200ms; easing: Theme.ease; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            let feel = root.checked ? Feel.off : Feel.on;
+            root.toggled();
+            Haptics.play(feel);
+        }
+    }
+}
+
+// Draggable. Tells the new value once the finger is lifted.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <string> label;
+    in property <bool> knob: true;
+    // Three question marks in place of the knob.
+    in property <bool> questions;
+    in property <bool> accent;
+    // Follows every move instead of only the last.
+    in property <bool> live;
+    out property <bool> dragging: touch.pressed;
+    // Set by hand, as texts next to it depend on it.
+    out property <float> dragged;
+    function follow() { root.dragged = clamp(touch.mouse-x / touch.width, 0, 1); }
+    property <float> shown: root.dragging ? root.dragged : clamp(root.value, 0, 1);
+    callback changed-to(float);
+    // Like a wheel with small notches.
+    property <int> notch: round(root.dragged * 24);
+    changed notch => { if (root.dragging) { Haptics.play(Feel.step); } }
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.shown * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-action-increment => { root.changed-to(min(1, root.value + 0.05)); }
+    accessible-action-decrement => { root.changed-to(max(0, root.value - 0.05)); }
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffff4d;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.shown;
+            border-radius: 2px;
+            background: root.accent || (touch.has-hover && !root.knob) ? Theme.accent : #ffffff;
+        }
+    }
+    // The three detectives sign with these.
+    if root.questions: HorizontalLayout {
+        // The times next to it stay readable.
+        x: clamp(root.shown * parent.width - self.width / 2, 0px, parent.width - self.width);
+        width: self.preferred-width;
+        for tint in [#ffffff, #e30613, #2b86f0]: Text {
+            text: "?";
+            color: tint;
+            stroke: #000000b0;
+            stroke-width: 1px;
+            font-size: touch.pressed ? 25px : 21px;
+            font-weight: 900;
+            vertical-alignment: center;
+            animate font-size { duration: 100ms; }
+        }
+    }
+    if !root.questions && (root.knob || touch.has-hover || touch.pressed): Rectangle {
+        x: root.shown * parent.width - self.width / 2;
+        width: touch.pressed ? 14px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #ffffff;
+        animate width { duration: 100ms; }
+    }
+    // Taller than what is seen, as fingers are wide.
+    touch := TouchArea {
+        y: -8px;
+        height: parent.height + 16px;
+        mouse-cursor: pointer;
+        moved => {
+            root.follow();
+            if (root.live && self.pressed) { root.changed-to(root.dragged); }
+        }
+        pointer-event(event) => {
+            root.follow();
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                Haptics.play(Feel.tick);
+                root.changed-to(root.dragged);
+            }
+        }
+    }
+}
+
+export component BackButton inherits Rectangle {
+    in property <image> icon: @image-url("icons/arrow-left.svg");
+    in property <string> label: "Back";
+    in property <bool> plain;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: root.plain ? transparent : #00000066;
+    opacity: touch.pressed ? 0.6 : 1;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.icon; width: 24px; height: 24px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+// Text as large as it fits in one line. In the smallest size it takes two.
+export component Headline inherits Rectangle {
+    in property <string> text;
+    in property <length> largest: 88px;
+    in property <length> smallest: 32px;
+    property <length> fitting: root.width / max(1px, probe.preferred-width) * 98px;
+    property <length> size: clamp(root.fitting, root.smallest, root.largest);
+    property <bool> wraps: root.fitting < root.smallest;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    height: root.size * (root.wraps ? 2.4 : 1.2);
+    // With a place of its own, so that the size does not depend on itself.
+    probe := Text { x: 0; visible: false; text: root.text; font-size: 100px; font-weight: 900; }
+    Label { x: 0; width: 100%; height: 100%; text: root.text; font-size: root.size; font-weight: 900; wrap: root.wraps ? word-wrap : no-wrap; }
+}
+
+component SideArrow inherits Rectangle {
+    in property <bool> forward;
+    callback clicked();
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: touch.has-hover ? #3d3d3d : #2a2a2a;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: #000000a0;
+    accessible-role: button;
+    accessible-label: root.forward ? "Forward" : "Back";
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.forward ? @image-url("icons/chevron-right.svg") : @image-url("icons/chevron-left.svg"); width: 18px; height: 18px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Scrolls sideways: with a finger, the wheel and shift, or the arrows that show
+// below a mouse.
+export component SideScroll inherits Rectangle {
+    in property <length> content-width;
+    in property <length> step: 64px;
+    // How far an arrow goes.
+    in property <length> leap: root.width * 0.8;
+    // Middle of the arrows.
+    in property <length> arrow-y: root.height / 2;
+    out property <length> position: flick.content-x;
+    property <length> way: root.content-width - root.width;
+    function go(to: length) { flick.scroll-to({ x: clamp(to, 0px, root.way), y: 0px }, ScrollBehavior.smooth); }
+    hover := TouchArea {
+        enabled: Theme.wide;
+        width: 100%;
+        height: 100%;
+        flick := Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: root.content-width;
+            content-height: self.height;
+            flicked => { Haptics.moved(); }
+            ScrollFeel { position: flick.content-x; way: root.way; step: root.step; }
+            @children
+        }
+        if hover.has-hover && flick.content-x < -1px: SideArrow {
+            x: 4px;
+            y: root.arrow-y - 16px;
+            clicked => { root.go(-flick.content-x - root.leap); }
+        }
+        if hover.has-hover && root.way + flick.content-x > 1px: SideArrow {
+            x: parent.width - self.width - 4px;
+            y: root.arrow-y - 16px;
+            forward: true;
+            clicked => { root.go(-flick.content-x + root.leap); }
+        }
+    }
+}
+
+// A row that adds its song to the queue when it is pulled to the right.
+export component QueueSwipe inherits Rectangle {
+    in property <bool> enabled: true;
+    // How far the row went.
+    out property <length> offset: swipe.swiping && !root.from-edge ? max(0px, swipe.current-position.x - swipe.pressed-position.x) : 0px;
+    callback queued();
+    // There the system goes back.
+    property <bool> from-edge: swipe.absolute-position.x + swipe.pressed-position.x < 24px;
+    property <bool> far: root.offset > 88px;
+    changed far => { if (root.far && swipe.swiping) { Haptics.play(Feel.step); } }
+    animate offset { duration: swipe.swiping ? 0ms : 200ms; easing: Theme.ease; }
+    clip: root.offset > 0px;
+    if root.offset > 0px: Rectangle {
+        x: 0;
+        width: root.offset;
+        background: root.far ? Theme.accent : Theme.accent.darker(40%);
+        clip: true;
+        Icon { x: 24px; source: @image-url("icons/list-end.svg"); tint: #000000; width: 24px; height: 24px; }
+    }
+    swipe := SwipeGestureHandler {
+        enabled: root.enabled && !Theme.wide;
+        handle-swipe-right: true;
+        width: 100%;
+        height: 100%;
+        swiped => {
+            if (!root.from-edge && self.current-position.x - self.pressed-position.x > 88px) { root.queued(); }
+        }
+        Rectangle {
+            x: root.offset;
+            width: 100%;
+            height: 100%;
+            @children
+        }
+    }
+}
+
+// What comes from an edge of phones, but hangs below a button in wide windows.
+export component Floating inherits Rectangle {
+    in property <length> corners: 16px;
+    in property <color> base: Theme.card;
+    border-radius: Theme.wide ? 8px : root.corners;
+    background: Theme.wide ? #282828 : root.base;
+    drop-shadow-blur: Theme.wide ? 24px : 0px;
+    drop-shadow-offset-y: Theme.wide ? 8px : 0px;
+    drop-shadow-color: Theme.wide ? #00000080 : transparent;
+}
+
+// Everything on a page. Shows how far it is scrolled in wide windows, where that
+// can be dragged.
+export component PageScroll inherits Rectangle {
+    // Height of the rows that are felt.
+    in property <length> step: 64px;
+    in-out property <length> content-width <=> flick.content-width;
+    in-out property <length> content-height <=> flick.content-height;
+    in-out property <length> content-y <=> flick.content-y;
+    out property <length> visible-width: flick.width;
+    out property <length> visible-height: flick.height;
+    property <length> way: flick.content-height - flick.height;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-width: 100%;
+    preferred-height: 100%;
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        mouse-drag-pan-enabled: !Theme.wide;
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: root.way; step: root.step; }
+        @children
+    }
+    if Theme.wide && root.way > 1px: TouchArea {
+        property <length> room: self.height - 8px;
+        property <length> size: max(32px, self.room * root.height / flick.content-height);
+        property <length> from;
+        x: parent.width - self.width;
+        y: 0;
+        width: 12px;
+        height: 100%;
+        // Beside the thumb it jumps there.
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.from = self.mouse-y >= thumb.y && self.mouse-y <= thumb.y + thumb.height ? self.mouse-y - thumb.y : self.size / 2;
+                self.pull();
+            }
+        }
+        moved => { self.pull(); }
+        function pull() {
+            flick.content-y = -clamp((self.mouse-y - self.from - 4px) / (self.room - self.size), 0, 1) * root.way;
+        }
+        thumb := Rectangle {
+            x: parent.width - self.width - 2px;
+            y: 4px + (parent.room - parent.size) * clamp(-flick.content-y / root.way, 0, 1);
+            width: parent.has-hover || parent.pressed ? 8px : 4px;
+            height: parent.size;
+            border-radius: self.width / 2;
+            background: parent.pressed ? #ffffffb0 : parent.has-hover ? #ffffff80 : #ffffff40;
+            animate width, background { duration: Theme.fade; }
+        }
+    }
+}

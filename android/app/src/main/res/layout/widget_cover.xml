@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/WidgetSurface">
+
+    <ImageView
+        android:id="@+id/widget_cover"
+        style="@style/WidgetFill" />
+
+    <ImageView
+        style="@style/WidgetTint"
+        android:src="@drawable/widget_shade" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title"
+                style="@style/WidgetText.Title"
+                android:text="@string/widget_example_title" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                style="@style/WidgetText"
+                android:text="@string/widget_example_artist"
+                android:textColor="#FFE0E0E0" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_previous"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/previous"
+            android:src="@drawable/widget_previous"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/widget_play"
+            style="@style/WidgetPlay" />
+
+        <ImageView
+            android:id="@+id/widget_next"
+            style="@style/WidgetButton"
+            android:contentDescription="@string/next"
+            android:src="@drawable/widget_next"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

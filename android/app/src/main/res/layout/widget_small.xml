@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/WidgetSurface">
+
+    <ImageView
+        android:id="@+id/widget_cover"
+        style="@style/WidgetFill" />
+
+    <ImageView
+        style="@style/WidgetTint"
+        android:src="@drawable/widget_shade" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/widget_titles"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_title"
+                style="@style/WidgetText.Title"
+                android:text="@string/widget_example_title" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                style="@style/WidgetText"
+                android:text="@string/widget_example_artist"
+                android:textColor="#FFE0E0E0" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_play"
+            style="@style/WidgetPlay"
+            android:layout_marginHorizontal="8dp" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,94 @@
+// How the app looks.
+export global Look {
+    out property <[color]> accents: [#1ed760, #35d0ba, #5aa9ff, #a78bfa, #ff7eb6, #ff7a70, #ff9f45, #ffd54a, #ffffff];
+    out property <[string]> accent-names: ["Green", "Teal", "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "White"];
+    in property <int> accent;
+    in property <[string]> fonts: ["Figtree"];
+    in property <int> font;
+    // Where the fonts of the user begin.
+    in property <int> own-from;
+    in property <bool> lively: true;
+    in property <bool> canvas: true;
+    // How fast the app is; empty while hidden.
+    in property <string> stats;
+    // Pictures per second the display can show, the first is for the system to
+    // decide. Empty if there is no choice.
+    in property <[int]> rates;
+    in property <int> rate;
+    callback set-rate(int);
+    callback toggle-stats();
+    callback set-accent(int);
+    callback set-font(int);
+    callback add-font();
+    callback remove-font(int);
+    callback toggle-lively();
+    callback toggle-canvas();
+}
+
+// What the phone feels like when something is touched.
+export enum Feel {
+    tick,
+    play,
+    pause,
+    next,
+    previous,
+    like,
+    unlike,
+    on,
+    off,
+    hold,
+    // Passing a place while dragging.
+    step,
+    drop,
+    done,
+    fail,
+    // A row that scrolls by, and the end of a list.
+    row,
+    edge,
+}
+
+export global Haptics {
+    in property <bool> on: true;
+    callback toggle();
+    callback play(Feel);
+    // 0 is light, 2 is strong.
+    in property <int> strength: 1;
+    callback set-strength(int);
+    in property <bool> scrolling: true;
+    callback toggle-scrolling();
+    // A finger moves a list.
+    callback moved();
+}
+
+// Lets the rows of a list be felt while a finger scrolls it.
+export component ScrollFeel inherits Rectangle {
+    in property <length> position;
+    // How far it can go.
+    in property <length> way;
+    in property <length> step: 64px;
+    width: 0px;
+    height: 0px;
+    property <int> passed: floor(-root.position / root.step);
+    property <bool> at-edge: root.way > 0px && (root.position >= 0px || -root.position >= root.way - 1px);
+    changed passed => { if (!root.at-edge) { Haptics.play(Feel.row); } }
+    changed at-edge => { if (root.at-edge) { Haptics.play(Feel.edge); } }
+}
+
+// Pulling down what is in it closes it. It stays where it is itself and only
+// says how far its content has to move, as it measures from its own corner.
+export component PullDown inherits SwipeGestureHandler {
+    // Nothing in it could be scrolled up instead.
+    in property <bool> ready: true;
+    // From this part at the top it can always be pulled.
+    in property <length> head: 0px;
+    // At the right, where rows are grabbed to move them.
+    in property <length> grips: 0px;
+    callback closed();
+    property <length> way: root.current-position.y - root.pressed-position.y;
+    out property <length> pulled: root.swiping ? max(0px, root.way) : 0px;
+    animate pulled { duration: root.swiping ? 0ms : 200ms; easing: ease-out; }
+    property <bool> far: root.way > 64px;
+    changed far => { if (root.swiping) { Haptics.play(Feel.step); } }
+    handle-swipe-down: (root.ready && root.pressed-position.x < root.width - root.grips) || root.pressed-position.y < root.head;
+    swiped => { if (root.far) { Haptics.play(Feel.drop); root.closed(); } }
+}

@@ -1,0 +1,41 @@
+plugins {
+    id "com.android.application" version "8.13.2"
+}
+
+// The version of the Rust workspace is the single source of truth.
+def appVersion = (file("../../Cargo.toml").text =~ /(?m)^version = "(.+)"/)[0][1]
+def (major, minor, patch) = appVersion.tokenize(".")*.toInteger()
+
+android {
+    namespace "app.spotidownloader"
+    compileSdk 35
+    defaultConfig {
+        applicationId "app.spotidownloader"
+        minSdk 29
+        targetSdk 35
+        versionName appVersion
+        versionCode major * 10000 + minor * 100 + patch
+    }
+    signingConfigs {
+        debug {
+            // Releases always use the same key, otherwise an update could not be
+            // installed over the previous version.
+            def keystore = System.getenv("ANDROID_KEYSTORE")
+            if (keystore) {
+                storeFile file(keystore)
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // For sideloading only; a store build would need another key.
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // build.sh puts the Rust library into src/main/jniLibs.
+}

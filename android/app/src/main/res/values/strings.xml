@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">spotidownloader</string>
+    <string name="channel_name">Downloads</string>
+    <string name="choose_browser">Log in with</string>
+    <string name="finished_channel_name">Finished downloads</string>
+    <string name="no_file_manager">No file manager found</string>
+    <string name="no_browser">No browser found</string>
+    <string name="playback_channel_name">Playback</string>
+    <string name="previous">Previous</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="widget_description">What is playing, with buttons</string>
+    <string name="widget_idle">Tap to open</string>
+    <string name="open_on_phone">Open spotidownloader on your phone once</string>
+    <string name="queue">Queue</string>
+</resources>

@@ -1,0 +1,195 @@
+import { Action, Entry, Shelf, Track } from "types.slint";
+
+export enum Page { home, search, library, collection, artist, board, recent, listening, downloads, settings }
+
+// What listeners have long asked Spotify for.
+export global Wishes {
+    in property <bool> hide-podcasts;
+    callback toggle-podcasts();
+    // Songs and artists that never play.
+    in property <[string]> blocked;
+    callback unblock(int);
+}
+
+// Settings, statistics and blocked songs in one file.
+export global Backup {
+    callback save();
+    callback restore();
+}
+
+// Categories, profiles, friends and credits: what the page of them shows.
+export global Board {
+    // Of the search page. The colors are in the same order.
+    in property <[Entry]> categories;
+    in property <[color]> category-tints;
+    callback load-categories();
+
+    in property <string> title;
+    in property <string> note;
+    // The round picture of somebody.
+    in property <bool> person;
+    in property <image> cover;
+    in property <color> tint: #333333;
+    in property <[Action]> actions;
+    in property <bool> loading;
+    in property <string> problem;
+    in property <[Entry]> tiles;
+    in property <[color]> tile-tints;
+    in property <[Shelf]> shelves;
+    in-out property <length> y;
+    callback act(string);
+}
+
+// What the pages of phones show and do. Set from Rust.
+export global Client {
+    // Of the account.
+    in property <string> name;
+    in property <string> initial;
+    in-out property <image> picture;
+    in-out property <bool> signed-in;
+
+    in-out property <int> home-filter;
+    in property <[Entry]> tiles;
+    in property <[Shelf]> shelves;
+
+    in property <[Entry]> library;
+    // The opened folder of playlists, or "".
+    in property <string> folder;
+    in property <string> folder-name;
+    // "Playlist", "Album" and so on, or "" for all.
+    in-out property <string> filter;
+    in-out property <string> library-query;
+    in-out property <bool> library-search;
+    in-out property <bool> grid;
+    // 0 is recent, 1 recently added, 2 by name and 3 by artist or owner.
+    in-out property <int> sort;
+    in property <bool> syncing;
+
+    in-out property <string> query;
+    // The cursor should go to the search.
+    in-out property <bool> typing;
+    // Counts how often a field was left, so that the keys work again.
+    out property <int> left;
+    public function leave-field() { root.left += 1; }
+    in property <bool> searching;
+    in property <string> search-note;
+    in property <[Entry]> found;
+    in property <[Track]> found-tracks;
+    in property <[Entry]> searches;
+    in-out property <int> search-filter;
+
+    in property <[Entry]> recent;
+
+    in property <string> artist-uri;
+    // Of the list with the popular songs.
+    in property <int> artist-list;
+    in property <string> artist;
+    in property <image> artist-cover;
+    in property <color> artist-tint: #333333;
+    in property <string> artist-about;
+    in property <bool> artist-followed;
+    in property <bool> artist-loading;
+    in property <string> artist-note;
+    in property <[Track]> artist-tracks;
+    in property <[Shelf]> artist-shelves;
+
+    // The opened list is in the library of the account.
+    in property <bool> open-saved;
+    // The opened album is an audio drama, where the user is in it, and where
+    // they were before they jumped.
+    in property <bool> drama;
+    in property <string> drama-at;
+    in property <string> drama-back;
+    callback drama-restart();
+    callback drama-undo();
+    // It is one that can be added there.
+    in property <bool> open-can-save;
+
+    // Which tab is lit: Home, Search or Your Library.
+    in property <int> tab;
+    in-out property <bool> drawer;
+    in-out property <bool> create;
+
+    // Where pages were scrolled to, for coming back.
+    in-out property <length> home-y;
+    in-out property <length> library-y;
+    in-out property <length> search-y;
+
+    // The field to search in the opened list is there.
+    in-out property <bool> finding;
+    // The user moves tracks of the opened list.
+    in-out property <bool> editing;
+    // The about text of a podcast instead of its episodes.
+    in-out property <bool> show-about;
+
+    callback switch-tab(int);
+    callback back();
+    // Of the playlist with this address, if it is an own one.
+    callback change-cover(string);
+    callback visit(Page);
+    callback share-open();
+    callback open(Entry);
+    callback play(Entry);
+    callback menu(Entry);
+    callback show-home();
+    callback show-library();
+    callback search(string);
+    callback filter-search(int);
+    callback forget-searches();
+    callback follow-artist();
+    callback artist-menu();
+    callback save-open();
+    callback open-artist-of(int);
+    callback show-recent();
+    callback refresh();
+    callback new-playlist();
+    callback new-folder();
+    callback start-jam();
+    // Whether links to Spotify open here, if the system tells.
+    in property <bool> links-known;
+    in property <bool> links-here;
+    callback choose-links();
+    callback look-at-links();
+    callback start-blend();
+    // The page with this address, or the own profile without one.
+    callback open-page(string);
+    // Nothing of what plays is remembered or shown to others.
+    in property <bool> private;
+    callback toggle-private();
+    callback show-drawer();
+    callback folder-menu();
+    callback close-folder();
+    callback paste-link();
+    // Filters the tracks of the opened list.
+    callback find-tracks(string);
+    // The menu with the orders for the opened list.
+    callback sort-open();
+    // Adds the song or episode with this address to the queue.
+    callback enqueue(string);
+    callback move-track(int, int);
+}
+
+// The settings of the player.
+export global Sound {
+    out property <[string]> qualities: ["Low", "Normal", "Very high", "Lossless"];
+    in property <int> wifi;
+    in property <int> mobile;
+    in property <bool> normalise;
+    out property <[string]> caches: ["Off", "500 MB", "2 GB", "5 GB"];
+    in property <int> cache;
+    out property <[string]> crossfades: ["Off", "3 s", "6 s", "9 s", "12 s"];
+    in property <int> crossfade;
+    out property <[string]> presets: ["Flat", "Bass", "Treble", "Voice", "Loudness", "Soft"];
+    // -1 if the user chose something else.
+    in property <int> preset;
+    out property <[string]> bands: ["60 Hz", "150 Hz", "400 Hz", "1 kHz", "2.4 kHz", "15 kHz"];
+    // In decibels, from -12 to 12.
+    in property <[float]> gains;
+    callback set-crossfade(int);
+    callback set-preset(int);
+    callback set-gain(int, float);
+    callback set-wifi(int);
+    callback set-mobile(int);
+    callback toggle-normalise();
+    callback set-cache(int);
+}

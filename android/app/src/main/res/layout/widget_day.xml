@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:paddingHorizontal="2dp">
+
+    <ImageView
+        android:id="@+id/widget_bar"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_bar" />
+
+    <TextView
+        android:id="@+id/widget_day_name"
+        style="@style/WidgetText"
+        android:layout_marginTop="3dp"
+        android:ellipsize="none"
+        android:gravity="center"
+        android:textSize="10sp" />
+</LinearLayout>

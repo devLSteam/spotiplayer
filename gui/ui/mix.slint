@@ -1,0 +1,121 @@
+import { Feel, Haptics } from "look.slint";
+import { Icon, Label, Pill, Theme } from "theme.slint";
+import { Sheet } from "sheet.slint";
+
+// What rows of a list that is mixed show about a song.
+export struct MixSong {
+    bpm: string,
+    // Such as "9A", with its color.
+    key: string,
+    tint: color,
+}
+
+export global Mix {
+    // Counts up when an answer of the callbacks below has changed.
+    in property <int> version;
+    pure callback is-on(string, int) -> bool;
+    pure callback is-sorted(string, int) -> bool;
+    pure callback song(string, int) -> MixSong;
+    // How the first song goes over into the second.
+    pure callback transition(string, string, int) -> string;
+    callback toggle();
+    callback sort();
+    callback choose(string, string);
+    // Between two rows.
+    out property <length> gap: 44px;
+}
+
+export component MixChips inherits HorizontalLayout {
+    in property <string> list;
+    in property <bool> brief;
+    property <bool> on: Mix.is-on(root.list, Mix.version);
+    spacing: 8px;
+    alignment: start;
+    Rectangle {
+        width: chip.min-width + 8px;
+        height: Theme.touch;
+        // Shines like metal.
+        if root.on: Rectangle {
+            height: 40px;
+            border-radius: 20px;
+            background: @linear-gradient(100deg, #ffffff 0%, #8c8c8c 22%, #f4f4f4 45%, #6e6e6e 68%, #ffffff 100%);
+            Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: 36px; border-radius: 18px; background: Theme.background; }
+        }
+        chip := Pill {
+            x: 4px;
+            width: self.min-width;
+            text: "Mix";
+            accessible-label: root.on ? "Mix, on" : "Mix";
+            icon: @image-url("icons/sliders-horizontal.svg");
+            has-icon: true;
+            clicked => { Haptics.play(root.on ? Feel.unlike : Feel.like); Mix.toggle(); }
+        }
+    }
+    if root.on && !root.brief: Pill {
+        text: "Sort for mixing";
+        selected: Mix.is-sorted(root.list, Mix.version);
+        clicked => { Haptics.play(Feel.tick); Mix.sort(); }
+    }
+}
+
+// Tempo, key and, on phones, the length at the end of a row.
+export component MixFacts inherits VerticalLayout {
+    in property <string> uri;
+    in property <string> duration;
+    in property <bool> compact;
+    property <MixSong> song: Mix.song(root.uri, Mix.version);
+    alignment: center;
+    spacing: 4px;
+    if root.compact: Label { text: root.song.bpm; font-size: 13px; horizontal-alignment: right; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 6px;
+        if !root.compact: Label { text: root.song.bpm; color: Theme.muted; }
+        if root.song.key != "": Rectangle {
+            width: 28px;
+            height: 20px;
+            border-radius: 4px;
+            background: root.song.tint;
+            Label { width: 100%; height: 100%; text: root.song.key; font-size: 12px; font-weight: 700; color: #000000; horizontal-alignment: center; overflow: clip; }
+        }
+        if root.compact: Label { text: root.duration; font-size: 13px; color: Theme.muted; }
+    }
+}
+
+// Between two songs, on a line through the middle of their covers.
+export component MixPill inherits Rectangle {
+    in property <string> from;
+    in property <string> to;
+    in property <length> line;
+    property <string> text: Mix.transition(root.from, root.to, Mix.version);
+    height: Mix.gap;
+    accessible-role: button;
+    accessible-label: "Transition: " + root.text;
+    accessible-action-default => { touch.clicked(); }
+    Rectangle { x: root.line - 1px; width: 2px; background: #ffffff1f; }
+    Rectangle {
+        x: root.line - 16px;
+        width: inside.min-width;
+        height: 32px;
+        border-radius: 8px;
+        background: touch.pressed ? #3a3a3a : touch.has-hover && Theme.wide ? #333333 : #242424;
+        inside := HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/sparkles.svg"); tint: Theme.accent; width: 16px; height: 16px; } }
+            Label { text: root.text; font-size: 13px; overflow: clip; }
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/chevron-right.svg"); tint: Theme.muted; width: 14px; height: 14px; } }
+        }
+        touch := TouchArea {
+            y: -6px;
+            height: Mix.gap;
+            mouse-cursor: pointer;
+            clicked => {
+                Haptics.play(Feel.tick);
+                Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height);
+                Mix.choose(root.from, root.to);
+            }
+        }
+    }
+}

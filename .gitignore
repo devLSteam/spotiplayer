@@ -1,0 +1,18 @@
+# Build artifacts
+/target
+/build
+/build-gui
+/dist
+/dist-gui
+/*.spec
+__pycache__/
+
+# Downloaded music (user output)
+/downloads
+/music
+
+# Android build output
+/android/.gradle
+/android/build
+/android/app/build
+/android/app/src/main/jniLibs

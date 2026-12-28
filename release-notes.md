@@ -1,0 +1,167 @@
+The app on Windows and Linux can now do what the one on phones can. New for all: Mix, audio dramas, and a Jam that is easier to join.
+
+## New in 2.3.0
+**Everywhere**
+- Mix: songs of a playlist go into each other on the beat, chosen by tempo and key. Every transition can be changed, and playlists can be sorted for it. Off by default
+- Audio dramas: the app remembers the place in every episode, also when music plays in between. "Continue listening" on Home, one bar for the whole story, 15 seconds back and forward, and a sleep timer until the end of the episode. Found by itself, or turned on in the menu of an album
+- Jam with a code and a link to invite others, a list of who takes part, and settings for the host. Still an experiment, as Spotify does not document how it works
+- The pause between downloads can be chosen: off, 3-5, 10-20 or 30-60 seconds
+- Friends are shown with their names
+- More swiping: menus and pages close downwards, and a song swiped to the right gets into the queue
+- Failed downloads are always tried again, with growing waits of up to five minutes
+
+**Android**
+- Eight widgets for the home screen
+- Links to a Jam can open in the app. Android 12 and newer ask for it once, in Settings
+
+**Windows and Linux**
+- The pages of the phone app, laid out for wide windows: sound studio, 3D sound, lyrics, statistics, recap, profiles and more
+- Mini player (Ctrl+M)
+- Media keys and the controls of the system
+- `spotify:` links can open in the app, and it runs only once
+- Canvas videos
+- The classic app and the Python GUI are gone. The app and the command line program do all they did
+
+## New in 2.2.0
+**Android**
+- Sound studio: slowed + reverb, nightcore and concert hall at a tap, or tempo, pitch and reverb by hand while the music plays
+- 3D sound for headphones: the music circles around your head. Move it with a finger, throw it to make it spin, or draw its path
+- The player moves with the music, and phones can vibrate to the beat (in the sound studio)
+- Your listening has diagrams for everything: over time, by hour and weekday, day by day, top songs, artists, albums and lists, tempo, streaks and discoveries, for 7 days up to all time
+- Your recap, whenever you want and for any of these times: as cards that play one after the other, the last one to save as a picture
+- Add the streaming history that Spotify sends on request, and the statistics go back to your first song
+- All statistics stay on the device
+- Far less text to explain what is obvious
+
+## New in 2.1.1
+**Fixed**
+- The bar for the position no longer lets go when the finger also moves up or down, which jumped back without seeking. It is easier to hit, too
+- After seeking, the bar and the lyrics wait for the music instead of running ahead or jumping back
+- Going back to the previous song moves the cover in from the left
+
+## New in 2.1.0
+**Android**
+- Lossless: a fourth streaming quality, for Wi-Fi and mobile data separately. About 7 MB a minute. Songs without it play at 320 kbit/s
+- Search shows all of Spotify's categories, each with its own page
+- Pin playlists, albums, artists and shows to the top of Your Library
+- Private session, in the menu on the left: for 6 hours nothing gets into the history, the statistics or what others see. Playlists can also be left out of your taste
+- Playlists with others: invite people, choose who can listen or add songs, show them on your profile
+- The credits of a song: who wrote, sang and produced it
+- Profiles with followers and public playlists, following people, what friends listen to, and Blend
+- Canvas: moving pictures behind the player. Can be turned off
+- Save a cover as a picture: hold it in the player, or use the menu of a song, an album or a playlist
+- Audiobooks with their chapters, in the library and in search
+- Crossfade up to 12 seconds, songs without a gap between them, and an equalizer
+- A widget for the home screen
+- Folders for playlists, the same as in the original
+- The cover of an own playlist can be changed: tap it
+- Playlists can be kept offline: new songs are downloaded by themselves
+- The volume of other Connect devices can be set
+- Songs and artists that shall never play, and podcasts can be hidden
+- "Your listening": minutes, top artists and top songs. Counted and kept on the phone only
+- Songs that are in a playlist more than once can be removed
+- Much more haptic feedback: every button, the rows and ends of lists while scrolling, finished downloads and errors. Light, medium or strong, and also on phones with simpler motors
+- The frame rate can be chosen in Settings, from what the display can show
+- Several devices in one Wi-Fi play in time with each other: one plays, the others are its speakers. In the menu for devices and the one for the Jam. Only the first one needs music from Spotify. While it is on, anyone in the same Wi-Fi can listen and use pause and skip
+- Android Auto: playlists, albums, artists, the queue and voice search
+- The tempo and key of a song in the player, and playlists can be sorted by tempo, title or artist. The numbers come from Spotify; without them the app counts the beats itself and shows "≈"
+- Smart Shuffle: songs that fit are mixed into a playlist while it plays
+- Settings, statistics and blocked songs can be saved in one file and restored from it. The sign-in is not in it
+- Jam, as an experiment: start one, invite, join and leave. Spotify does not document how, so it may not work
+- What was opened before is there at once and also without a connection: playlists, albums, artists, lyrics. The next covers are loaded ahead, and up to a minute of the music
+
+**Fixed**
+- Lyrics no longer break differently once a line is sung, which made them jump and overlap
+- The text about an artist in the player is short and opens with "See more"
+- Bigger buttons in the small player, closer together
+- Swiping sideways through albums no longer moves the page up and down
+- The menu on the left shows the name of the account instead of the app
+- Swiping back in the library opened the playlist under the finger
+- Swiping over the cover jumped back instead of changing the song
+
+## New in 2.0.0
+The Android app is now a full player. Everything it could do before is still there: sign-in, settings, library and downloads are taken over when it is installed over an older version.
+
+**Android**
+- Plays songs, albums, playlists, artists and podcasts, streamed or from your downloads, with queue, shuffle, repeat, notification, lock screen and headset buttons
+- Home, Search and Your Library like in the original, with the library of your account
+- Big player with lyrics, artist, queue and swiping between songs
+- Like songs, follow artists and podcasts, create, rename, sort and delete playlists
+- Sleep timer, speed for podcasts, streaming quality for Wi-Fi and mobile data, same volume for all songs
+- Spotify Connect: move the music to other devices and back, and control it there
+- Spicy lyrics: moving colors, and words that fill up as they are sung. Spotify only tells when lines begin, so the time of each word is estimated. Can be turned off
+- Haptic feedback, which can be turned off
+- Your own fonts and nine colors, in Settings
+- Names in any writing, with emoji
+- The notification and the player of the system show the logo of the app
+- Tapping the version in Settings five times shows frame rate, memory and processor load
+
+**Windows and Linux**
+- The new app plays music, too, and has the same fonts and colors. It stays a downloader first
+- The classic app, the command line program and the Python GUI work as before
+
+**Fixed**
+- A file that makes no progress is given up on after three attempts again
+
+## New in 1.6.0
+- An album cover is fetched once per album instead of once per track, so downloading an album is quicker and asks Spotify less
+- Finished files are tagged by renaming instead of copying, which halves the disk work of every download
+- Stop now also interrupts the waits between retries and the waits for an audio key, instead of finishing them first
+- A track Spotify keeps refusing is now also capped at 30 attempts in total, so one bad track cannot hold a download forever
+- An album, playlist or track that Spotify does not know is reported as “Requested entity was not found” instead of the puzzling “expected an entry to exist in data”
+- The example album id in the help and the README now points at a real album (Daft Punk – Discovery)
+
+## New in 1.5.0
+- Links to artists load all their albums and singles, each in its own folder; links to podcasts load all episodes; "Liked Songs" loads your liked songs
+- One button looks for new tracks in all playlists, artists and podcasts of the library and downloads only those
+- Interrupted downloads go on where they stopped, also after closing the app. If the connection is lost, the apps wait for it
+- Long playlists show all titles and covers quickly, with far fewer requests to Spotify
+- If Spotify asks for fewer requests, the apps take a break of 2, 5 and then 15 minutes, and stop after that
+- Files that Spotify keeps refusing a key for are reported as failed, and after three in a row the downloads stop
+- All failed tracks can be tried again at once, and single tracks can be selected for the download
+- The library can be searched
+- The new app moves: pages, menus and the download bar slide and fade, covers fade in, buttons react to being pressed
+- The quality can be limited to 320, 160 or 96 kbit/s, and the apps show the expected size before the download (`-q` on the command line)
+- The library is grouped into what is downloading, not finished and downloaded
+- Tracks that are already there are skipped, so downloading a playlist again only fetches what is new (`-a` downloads anyway)
+- The library is remembered after closing the app
+- Playlists get a `.m3u8` file that keeps the order of the tracks
+- Folders and file names can be chosen, such as `{artist}/{album}/{number} {title}` (`-p` on the command line)
+- Lyrics are saved if Spotify has any: in the tags, and time-synced ones also as a `.lrc` file
+- The apps can open the folder of an album or playlist, show a notification when everything is downloaded, and warn before a download that will probably not fit on the disk
+- Year and ISRC are written into the tags, and the genre if Spotify sends one
+- The phone layout is closer to the original: colours behind the status bar, a back button, menus from the bottom
+- Artists that Spotify lists twice are named once
+- Android: a setting downloads on Wi-Fi only
+- Android: links can be shared from Spotify to the app. Playlist and `.lrc` files need a folder chosen in Settings
+- Android: another fix for the sign-in, which failed with "invalid credentials" or "BAD_REQUEST"
+
+## New in 1.4.0
+- The album cover is now always embedded in the audio files; the command line program had tag writing turned off until now
+- Downloading an album saves `cover.jpg` or `cover.png` next to the audio, so players that look for an image in the folder can use it (on Android only in a folder chosen in Settings)
+- A stalled download fails sooner and is retried sooner: the wait for a stuck CDN connection is shortened from a minute to half a minute
+- A new option pauses a random 3-5 seconds between tracks, so Spotify does not rate-limit the downloads: `-d` on the command line, a toggle in the apps (on by default there), a checked box in the Python GUI
+- Corrupt files are gone: when Spotify refuses an audio key (the usual reason a file comes out undecrypted), the key is asked for again with growing waits, and every finished file is checked and replaced when it turns out to be garbage or short
+- Every app now shows the download speed and an estimate of the time left
+- Album and single folders are now named after the artist as well, e.g. `Yeat - Lyzr` instead of just `Lyzr`
+
+## Which file?
+| System | App | Command line |
+|---|---|---|
+| Windows x64 | `spotidownloader-app-windows-x64.exe` | `spotidownloader-windows-x64.exe` |
+| Linux x64 | `spotidownloader-x86_64.AppImage` | `spotidownloader-linux-x64` |
+| Android 10+ (arm64) | `spotidownloader-android-arm64.apk` | |
+
+## New since 1.2.0 (1.3 included)
+- Preview with covers, progress per track, stop and retry
+- Title, artist, album and cover are written into the files (new and classic app)
+- Settings are remembered
+- Short links (`spotify.link`) work
+- Linux: the apps of 1.3.1 and the Python GUI of 1.3.0 and 1.3.1 did not start on systems with an older glibc, such as Ubuntu 24.04
+- 24-bit FLAC files are saved as `.flac`
+- Unfinished downloads are kept apart in the folder `.spotidownloader`; what nobody continues is removed after a week
+
+## Good to know
+- Spotify Premium is required
+- The Linux files need glibc 2.39 or newer (Ubuntu 24.04, Debian 13)
+- The Linux command line program uses the system TLS library (`libssl3`), which ships with most distributions; the AppImage carries its own

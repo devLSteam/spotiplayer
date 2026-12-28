@@ -1,0 +1,42 @@
+//! Shared logic of the spotidownloader front ends.
+//!
+//! Reuses the vendored librespot fork that spotifast runs on: the same
+//! session, audio-key and `AudioDecrypt` pipeline the player uses, except the
+//! decrypted bytes are written to a file instead of being fed to the decoder.
+//!
+//! Nothing in here prints or terminates the process: failures are returned as
+//! [`Error`] and progress is reported as [`Event`]s.
+
+pub mod auth;
+pub mod browse;
+pub mod canvas;
+pub mod categories;
+mod client;
+pub mod connect;
+pub mod credits;
+pub mod download;
+mod error;
+pub mod folders;
+pub mod format;
+mod http;
+pub mod jam;
+mod lyrics;
+pub mod naming;
+pub mod people;
+mod pins;
+pub mod playlist;
+pub mod settings;
+pub mod sharing;
+pub mod studio;
+mod tags;
+pub mod tempo;
+pub mod uri;
+mod web;
+
+pub use client::{connect, AudioCache, Client, Collection, Details, Job, KeyClaim, Known};
+pub use download::{pace_delay, Event, EventSink, Lookup, Options, Saved};
+pub use error::{Error, Result};
+pub use format::{FormatPreference, Offer, Quality};
+pub use http::{fetch_image, online};
+pub use lyrics::{guess_words, Line, Word};
+pub use tokio_util::sync::CancellationToken;

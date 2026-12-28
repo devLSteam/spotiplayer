@@ -1,0 +1,52 @@
+[package]
+name = "spotidownloader-core"
+version.workspace = true
+edition.workspace = true
+description = "Sign-in, metadata and download logic shared by the spotidownloader front ends"
+
+[features]
+default = ["native-tls"]
+# Exactly one TLS backend must be enabled. native-tls uses the system stack;
+# rustls needs no system OpenSSL (Android).
+native-tls = [
+    "librespot-core/native-tls",
+    "librespot-audio/native-tls",
+    "librespot-metadata/native-tls",
+    "ureq/native-tls",
+]
+rustls = [
+    "librespot-core/rustls-tls-webpki-roots",
+    "librespot-audio/rustls-tls-webpki-roots",
+    "librespot-metadata/rustls-tls-webpki-roots",
+    "ureq/rustls",
+    "dep:rustls",
+]
+
+[dependencies]
+# The vendored librespot fork that spotifast uses (rev 87687cb), copied into
+# vendor/ so this repository is self-contained.
+librespot-core = { path = "../vendor/librespot/core", default-features = false }
+librespot-audio = { path = "../vendor/librespot/audio", default-features = false }
+librespot-protocol = { path = "../vendor/librespot/protocol", default-features = false }
+librespot-metadata = { path = "../vendor/librespot/metadata", default-features = false }
+
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+http = "1"
+lofty = "0.22"
+log = "0.4"
+protobuf = "3.7"
+rand = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+tokio-util = "0.7"
+ureq = { version = "3", default-features = false }
+urlencoding = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["test-util"] }

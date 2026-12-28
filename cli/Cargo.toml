@@ -1,0 +1,16 @@
+[package]
+name = "spotidownloader"
+version.workspace = true
+edition.workspace = true
+description = "Download Spotify tracks, episodes, playlists and albums as audio files using librespot (the engine behind spotifast)"
+
+[features]
+default = ["native-tls"]
+native-tls = ["spotidownloader-core/native-tls"]
+rustls = ["spotidownloader-core/rustls"]
+
+[dependencies]
+spotidownloader-core = { path = "../core", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }

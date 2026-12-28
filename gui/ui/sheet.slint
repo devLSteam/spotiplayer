@@ -1,0 +1,159 @@
+import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
+import { Cover, Floating, Icon, Label, Slider, Theme } from "theme.slint";
+import { Action } from "types.slint";
+
+// Icons for menus that Rust puts together.
+export global Icons {
+    out property <image> download: @image-url("icons/circle-arrow-down.svg");
+    out property <image> retry: @image-url("icons/rotate-ccw.svg");
+    out property <image> queue: @image-url("icons/list-end.svg");
+    out property <image> add: @image-url("icons/circle-plus.svg");
+    out property <image> added: @image-url("icons/check-badge.svg");
+    out property <image> add-to-list: @image-url("icons/list-plus.svg");
+    out property <image> list: @image-url("icons/list-music.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> minus: @image-url("icons/minus.svg");
+    out property <image> timer: @image-url("icons/timer.svg");
+    out property <image> radio: @image-url("icons/radio.svg");
+    out property <image> album: @image-url("icons/disc-3.svg");
+    out property <image> artist: @image-url("icons/user.svg");
+    out property <image> share: @image-url("icons/share-2.svg");
+    out property <image> computer: @image-url("icons/monitor.svg");
+    out property <image> phone: @image-url("icons/smartphone.svg");
+    out property <image> tv: @image-url("icons/tv.svg");
+    out property <image> speaker: @image-url("icons/speaker.svg");
+    out property <image> close: @image-url("icons/x.svg");
+    out property <image> block: @image-url("icons/ban.svg");
+    out property <image> people: @image-url("icons/people.svg");
+    out property <image> picture: @image-url("icons/image.svg");
+    out property <image> edit: @image-url("icons/pencil.svg");
+    out property <image> grip: @image-url("icons/arrow-down-up.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> select: @image-url("icons/list-checks.svg");
+    out property <image> remove: @image-url("icons/trash-2.svg");
+    out property <image> format: @image-url("icons/file-music.svg");
+    out property <image> book: @image-url("icons/book.svg");
+    out property <image> pin: @image-url("icons/pin.svg");
+    out property <image> lock: @image-url("icons/lock.svg");
+    out property <image> mix: @image-url("icons/sliders-horizontal.svg");
+    out property <image> auto: @image-url("icons/sparkles.svg");
+    out property <image> quality: @image-url("icons/audio-lines.svg");
+}
+
+// The menu of a track or a list. Its content comes from Rust.
+export global Sheet {
+    in property <bool> open;
+    in property <image> cover;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[Action]> actions;
+    // Of the device that plays, from 0 to 1; less than 0 leaves it out.
+    in property <float> volume: -1;
+    callback set-volume(float);
+    // Where it opens in wide windows: at the pointer, or below a button and in
+    // line with its right side. Without a place it opens above the player bar.
+    out property <length> x;
+    out property <length> y;
+    out property <bool> at-pointer;
+    out property <bool> placed;
+    public function forget-place() { root.placed = false; }
+    public function open-at(x: length, y: length) { root.x = x; root.y = y; root.at-pointer = true; root.placed = true; }
+    public function open-below(right: length, bottom: length) { root.x = right; root.y = bottom; root.at-pointer = false; root.placed = true; }
+    callback track-menu(int);
+    callback collection-menu(int);
+    callback chosen(string);
+    callback close();
+}
+
+// From the bottom on phones, below the button elsewhere.
+export component ActionSheet inherits Rectangle {
+    in property <bool> phone;
+    in property <float> shown;
+    in property <length> inset-bottom;
+    property <length> entry: root.phone ? 52px : 36px;
+    property <length> top: root.phone ? (root.loudness ? 148px : 92px) : root.loudness ? 56px : 4px;
+    property <bool> loudness: Sheet.volume >= 0;
+    property <length> full: root.top + Sheet.actions.length * root.entry + (root.phone ? 12px + root.inset-bottom : 4px);
+    background: root.phone ? #000000.with-alpha(0.65 * root.shown) : transparent;
+    TouchArea {
+        enabled: Sheet.open;
+        clicked => { Haptics.play(Feel.drop); Sheet.close(); }
+        pointer-event(event) => { if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) { Sheet.close(); } }
+    }
+    pull := PullDown {
+        enabled: root.phone && Sheet.open;
+        ready: moving.content-y >= -1px;
+        head: root.height - body.height + root.top;
+        closed => { Sheet.close(); }
+        body := Rectangle {
+            x: root.phone ? 0px : max(8px, min(!Sheet.placed ? root.width : Sheet.at-pointer ? Sheet.x : Sheet.x - self.width, root.width - self.width - 8px));
+            y: root.phone ? parent.height - self.height * root.shown + pull.pulled
+                : max(8px, min(Sheet.placed ? Sheet.y : root.height, parent.height - self.height - (Sheet.placed ? 8px : 84px))) - (1 - root.shown) * 8px;
+            width: root.phone ? parent.width : 280px;
+            height: min(root.full, root.phone ? root.height * 0.85 : root.height - 16px);
+            opacity: root.phone ? 1 : root.shown;
+            Floating { y: 0; height: parent.height + (root.phone ? 16px : 0px); }
+            TouchArea { enabled: Sheet.open; }
+            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            if root.phone: HorizontalLayout {
+                x: 0;
+                y: 20px;
+                width: 100%;
+                height: 64px;
+                padding: 8px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Cover { size: 48px; source: Sheet.cover; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    Label { text: Sheet.title; font-size: 16px; }
+                    Label { text: Sheet.subtitle; font-size: 13px; color: Theme.muted; }
+                }
+            }
+            if root.loudness: HorizontalLayout {
+                x: 0;
+                y: root.phone ? 88px : 0px;
+                width: 100%;
+                height: 56px;
+                padding-left: 16px;
+                padding-right: 24px;
+                spacing: 16px;
+                VerticalLayout { alignment: center; Icon { source: @image-url("icons/volume-2.svg"); tint: Theme.muted; width: 24px; height: 24px; } }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Slider { label: "Volume of the device"; accent: true; value: Sheet.volume; changed-to(volume) => { Sheet.set-volume(volume); } }
+                }
+            }
+            if root.phone: Rectangle { y: root.top - 1px; height: 1px; background: Theme.divider; }
+            moving := Flickable {
+                flicked => { Haptics.moved(); }
+                ScrollFeel { position: moving.content-y; way: moving.content-height - moving.height; step: root.entry; }
+                x: 0;
+                y: root.top;
+                width: 100%;
+                height: parent.height - root.top;
+                content-height: Sheet.actions.length * root.entry + (root.phone ? 12px + root.inset-bottom : 0px);
+                for action[i] in Sheet.actions: Rectangle {
+                    x: 0;
+                    y: i * root.entry;
+                    width: 100%;
+                    height: root.entry;
+                    background: touch.pressed || touch.has-hover ? #ffffff1a : transparent;
+                    accessible-role: button;
+                    accessible-label: action.text;
+                    accessible-action-default => { Sheet.chosen(action.id); }
+                    Icon { x: 16px; source: action.icon; tint: action.active ? Theme.accent : Theme.muted; width: root.phone ? 24px : 16px; height: self.width; }
+                    Label { x: root.phone ? 56px : 44px; width: parent.width - self.x - 12px; text: action.text; font-size: root.phone ? 16px : 14px; color: action.active ? Theme.accent : Theme.text; }
+                    touch := TouchArea { enabled: Sheet.open; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Sheet.chosen(action.id); } }
+                }
+            }
+        }
+    }
+}

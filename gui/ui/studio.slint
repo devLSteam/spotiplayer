@@ -1,0 +1,282 @@
+import { Icon, Label, Pill, RoundButton, Slider, Theme, Toggle } from "theme.slint";
+import { Feel, Haptics } from "look.slint";
+
+// What the user does to the sound, and what it does right now.
+export global Studio {
+    in-out property <bool> open;
+    // The page for the sound around the head.
+    in-out property <bool> around;
+    // Songs do not sound as they were made.
+    in property <bool> changed-sound;
+    in property <float> tempo: 1;
+    // In semitones.
+    in property <float> pitch;
+    in property <bool> linked: true;
+    in property <float> reverb;
+    out property <[string]> presets: ["Original", "Slowed + Reverb", "Nightcore", "Concert hall"];
+    in property <int> preset;
+
+    in property <bool> space;
+    out property <[string]> ways: ["Circle", "Eight", "Ear to ear", "My path", "Stay"];
+    in property <int> way;
+    // Rounds per minute, to the left below 0.
+    in property <float> turns;
+    in property <float> width;
+    // Where the sound is, seen from above; the head is at 0, 0.
+    in property <float> x;
+    in property <float> y: -0.7;
+
+    in property <bool> moves: true;
+    in property <bool> beats;
+    // How loud it is, each from 0 to 1, and how far the music has moved things.
+    in property <float> bass;
+    in property <float> middle;
+    in property <float> treble;
+    in property <float> drift;
+    // The loudness over a second or two, for what must not flicker.
+    in property <float> swell;
+    // The sound as a ball of dust.
+    in property <image> dust;
+    out property <color> color: Theme.accent;
+    // Nobody sees it, so there is only a look from time to time.
+    in property <bool> asleep;
+
+    callback choose(int);
+    callback set-tempo(float);
+    callback set-pitch(float);
+    callback toggle-linked();
+    callback set-reverb(float);
+    callback toggle-space();
+    callback set-way(int);
+    callback set-turns(float);
+    callback set-width(float);
+    callback toggle-moves();
+    callback toggle-beats();
+    // A finger holds the sound, and lets go.
+    callback hold(float, float);
+    callback release();
+    callback look();
+    callback feel();
+    callback wake();
+}
+
+component Blob inherits Image {
+    in property <color> tint;
+    source: @image-url("icons/glow.png");
+    colorize: root.tint;
+    image-rendering: smooth;
+}
+
+// Lights that breathe with the music.
+export component Glow inherits Rectangle {
+    in property <color> tint;
+    clip: true;
+    property <length> size: max(root.width, root.height * 0.6);
+    property <angle> way: Studio.drift * 1rad;
+    Blob {
+        width: root.size * (1.1 + 0.2 * Studio.swell);
+        height: self.width;
+        x: root.width * (0.15 + 0.2 * sin(root.way)) - self.width / 2;
+        y: root.height * (0.62 + 0.08 * cos(root.way * 1.3)) - self.height / 2;
+        tint: root.tint.brighter(90%);
+        opacity: 0.3 + 0.3 * Studio.swell;
+    }
+    Blob {
+        width: root.size * (0.8 + 0.2 * Studio.swell);
+        height: self.width;
+        x: root.width * (0.85 - 0.25 * cos(root.way * 0.8)) - self.width / 2;
+        y: root.height * (0.3 + 0.12 * sin(root.way * 1.1)) - self.height / 2;
+        tint: root.tint.brighter(160%);
+        opacity: 0.2 + 0.2 * Studio.swell;
+    }
+    Blob {
+        width: root.size * 0.6;
+        height: self.width;
+        x: root.width * (0.5 + 0.4 * sin(root.way * 1.7 + 2rad)) - self.width / 2;
+        y: root.height * (0.1 + 0.06 * cos(root.way)) - self.height / 2;
+        tint: #ffffff;
+        opacity: 0.1;
+    }
+}
+
+component Row inherits VerticalLayout {
+    in property <string> name;
+    in property <string> text;
+    spacing: 0px;
+    HorizontalLayout {
+        height: 24px;
+        Label { text: root.name; font-weight: 700; }
+        Label { text: root.text; color: Theme.muted; font-size: 13px; horizontal-alignment: right; }
+    }
+    @children
+}
+
+// The room from above, with the sound as dust around the middle.
+component Cloud inherits Rectangle {
+    property <length> size: min(root.width, root.height);
+    property <length> radius: root.size * 0.36;
+    property <length> middle-x: root.width / 2;
+    property <length> middle-y: root.height / 2;
+    accessible-role: slider;
+    accessible-label: "Place of the sound around your head";
+    Blob {
+        width: root.radius * (1.1 + 0.7 * Studio.width + 0.5 * Studio.bass);
+        height: self.width;
+        x: root.middle-x + Studio.x * root.radius - self.width / 2;
+        y: root.middle-y + Studio.y * root.radius - self.height / 2;
+        tint: Theme.accent;
+        opacity: 0.16 + 0.25 * Studio.bass;
+    }
+    // Rust draws it so that the radius is 0.3 of its side.
+    Image {
+        width: root.radius / 0.3;
+        height: self.width;
+        x: root.middle-x - self.width / 2;
+        y: root.middle-y - self.height / 2;
+        source: Studio.dust;
+    }
+    touch := TouchArea {
+        function follow() {
+            Studio.hold((self.mouse-x - root.middle-x) / root.radius, (self.mouse-y - root.middle-y) / root.radius);
+        }
+        moved => { if (self.pressed) { self.follow(); } }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { Haptics.play(Feel.step); self.follow(); }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { Haptics.play(Feel.drop); Studio.release(); }
+        }
+    }
+}
+
+export component StudioPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    // Phones can be felt.
+    in property <bool> can-feel;
+    out property <bool> at-top: flick.content-y >= -1px && flick.interactive;
+    // The sound comes from elsewhere.
+    in property <bool> elsewhere;
+    background: Theme.background;
+    TouchArea { }
+    HorizontalLayout {
+        y: root.inset-top;
+        height: 56px;
+        padding-left: 12px;
+        padding-right: 60px;
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { Studio.open = false; } } }
+        Label { text: "Sound studio"; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+    }
+    flick := Flickable {
+        interactive: !tempo.dragging && !pitch.dragging && !reverb.dragging;
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: root.height - self.y;
+        content-width: self.width;
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: root.width;
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-bottom: root.inset-bottom + 32px;
+            spacing: 14px;
+            alignment: start;
+            if root.elsewhere: Label { height: 24px; text: "Only on this device"; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+            Rectangle {
+                height: 48px;
+                Flickable {
+                    x: -24px;
+                    width: root.width;
+                    content-width: presets.preferred-width;
+                    content-height: self.height;
+                    presets := HorizontalLayout {
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        spacing: 8px;
+                        for name[i] in Studio.presets: Pill { text: name; selected: Studio.preset == i; clicked => { Studio.choose(i); } }
+                    }
+                }
+            }
+            Row {
+                name: "Tempo";
+                text: round((tempo.dragging ? 0.5 + tempo.dragged : Studio.tempo) * 100) + " %";
+                tempo := Slider { label: "Tempo"; live: true; value: Studio.tempo - 0.5; changed-to(value) => { Studio.set-tempo(0.5 + value); } }
+            }
+            Row {
+                name: "Pitch";
+                text: (Studio.pitch > 0 ? "+" : "") + round(Studio.pitch * 10) / 10 + " semitones";
+                opacity: Studio.linked ? 0.45 : 1;
+                pitch := Slider { label: "Pitch"; live: true; value: (Studio.pitch + 8) / 16; changed-to(value) => { Studio.set-pitch(value * 16 - 8); } }
+            }
+            Toggle { text: "Link pitch to tempo"; checked: Studio.linked; toggled => { Studio.toggle-linked(); } }
+            Row {
+                name: "Reverb";
+                text: round(Studio.reverb * 100) + " %";
+                reverb := Slider { label: "Reverb"; live: true; value: Studio.reverb; changed-to(value) => { Studio.set-reverb(value); } }
+            }
+            Rectangle { height: 1px; background: Theme.divider; }
+            Toggle { text: "Moving background"; checked: Studio.moves; toggled => { Studio.toggle-moves(); } }
+            if root.can-feel: Toggle { text: "Vibrate to the beat"; checked: Studio.beats; toggled => { Studio.toggle-beats(); } }
+        }
+    }
+}
+
+// Everything about the sound around the head. The dust is moved by the finger.
+export component AroundPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in property <color> tint;
+    background: Theme.background;
+    TouchArea { }
+    Rectangle { x: 0; y: 0; width: 100%; height: 60%; background: @linear-gradient(180deg, root.tint.mix(#121212, 55%) 0%, #12121200 100%); }
+    HorizontalLayout {
+        y: root.inset-top;
+        height: 56px;
+        padding-left: 12px;
+        padding-right: 24px;
+        VerticalLayout { alignment: center; width: 60px; RoundButton { x: 0; icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { Studio.around = false; } } }
+        Label { text: "3D sound"; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+        VerticalLayout { alignment: center; width: 60px; Toggle { label: "3D sound"; checked: Studio.space; toggled => { Studio.toggle-space(); } } }
+    }
+    Cloud {
+        y: root.inset-top + 56px;
+        height: controls.y - self.y;
+        opacity: Studio.space ? 1 : 0.35;
+        animate opacity { duration: Theme.fade; }
+    }
+    controls := VerticalLayout {
+        y: root.height - self.height - root.inset-bottom - 24px;
+        height: self.preferred-height;
+        spacing: 16px;
+        Rectangle {
+            height: 48px;
+            Flickable {
+                content-width: ways.preferred-width;
+                content-height: self.height;
+                ways := HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    spacing: 8px;
+                    for name[i] in Studio.ways: Pill { text: name; selected: Studio.way == i; clicked => { Studio.set-way(i); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            Row {
+                name: "Speed";
+                opacity: Studio.way == 4 ? 0.45 : 1;
+                text: (Studio.turns < 0 ? "← " : Studio.turns > 0 ? "→ " : "") + abs(round(Studio.turns)) + " / min";
+                Slider { label: "Speed"; live: true; value: (Studio.turns + 30) / 60; changed-to(value) => { Studio.set-turns(value * 60 - 30); } }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            Row {
+                name: "Size";
+                text: round(Studio.width * 100) + " %";
+                Slider { label: "Size"; live: true; value: Studio.width; changed-to(value) => { Studio.set-width(value); } }
+            }
+        }
+    }
+}

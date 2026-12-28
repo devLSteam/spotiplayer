@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/WidgetSurface">
+
+    <ImageView
+        android:id="@+id/widget_tint"
+        style="@style/WidgetTint"
+        android:visibility="invisible" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp">
+
+        <LinearLayout
+            android:id="@+id/widget_search"
+            style="@style/WidgetAction"
+            android:contentDescription="@string/widget_search">
+
+            <ImageView
+                style="@style/WidgetActionIcon"
+                android:src="@drawable/widget_search" />
+
+            <TextView
+                android:id="@+id/widget_search_name"
+                style="@style/WidgetActionName"
+                android:text="@string/widget_search" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_shuffle"
+            style="@style/WidgetAction"
+            android:contentDescription="@string/widget_shuffle_liked">
+
+            <ImageView
+                style="@style/WidgetActionIcon"
+                android:src="@drawable/widget_liked" />
+
+            <TextView
+                android:id="@+id/widget_shuffle_name"
+                style="@style/WidgetActionName"
+                android:text="@string/widget_liked" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_jam"
+            style="@style/WidgetAction"
+            android:contentDescription="@string/widget_jam">
+
+            <ImageView
+                style="@style/WidgetActionIcon"
+                android:src="@drawable/widget_jam" />
+
+            <TextView
+                android:id="@+id/widget_jam_name"
+                style="@style/WidgetActionName"
+                android:text="@string/widget_jam" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_library"
+            style="@style/WidgetAction"
+            android:contentDescription="@string/widget_library">
+
+            <ImageView
+                style="@style/WidgetActionIcon"
+                android:src="@drawable/widget_library" />
+
+            <TextView
+                android:id="@+id/widget_library_name"
+                style="@style/WidgetActionName"
+                android:text="@string/widget_library" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

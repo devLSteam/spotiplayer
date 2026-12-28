@@ -1,0 +1,10 @@
+<!-- For the list of widgets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="140dp" android:height="60dp" android:viewportWidth="140" android:viewportHeight="60">
+    <path android:fillColor="#FF4D4D4D" android:pathData="M3,30h14v30h-14z" />
+    <path android:fillColor="#FF4D4D4D" android:pathData="M23,8h14v52h-14z" />
+    <path android:fillColor="#FF4D4D4D" android:pathData="M43,42h14v18h-14z" />
+    <path android:fillColor="#FF4D4D4D" android:pathData="M63,16h14v44h-14z" />
+    <path android:fillColor="#FF4D4D4D" android:pathData="M83,0h14v60h-14z" />
+    <path android:fillColor="#FF4D4D4D" android:pathData="M103,22h14v38h-14z" />
+    <path android:fillColor="#FF1ED760" android:pathData="M123,12h14v48h-14z" />
+</vector>

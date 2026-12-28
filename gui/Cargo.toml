@@ -1,0 +1,93 @@
+[package]
+name = "spotidownloader-app"
+version.workspace = true
+edition.workspace = true
+description = "Graphical front end for spotidownloader"
+build = "build.rs"
+
+[lib]
+# The cdylib is what the Android app loads.
+crate-type = ["lib", "cdylib"]
+
+[features]
+default = ["native-tls"]
+native-tls = ["spotidownloader-core/native-tls", "spotidownloader-player/native-tls"]
+rustls = ["spotidownloader-core/rustls", "spotidownloader-player/rustls"]
+# Loads libfontconfig at runtime (dlopen) instead of linking to it. Only needed
+# when cross-compiling Linux on a machine without fontconfig headers; normal
+# Linux builds use pkg-config and leave this off.
+fontconfig-dlopen = ["dep:fontique", "fontique/fontconfig-dlopen"]
+
+[[bin]]
+name = "spotidownloader-app"
+path = "src/main.rs"
+
+[dependencies]
+spotidownloader-core = { path = "../core", default-features = false }
+spotidownloader-player = { path = "../player", default-features = false }
+# Unifies with the copy parley already pulls in; only turns on its dlopen mode.
+fontique = { version = "0.12", optional = true }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+fs4 = "1"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Only 1.19 has this version of its font library.
+slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "unstable-fontique-012"] }
+rand = "0.9"
+qrcode = { version = "0.14", default-features = false }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+dirs = "6"
+env_logger = { version = "0.11", default-features = false }
+notify-rust = "4"
+rfd = "0.15"
+# Only the software renderer: loading the OpenGL drivers alone takes more
+# memory than the rest of the app.
+slint = { version = "1.19", default-features = false, features = [
+    "accessibility",
+    "backend-winit",
+    "renderer-software",
+    # Only 1.19 is sure to have this version of its window library.
+    "unstable-winit-030",
+] }
+# For the clipboard.
+i-slint-core = { version = "~1.19", default-features = false }
+# Decodes H.264 and is built along; nothing has to be installed.
+openh264 = { version = "0.9", default-features = false, features = ["source"] }
+webbrowser = "1"
+
+# The same versions as in what Slint needs, so that they add little.
+[target.'cfg(target_os = "linux")'.dependencies]
+url = "2"
+zbus = { version = "5", default-features = false, features = ["async-io"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Media",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-registry = "0.101"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+jni = "0.21"
+slint = { version = "~1.19", default-features = false, features = ["backend-android-activity-06"] }
+
+[build-dependencies]
+slint-build = "1.19"
+# The icon of the exe file.
+winresource = "0.1"

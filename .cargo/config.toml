@@ -1,0 +1,3 @@
+# gui/build.rs links the C++ library that OpenH264 needs.
+[env]
+CXXSTDLIB = ""

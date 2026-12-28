@@ -1,0 +1,114 @@
+<resources>
+    <dimen name="widget_radius">20dp</dimen>
+    <dimen name="widget_cover_radius">8dp</dimen>
+
+    <string name="like">Like</string>
+    <string name="unlike">Remove from Liked Songs</string>
+    <string name="widget_minutes">%1$d min</string>
+    <string name="widget_hours">%1$d h %2$d min</string>
+    <string name="widget_days">Last 7 days</string>
+    <string name="widget_nothing">Nothing played yet</string>
+    <string name="widget_search">Search</string>
+    <string name="widget_liked">Liked</string>
+    <string name="widget_shuffle_liked">Shuffle Liked Songs</string>
+    <string name="widget_jam">Jam</string>
+    <string name="widget_library">Library</string>
+
+    <string name="widget_name">Player</string>
+    <string name="widget_small_name">Play button</string>
+    <string name="widget_small_description">Play and pause on the cover</string>
+    <string name="widget_cover_name">Cover</string>
+    <string name="widget_cover_description">The cover, large, with buttons</string>
+    <string name="widget_queue_name">Up next</string>
+    <string name="widget_queue_description">What is playing, and the next songs</string>
+    <string name="widget_recent_name">Recently played</string>
+    <string name="widget_recent_description">Tap to play again</string>
+    <string name="widget_listening_name">Your listening</string>
+    <string name="widget_listening_description">Your time with music, day by day</string>
+    <string name="widget_actions_name">Shortcuts</string>
+    <string name="widget_actions_description">Search, Liked Songs, Jam and library</string>
+    <string name="widget_lyrics_name">Lyrics</string>
+    <string name="widget_lyrics_description">The words, line by line</string>
+
+    <!-- What the list of widgets shows as an example. -->
+    <string name="widget_example_title">Northern Lights</string>
+    <string name="widget_example_artist">The Sample Band</string>
+    <string name="widget_example_list">Evening mix</string>
+    <string name="widget_example_line">Sing it with me tonight</string>
+    <string name="widget_example_next">Under the northern lights</string>
+    <string name="widget_example_time">5 h 12 min</string>
+
+    <!-- The launcher looks for a background to cut the corners. -->
+    <style name="WidgetSurface">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/widget_background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+    <style name="WidgetTint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:scaleType">fitXY</item>
+        <item name="android:src">@drawable/widget_tint</item>
+    </style>
+    <style name="WidgetFill" parent="WidgetTint">
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:src">@drawable/widget_example</item>
+    </style>
+    <style name="WidgetPicture">
+        <item name="android:background">@drawable/widget_cover</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:src">@drawable/widget_example</item>
+    </style>
+    <style name="WidgetText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#FFB3B3B3</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="WidgetText.Title">
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetButton">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <style name="WidgetPlay">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/widget_button</item>
+        <item name="android:contentDescription">@string/play</item>
+        <item name="android:padding">9dp</item>
+        <item name="android:src">@drawable/widget_play</item>
+    </style>
+    <style name="WidgetAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="WidgetActionIcon">
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:background">@drawable/widget_circle</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:padding">8dp</item>
+    </style>
+    <style name="WidgetActionName" parent="WidgetText">
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+</resources>

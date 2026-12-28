@@ -1,0 +1,85 @@
+# The apps
+
+`spotidownloader-app` is a single executable for Windows and Linux that does not
+need the CLI. Pasted links open as pages with their track list and are kept in
+the library, also after a restart. *Check for new tracks* looks through all
+playlists, artists and podcasts in it and downloads what is new, if something of
+them was downloaded before. On Android, links can be shared to the app from Spotify. It shows the progress of every track, can stop
+and retry downloads, remembers its settings and writes title, artist, album, track
+number and cover into the files. It shares the sign-in with the CLI.
+
+The app runs once. `spotidownloader-app <link>` opens a link in the one that
+runs. *Open Spotify links here* in the settings makes it the app for `spotify:`
+links and gives them back when turned off. Media keys and the controls of the
+system work through MPRIS on Linux and SMTC on Windows.
+
+`linux/build-appimage.sh` packs it into a single AppImage for Linux.
+
+`spotidownloader-app --demo` runs the app with made-up music and without an
+account or network.
+
+The app also plays music. `vendor/i-slint-core` is Slint's core with two
+fixes for quick swipes; its `CHANGES.md` has the details.
+
+`cargo run -p spotidownloader-app --example screenshots -- <dir>` renders all
+pages with sample data.
+
+The UI uses [Slint](https://slint.dev) under its royalty-free license (which
+requires the attribution shown in Settings and About), the Figtree font (OFL) and Lucide
+icons (ISC).
+
+The AppImage adds itself to the application menu when started
+(`~/.local/share/applications`), as taskbars take the icon from there.
+
+## Android
+
+`android/build.sh` builds the same app as an APK for 64-bit ARM phones with
+Android 10 or newer. It needs `ANDROID_HOME`, `ANDROID_NDK_HOME` (NDK r30 or
+newer), Gradle and the Rust target `aarch64-linux-android`.
+
+On Android the app is a player for the whole library of the account: Home, Search,
+Your Library, artists and podcasts, a queue, lyrics, a sleep timer, changes to
+playlists, and Spotify Connect to move the music to other devices. Downloaded
+tracks play from their files. Streamed music is kept in a cache, whose size can
+be chosen in Settings.
+
+The words of the lyrics fill up as they are sung. Spotify only sends when lines
+begin, so the times of words are estimated from their syllables.
+
+Settings also has fonts (your own `.ttf` and `.otf` files, too), colors and haptic
+feedback. Five taps on the version there show frame rate, memory and processor
+load.
+
+New in 2.1: crossfade and an equalizer, a widget, folders and covers of
+playlists, playlists that stay offline by themselves, songs and artists that never
+play, your own listening statistics, lossless streaming, pinned
+playlists, private sessions, shared playlists and Blend, credits, profiles and
+friends, Canvas, audiobooks, and Jam as an experiment. Lists that were
+opened before are kept, so they are there at once and also without a connection.
+Songs show their tempo and playlists can be sorted by it, Smart Shuffle mixes
+songs that fit into a playlist, and settings and statistics can be saved in a file.
+
+Several devices in one Wi-Fi can play in time: choose *Play in time with other
+devices* in the menu for devices, *Let others play along* on the one that plays,
+and join it on the others. The devices talk on port 47831 (TCP and UDP) and only
+while this is on. If one is heard too late, such as with headphones on Bluetooth,
+the same menu moves it in steps of 10 ms.
+
+For Android Auto, allow *Unknown sources* in its developer settings, as the app is
+not from the Play Store. If the app was closed, the car may ask to open it on the
+phone once.
+
+Files go to `Music/spotidownloader` unless another folder is chosen in Settings.
+A notification keeps sign-in and downloads running in the background.
+
+The APKs from releases all have the same signature. Any other build is signed with
+the debug key of the machine that built it; to switch between them, uninstall the
+old app first.
+
+## Sign-in
+
+The first run opens a browser for OAuth Authorization Code + PKCE (spotifast's
+playback client, `streaming` scope). Tokens are cached in
+`%APPDATA%\spotidownloader\tokens.json` (`~/spotidownloader/tokens.json` on
+Linux) and refreshed automatically; use
+`--login` to sign in again from scratch.

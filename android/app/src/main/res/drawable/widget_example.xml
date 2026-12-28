@@ -1,0 +1,15 @@
+<!-- A cover for the list of widgets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <path android:pathData="M0,0h96v96h-96z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="96" android:endY="96"
+                android:startColor="#FF2B4C8C" android:endColor="#FF10243D" android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFF2C14E" android:pathData="M66,18a12,12 0 1 1 -0.01,0z" />
+    <path android:fillColor="#FF3E7CB1" android:pathData="M0,70L30,38L54,64L68,50L96,76V96H0z" />
+    <path android:fillColor="#FF173753" android:pathData="M0,84L24,64L50,84L74,68L96,86V96H0z" />
+</vector>

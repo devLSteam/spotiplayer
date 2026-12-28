@@ -1,0 +1,930 @@
+import { Feel, Haptics } from "look.slint";
+import { BackButton, Cover, Headline, Icon, Label, PageScroll, Pill, Progress, Pulse, QueueSwipe, RoundButton, Theme } from "theme.slint";
+import { Collection, Track, TrackState } from "types.slint";
+import { Playback, ShuffleButton } from "player.slint";
+import { Client } from "client.slint";
+import { Sheet } from "sheet.slint";
+import { Mix, MixChips, MixFacts, MixPill } from "mix.slint";
+
+export component FormatChips inherits HorizontalLayout {
+    in property <int> format;
+    callback selected(int);
+    spacing: 8px;
+    alignment: start;
+    for name[i] in ["Best", "FLAC", "OGG", "MP3"]: Pill {
+        text: name;
+        selected: root.format == i;
+        clicked => { root.selected(i); }
+    }
+}
+
+// The highest bitrate. FLAC has none, so the choice is greyed out there.
+export component QualityChips inherits HorizontalLayout {
+    in property <int> quality;
+    in property <int> format;
+    callback selected(int);
+    spacing: 8px;
+    alignment: start;
+    for name[i] in ["Highest", "320k", "160k", "96k"]: Pill {
+        text: name;
+        enabled: root.format != 1;
+        selected: root.quality == i;
+        clicked => { root.selected(i); }
+    }
+}
+
+// The same choices as in the chips, for phones.
+export global Choices {
+    out property <[string]> formats: ["Best format", "FLAC", "OGG", "MP3"];
+    out property <[string]> short-formats: ["Best", "FLAC", "OGG", "MP3"];
+    out property <[string]> short-qualities: ["Highest", "320k", "160k", "96k"];
+    out property <[string]> qualities: ["Highest quality", "320 kbit/s", "160 kbit/s", "96 kbit/s"];
+}
+
+export component TrackRow inherits QueueSwipe {
+    in property <Track> track;
+    // Shows a grip in place of the menu.
+    in property <bool> editing;
+    in property <bool> numbered;
+    in property <bool> compact;
+    in property <bool> selecting;
+    // Shows tempo and key.
+    in property <bool> mixing;
+    callback play();
+    callback download();
+    callback toggled();
+    callback menu();
+    // Too narrow for a column with the state of downloads.
+    property <bool> brief: root.compact || root.width < 820px;
+    // Below a mouse.
+    property <bool> over: hover.has-hover && Theme.wide;
+    property <image> play-icon: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+    enabled: !root.editing && !root.selecting && root.track.uri != "";
+    queued => { Client.enqueue(root.track.uri); }
+    property <bool> can-start: root.track.state == TrackState.idle
+        || root.track.state == TrackState.failed || root.track.state == TrackState.cancelled;
+    property <bool> current: Playback.uri != "" && Playback.uri == root.track.uri;
+    property <bool> working: root.track.state == TrackState.active || root.track.state == TrackState.waiting;
+
+    height: root.compact ? 64px : 56px;
+    border-radius: 4px;
+    background: root.track.selected || (hover.pressed && root.offset == 0px) ? #ffffff1a : root.over ? Theme.hover : transparent;
+    animate background { duration: 100ms; }
+    accessible-role: button;
+    accessible-label: root.track.title;
+    accessible-action-default => { hover.clicked(); }
+    hover := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                Sheet.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                root.menu();
+            }
+        }
+        clicked => {
+            if (!root.selecting) { Haptics.play(Feel.play); root.play(); } else if (root.can-start) { root.toggled(); }
+        }
+        HorizontalLayout {
+            padding-left: root.compact ? 0px : 16px;
+            padding-right: root.compact ? 0px : 16px;
+            spacing: root.compact ? 12px : 16px;
+            if !root.compact || root.numbered: Rectangle {
+                width: root.compact ? 16px : 24px;
+                if !root.over || root.compact: Label {
+                    width: 100%;
+                    height: 100%;
+                    text: root.track.number;
+                    font-size: 16px;
+                    color: root.current ? Theme.accent : Theme.muted;
+                    horizontal-alignment: right;
+                }
+                if root.over && !root.compact: Icon { x: parent.width - self.width; source: root.play-icon; width: 16px; height: 16px; }
+                if root.over && !root.compact && root.current: TouchArea { mouse-cursor: pointer; clicked => { Playback.toggle(); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 6;
+                preferred-width: 0px;
+                min-width: 100px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Cover {
+                        size: root.compact ? 48px : 40px;
+                        source: root.track.cover;
+                        if root.over && root.compact && !root.selecting: Rectangle { background: #000000a0; Icon { source: root.play-icon; } }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    Label {
+                        text: root.track.title;
+                        font-size: 16px;
+                        color: root.current ? Theme.accent : root.track.heard > 0.95 ? Theme.muted : Theme.text;
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        if root.track.heard > 0.95: VerticalLayout {
+                            alignment: center;
+                            Icon { source: @image-url("icons/check.svg"); tint: Theme.muted; width: 14px; height: 14px; }
+                        }
+                        if root.track.state == TrackState.done: VerticalLayout {
+                            alignment: center;
+                            Icon { source: @image-url("icons/circle-arrow-down.svg"); tint: Theme.accent; width: 14px; height: 14px; }
+                        }
+                        Label {
+                            horizontal-stretch: 1;
+                            text: root.brief && (root.working || root.track.state == TrackState.failed)
+                                ? root.track.detail : root.track.artist;
+                            font-size: root.compact ? 13px : 14px;
+                            color: root.track.state == TrackState.failed && root.brief ? Theme.error : Theme.muted;
+                        }
+                    }
+                    if root.brief && root.track.state == TrackState.active: Progress { value: root.track.progress; }
+                }
+            }
+            if !root.compact: Label {
+                horizontal-stretch: 4;
+                preferred-width: 0px;
+                min-width: 80px;
+                text: root.track.album;
+                color: Theme.muted;
+            }
+            if !root.brief: VerticalLayout {
+                horizontal-stretch: 3;
+                preferred-width: 0px;
+                min-width: 88px;
+                alignment: center;
+                spacing: 6px;
+                Label {
+                    text: root.track.detail != "" ? root.track.detail : root.track.size;
+                    color: root.track.state == TrackState.failed ? Theme.error : Theme.muted;
+                }
+                if root.track.state == TrackState.active: Progress { value: root.track.progress; }
+            }
+            if root.mixing: MixFacts {
+                width: root.compact ? 84px : 112px;
+                uri: root.track.uri;
+                duration: root.track.duration;
+                compact: root.compact;
+            }
+            if root.track.tempo != "" && !root.mixing: Label { text: root.track.tempo; font-size: 12px; color: Theme.muted; }
+            if root.selecting: VerticalLayout {
+                width: root.compact ? Theme.touch : 32px;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    if root.can-start: Icon {
+                        source: root.track.selected ? @image-url("icons/circle-check.svg") : @image-url("icons/circle.svg");
+                        tint: root.track.selected ? Theme.text : Theme.muted;
+                    }
+                }
+            }
+            if !root.selecting && !root.compact: VerticalLayout {
+                width: 32px;
+                alignment: center;
+                if root.can-start && (hover.has-hover || root.track.state != TrackState.idle): RoundButton {
+                    size: 32px;
+                    icon: root.track.state == TrackState.idle ? @image-url("icons/circle-arrow-down.svg") : @image-url("icons/rotate-ccw.svg");
+                    label: root.track.state == TrackState.idle ? "Download" : "Retry";
+                    clicked => { root.download(); }
+                }
+            }
+            if !root.compact: Label {
+                width: 44px;
+                text: root.track.duration;
+                color: Theme.muted;
+                horizontal-alignment: right;
+            }
+            if !root.selecting: VerticalLayout {
+                width: root.compact ? 36px : 32px;
+                alignment: center;
+                RoundButton {
+                    size: root.compact ? 48px : 32px;
+                    icon: root.editing ? @image-url("icons/menu.svg") : @image-url("icons/ellipsis-vertical.svg");
+                    label: root.editing ? "Move" : "More";
+                    clicked => {
+                        Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height);
+                        root.menu();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// An episode with what it is about.
+component EpisodeRow inherits QueueSwipe {
+    in property <Track> track;
+    in property <bool> selecting;
+    callback play();
+    callback download();
+    callback menu();
+    enabled: !root.selecting;
+    queued => { Client.enqueue(root.track.uri); }
+    // The last minutes are often only music.
+    property <bool> over: root.track.heard > 0.95;
+    property <bool> current: Playback.uri != "" && Playback.uri == root.track.uri;
+    property <bool> working: root.track.state == TrackState.active || root.track.state == TrackState.waiting;
+    height: 164px;
+    accessible-role: button;
+    accessible-label: root.track.title;
+    accessible-action-default => { root.play(); }
+    background: (touch.pressed && root.offset == 0px) || (touch.has-hover && Theme.wide) ? #ffffff0f : transparent;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                Sheet.open-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                root.menu();
+            }
+        }
+        clicked => { Haptics.play(Feel.play); root.play(); }
+    }
+    Label { x: 0; y: 14px; width: parent.width; height: 20px; text: root.track.title; font-size: 16px; font-weight: 700; color: root.current ? Theme.accent : Theme.text; }
+    Text { x: 0; y: 40px; width: parent.width; height: 36px; text: root.track.about; font-size: 13px; color: Theme.muted; wrap: word-wrap; overflow: elide; }
+    if root.track.heard > 0 && !root.over: Progress { x: state.preferred-width + 12px; y: 91px; width: 72px; value: root.track.heard; }
+    state := Label {
+        x: 0;
+        y: 84px;
+        width: parent.width;
+        height: 18px;
+        text: root.working || root.track.state == TrackState.failed ? root.track.detail
+            : root.track.date + (root.track.date != "" && root.track.duration != "" ? " • " : "") + root.track.duration
+                + (root.track.state == TrackState.done ? " • Downloaded" : "") + (root.over ? " • Played" : "");
+        font-size: 12px;
+        color: root.track.state == TrackState.failed ? Theme.error : Theme.muted;
+    }
+    HorizontalLayout {
+        x: -14px;
+        y: 108px;
+        width: parent.width + 14px;
+        height: 48px;
+        RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); label: "More"; clicked => { Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height); root.menu(); } }
+        RoundButton {
+            icon: root.track.state == TrackState.done ? @image-url("icons/circle-check.svg") : @image-url("icons/circle-arrow-down.svg");
+            tint: root.track.state == TrackState.done ? Theme.accent : Theme.muted;
+            icon-size: 22px;
+            working: root.working;
+            label: "Download";
+            clicked => { if (root.track.state != TrackState.done && !root.working) { root.download(); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Rectangle {
+            width: 48px;
+            accessible-role: button;
+            accessible-label: root.current && Playback.playing ? "Pause" : "Play";
+            accessible-action-default => { if (root.current) { Playback.toggle(); } else { root.play(); } }
+            Rectangle {
+                x: parent.width - self.width;
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: #ffffff;
+                Icon { source: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: #000000; width: 16px; height: 16px; }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.current && Playback.playing ? Feel.pause : Feel.play); if (root.current) { Playback.toggle(); } else { root.play(); } } }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+}
+
+component HeroCover inherits Rectangle {
+    in property <Collection> data;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: 8px;
+    background: #333333;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000080;
+    Cover { size: root.size; source: root.data.cover; }
+    if root.data.kind == "Playlist" && root.data.editable: change := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Haptics.play(Feel.tick); Client.change-cover(root.data.uri); }
+        if change.has-hover && Theme.wide: Rectangle {
+            border-radius: 8px;
+            background: #000000a0;
+            Icon { source: @image-url("icons/pencil.svg"); width: 40px; height: 40px; }
+        }
+    }
+}
+
+component HeroArtist inherits TouchArea {
+    in property <Collection> data;
+    enabled: root.data.kind == "Album" || root.data.kind == "Track";
+    mouse-cursor: pointer;
+    height: 20px;
+    clicked => { Haptics.play(Feel.tick); Client.open-artist-of(root.data.id); }
+    Label { width: 100%; height: 100%; text: root.data.artist; font-weight: 700; opacity: root.pressed ? 0.6 : 1; }
+}
+
+// The cover above the texts on phones, except for podcasts, and beside them
+// where there is more room.
+component Hero inherits Rectangle {
+    in property <Collection> data;
+    in property <bool> wide;
+    in property <bool> podcast;
+    in property <length> cover-size;
+    property <string> length: root.data.info + (root.data.size == "" ? "" : (root.data.info == "" ? "" : " • ") + root.data.size);
+
+    if root.wide || root.podcast: HorizontalLayout {
+        padding: root.wide ? 24px : 16px;
+        padding-top: root.height - root.cover-size - (root.wide ? 24px : 16px);
+        padding-bottom: root.wide ? 24px : 0px;
+        spacing: root.wide ? 24px : 16px;
+        VerticalLayout { alignment: center; HeroCover { size: root.cover-size; data: root.data; } }
+        VerticalLayout {
+            alignment: root.wide ? end : center;
+            spacing: root.wide ? 6px : 4px;
+            horizontal-stretch: 1;
+            if root.wide: Label { text: root.data.kind; }
+            if root.wide: Headline { text: root.data.title; }
+            if !root.wide: Label { text: root.data.title; font-size: 22px; font-weight: 700; wrap: word-wrap; preferred-width: 0px; max-height: 84px; }
+            if root.data.artist != "": HeroArtist { data: root.data; }
+            if root.wide && root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; color: #ffffffb3; preferred-width: 0px; }
+            if root.wide && root.length != "": Label { text: root.length; color: root.data.failed ? Theme.error : #ffffffb3; preferred-width: 0px; }
+        }
+    }
+    if !root.wide && !root.podcast: VerticalLayout {
+        padding: 16px;
+        padding-bottom: 0px;
+        alignment: end;
+        spacing: 6px;
+        HorizontalLayout { alignment: center; HeroCover { size: root.cover-size; data: root.data; } }
+        Rectangle { height: 14px; }
+        Label { text: root.data.title; font-size: 24px; font-weight: 700; }
+        if root.data.artist != "": HeroArtist { data: root.data; }
+        if root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; font-size: 13px; color: Theme.muted; }
+        Label {
+            text: root.data.kind + (root.length == "" ? "" : " • " + root.length);
+            font-size: 13px;
+            color: root.data.failed ? Theme.error : Theme.muted;
+        }
+    }
+}
+
+// Searches in the opened list.
+component ListSearch inherits Rectangle {
+    in property <Collection> data;
+    in property <color> tint;
+    in property <bool> enabled: true;
+    height: 42px;
+    border-radius: 4px;
+    background: root.tint.mix(#ffffff, 88%);
+    clip: true;
+    Icon { x: 10px; source: @image-url("icons/search.svg"); width: 20px; height: 20px; tint: #ffffffd0; }
+    Label { x: 38px; width: parent.width - 44px; text: find.text != "" ? "" : root.data.kind == "Audiobook" ? "Search in this book" : root.data.kind == "Podcast" ? "Search in this podcast" : "Search in this list"; color: #ffffffd0; }
+    find := TextInput {
+        x: 38px;
+        width: parent.width - 46px;
+        height: 100%;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: root.enabled;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: #000000;
+        init => { if (Theme.wide && Client.finding) { self.focus(); } }
+        edited => { Client.find-tracks(self.text); }
+        key-pressed(event) => {
+            if (event.text != Key.Escape) { return reject; }
+            self.text = "";
+            self.clear-focus();
+            Client.find-tracks("");
+            Client.finding = false;
+            Client.leave-field();
+            accept
+        }
+    }
+}
+
+export component CollectionPage inherits Rectangle {
+    in property <Collection> data;
+    in property <[Track]> tracks;
+    in property <int> format;
+    in property <int> quality;
+    callback play();
+    callback play-track(int);
+    callback download-all();
+    callback download(int);
+    callback menu();
+    callback track-menu(int);
+    callback stop();
+    callback retry-failed();
+    callback selecting-changed(bool);
+    callback toggle-selected(int);
+    callback select-all();
+    callback download-selected();
+    callback rows-shown(int, int);
+    // With the place for the menu.
+    callback choose-format(length, length);
+    callback choose-quality(length, length);
+    callback back();
+    // Covered by the bars of the phone and those of the app.
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+
+    // Room for columns, and for the cover beside the title.
+    property <bool> wide: root.width >= 600px;
+    property <bool> podcast: root.data.kind == "Podcast" || root.data.kind == "Audiobook";
+    property <length> cover-size: root.wide ? (root.width < 860px ? 176px : 232px) : root.podcast ? 112px : min(root.width * 0.62, 256px);
+    // The field to search in the list.
+    property <bool> field: root.podcast || Client.finding;
+    property <length> hero-height: root.wide ? root.inset-top + root.cover-size + (Theme.wide ? 48px : 88px)
+        : root.podcast ? root.inset-top + 192px
+        : root.inset-top + (root.field ? 64px : 24px) + root.cover-size + (root.data.about != "" ? 134px : 112px);
+    property <length> buttons-height: root.wide ? 88px : 64px;
+    property <bool> failed: !root.wide && !root.podcast && !root.data.selecting && root.data.failed-count > 0;
+    // Where the user is in an audio drama.
+    property <bool> begun: !root.data.selecting && Client.drama && (Client.drama-at != "" || Client.drama-back != "");
+    property <length> actions-height: (root.podcast ? root.buttons-height + 52px : root.wide ? root.buttons-height
+        : root.failed ? 116px : 68px) + (root.begun ? 48px : 0px);
+    // How far the title has moved behind the top bar.
+    property <float> covered: clamp((-flick.content-y - (root.podcast && !root.wide ? 80px : root.cover-size)) / 60px, 0, 1);
+    property <bool> columns: root.wide && !root.podcast;
+    property <length> header-height: root.columns ? 52px : 0px;
+    property <bool> can-mix: root.data.kind == "Playlist" && root.data.uri != "" && !root.data.selecting;
+    property <bool> mixing: root.can-mix && !Client.editing && Mix.is-on(root.data.uri, Mix.version);
+    property <length> chips-height: root.can-mix && !root.wide ? 52px : 0px;
+    property <length> rows-y: root.hero-height + root.actions-height + root.chips-height + root.header-height;
+    property <length> track-height: root.wide ? 56px : 64px;
+    property <length> row-height: root.podcast ? 164px : root.track-height + (root.mixing ? Mix.gap : 0px);
+    property <bool> about: root.podcast && Client.show-about;
+    property <length> side: root.wide ? 24px : 16px;
+
+    // Covers are only loaded for what is on screen.
+    property <int> first-row: max(0, floor((-flick.content-y - root.rows-y) / root.row-height));
+    property <int> last-row: max(0, ceil((-flick.content-y - root.rows-y + flick.visible-height) / root.row-height));
+    property <int> slots: ceil(flick.visible-height / root.row-height) + 3;
+    property <int> first-slot: max(0, root.first-row - 1);
+    changed first-row => { root.rows-shown(root.first-row, root.last-row); }
+    changed last-row => { root.rows-shown(root.first-row, root.last-row); }
+
+    property <bool> can-press: root.data.selecting ? root.data.selected-count > 0 : root.tracks.length > 0;
+    // This list is what plays.
+    property <bool> current: Playback.active && root.data.uri != "" && Playback.context-uri == root.data.uri;
+    property <image> main-icon: root.data.selecting ? @image-url("icons/download.svg")
+        : root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+    property <string> main-label: root.data.selecting ? "Download selected" : root.current && Playback.playing ? "Pause" : "Play";
+    property <image> save-icon: root.data.busy ? @image-url("icons/square.svg")
+        : root.data.done ? @image-url("icons/circle-check.svg") : @image-url("icons/circle-arrow-down.svg");
+    property <string> save-label: root.data.busy ? "Stop the download" : root.data.done ? "Downloaded" : "Download";
+    property <string> status: root.data.selecting ? root.data.selected-count + " selected" : root.data.status;
+    function press() {
+        if (root.data.selecting) {
+            root.download-selected();
+        } else if (root.current) {
+            Playback.toggle();
+        } else {
+            root.play();
+        }
+    }
+    function save() {
+        if (root.data.busy) { root.stop(); } else if (!root.data.done) { root.download-all(); }
+    }
+
+    // Moving tracks: the row that is held, how far, and where it would go.
+    property <bool> editing: Client.editing && !root.podcast && !root.data.selecting;
+    property <int> held: -1;
+    property <length> moved;
+    property <int> target: root.held < 0 ? -1 : clamp(root.held + round(root.moved / root.row-height), 0, root.tracks.length - 1);
+    changed target => { if (root.held >= 0 && root.target != root.held) { Haptics.play(Feel.step); } }
+
+    clip: true;
+    // Changes when the cover is there.
+    property <color> tint: root.data.tint;
+    animate tint { duration: 400ms; }
+
+    flick := PageScroll {
+        step: root.row-height;
+        content-width: self.visible-width;
+        content-height: root.rows-y + (root.about ? about-text.preferred-height : root.tracks.length * root.row-height) + 24px + root.inset-bottom;
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: flick.visible-width;
+            height: root.hero-height + (root.wide ? 232px : 48px);
+            background: @linear-gradient(180deg, root.tint 0%, root.tint.mix(Theme.background, 45%) 60%, Theme.background 100%);
+        }
+        Hero {
+            x: 0;
+            y: 0;
+            width: flick.visible-width;
+            height: root.hero-height;
+            data: root.data;
+            wide: root.wide;
+            podcast: root.podcast;
+            cover-size: root.cover-size;
+        }
+        Rectangle {
+            x: root.side;
+            y: root.hero-height;
+            width: flick.visible-width - 2 * root.side;
+            height: root.actions-height;
+            // Playing is at the left where there is room, and next to the thumb
+            // on phones.
+            GridLayout {
+                // The icons line up with the text, not their touch areas.
+                x: root.wide ? 0px : -12px;
+                y: root.wide ? 16px : 4px;
+                width: parent.width - self.x;
+                height: 56px;
+                spacing: 0px;
+                VerticalLayout {
+                    row: 0;
+                    col: root.wide ? 0 : 12;
+                    alignment: center;
+                    padding-right: root.wide ? 8px : 0px;
+                    RoundButton {
+                        primary: true;
+                        size: root.wide ? 56px : 48px;
+                        icon: root.main-icon;
+                        label: root.main-label;
+                        enabled: root.can-press;
+                        clicked => { root.press(); }
+                    }
+                }
+                if !root.data.selecting && !Client.drama: VerticalLayout {
+                    row: 0;
+                    col: root.wide ? 1 : 11;
+                    alignment: center;
+                    ShuffleButton { }
+                }
+                if !root.data.selecting && root.podcast: Rectangle {
+                    row: 0;
+                    col: 2;
+                    width: follow.width + 24px;
+                    Rectangle {
+                        x: 12px;
+                        width: follow.width;
+                        height: 32px;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: follow-touch.has-hover && Theme.wide ? #ffffff : #ffffff80;
+                        follow := Label { width: self.preferred-width + 28px; text: Client.open-saved ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
+                    }
+                    follow-touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Client.open-saved ? Feel.unlike : Feel.like); Client.save-open(); } }
+                }
+                if !root.data.selecting && !root.podcast && Client.open-can-save: VerticalLayout {
+                    row: 0;
+                    col: 3;
+                    alignment: center;
+                    RoundButton {
+                        icon: Client.open-saved ? @image-url("icons/check-badge.svg") : @image-url("icons/circle-plus.svg");
+                        icon-size: 24px;
+                        tint: Client.open-saved ? Theme.accent : Theme.muted;
+                        label: Client.open-saved ? "Remove from Your Library" : "Add to Your Library";
+                        feel: Client.open-saved ? Feel.unlike : Feel.like;
+                        clicked => { Client.save-open(); }
+                    }
+                }
+                if !root.data.selecting: VerticalLayout {
+                    row: 0;
+                    col: 4;
+                    alignment: center;
+                    RoundButton {
+                        icon: root.save-icon;
+                        icon-size: 24px;
+                        tint: root.data.done ? Theme.accent : Theme.muted;
+                        label: root.save-label;
+                        enabled: !root.data.loading && !root.data.failed;
+                        clicked => { root.save(); }
+                    }
+                }
+                if !root.data.selecting && root.data.uri != "spotify:collection:tracks": VerticalLayout {
+                    row: 0;
+                    col: 5;
+                    alignment: center;
+                    RoundButton { icon: @image-url("icons/share-2.svg"); icon-size: 22px; label: "Share"; clicked => { Client.share-open(); } }
+                }
+                // Phones have it at the top.
+                if !root.data.selecting && root.wide: VerticalLayout {
+                    row: 0;
+                    col: 6;
+                    alignment: center;
+                    RoundButton {
+                        icon: @image-url("icons/ellipsis-vertical.svg");
+                        icon-size: 24px;
+                        label: "More";
+                        clicked => { Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height); root.menu(); }
+                    }
+                }
+                if root.data.selecting: VerticalLayout {
+                    row: 0;
+                    col: 7;
+                    alignment: center;
+                    RoundButton {
+                        icon: @image-url("icons/x.svg");
+                        icon-size: 24px;
+                        label: "Cancel";
+                        clicked => { root.selecting-changed(false); }
+                    }
+                }
+                Label {
+                    row: 0;
+                    col: 8;
+                    text: root.status;
+                    font-size: root.wide ? 14px : 13px;
+                    color: Theme.muted;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                }
+                if root.data.selecting: VerticalLayout {
+                    row: 0;
+                    col: 9;
+                    alignment: center;
+                    padding-right: root.wide ? 0px : 12px;
+                    Pill { text: "All"; clicked => { root.select-all(); } }
+                }
+                if root.wide: HorizontalLayout {
+                    row: 0;
+                    col: 10;
+                    padding-left: 8px;
+                    spacing: 8px;
+                    if root.data.selecting: Pill {
+                        text: root.width < 760px ? Choices.short-formats[root.format] : Choices.formats[root.format];
+                        icon: @image-url("icons/file-music.svg");
+                        has-icon: true;
+                        clicked => { root.choose-format(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+                    }
+                    if root.data.selecting: Pill {
+                        text: root.width < 760px ? Choices.short-qualities[root.quality] : Choices.qualities[root.quality];
+                        icon: @image-url("icons/audio-lines.svg");
+                        has-icon: true;
+                        enabled: root.format != 1;
+                        clicked => { root.choose-quality(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+                    }
+                    if !root.data.selecting && root.data.failed-count > 0: Pill {
+                        text: root.width < 760px ? "Retry" : "Retry " + root.data.failed-count + " failed";
+                        icon: @image-url("icons/rotate-ccw.svg");
+                        has-icon: true;
+                        clicked => { root.retry-failed(); }
+                    }
+                    if root.can-mix: VerticalLayout {
+                        alignment: center;
+                        MixChips { list: root.data.uri; brief: root.width < 900px; }
+                    }
+                    if !root.data.selecting && root.field: VerticalLayout {
+                        alignment: center;
+                        ListSearch { width: root.width < 760px ? 160px : 220px; height: 36px; data: root.data; tint: root.tint; }
+                    }
+                    if !root.data.selecting && !root.podcast: VerticalLayout {
+                        alignment: center;
+                        RoundButton {
+                            icon: Client.finding ? @image-url("icons/x.svg") : @image-url("icons/search.svg");
+                            label: Client.finding ? "Close search" : "Search in this list";
+                            clicked => {
+                                if (Client.finding) { Client.find-tracks(""); Client.leave-field(); }
+                                Client.finding = !Client.finding;
+                            }
+                        }
+                    }
+                    if !root.data.selecting && (root.data.kind == "Playlist" || root.data.kind == "Album"): VerticalLayout {
+                        alignment: center;
+                        RoundButton {
+                            icon: @image-url("icons/arrow-down-up.svg");
+                            label: "Sort by";
+                            clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Client.sort-open(); }
+                        }
+                    }
+                }
+            }
+            if root.podcast: HorizontalLayout {
+                x: 0;
+                y: root.buttons-height;
+                height: 48px;
+                spacing: 24px;
+                alignment: start;
+                for name[i] in [root.data.kind == "Audiobook" ? "Chapters" : "Episodes", "About"]: half := TouchArea {
+                    property <bool> on: Client.show-about == (i == 1);
+                    width: title.preferred-width;
+                    mouse-cursor: pointer;
+                    accessible-role: tab;
+                    accessible-label: name;
+                    accessible-action-default => { Client.show-about = i == 1; }
+                    clicked => { Haptics.play(Feel.tick); Client.show-about = i == 1; }
+                    title := Label { width: self.preferred-width; height: 100%; text: name; font-weight: 700; color: half.on ? Theme.text : Theme.muted; }
+                    if half.on: Rectangle { y: 40px; height: 2px; background: Theme.accent; }
+                }
+            }
+            if root.begun: HorizontalLayout {
+                x: 0;
+                y: parent.height - (root.wide ? 52px : 56px);
+                height: 32px;
+                spacing: 8px;
+                alignment: start;
+                if Client.drama-at != "": Label { text: Client.drama-at; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
+                if Client.drama-at != "": Pill { text: "Start over"; clicked => { Client.drama-restart(); } }
+                if Client.drama-back != "": Pill { text: Client.drama-back; clicked => { Client.drama-undo(); } }
+            }
+            if root.failed: Pill {
+                x: 0;
+                y: 58px;
+                text: "Retry " + root.data.failed-count + " failed";
+                icon: @image-url("icons/rotate-ccw.svg");
+                has-icon: true;
+                clicked => { root.retry-failed(); }
+            }
+        }
+        if root.chips-height > 0px: MixChips { x: root.side - 4px; y: root.hero-height + root.actions-height - 4px; list: root.data.uri; }
+        if root.columns && root.tracks.length > 0: header := Rectangle {
+            x: root.side;
+            y: root.hero-height + root.actions-height;
+            width: flick.visible-width - 2 * root.side;
+            height: 36px;
+            // Same columns as TrackRow.
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+                Label { width: 24px; text: "#"; font-size: 16px; color: Theme.muted; horizontal-alignment: right; }
+                Label { horizontal-stretch: 6; preferred-width: 0px; min-width: 100px; text: "Title"; color: Theme.muted; }
+                Label { horizontal-stretch: 4; preferred-width: 0px; min-width: 80px; text: "Album"; color: Theme.muted; }
+                if header.width >= 820px: Label { horizontal-stretch: 3; preferred-width: 0px; min-width: 88px; text: "Status"; color: Theme.muted; }
+                if root.mixing: Label { width: 112px; text: "Tempo"; color: Theme.muted; horizontal-alignment: right; }
+                Rectangle { width: 32px; }
+                HorizontalLayout {
+                    width: 44px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { source: @image-url("icons/clock.svg"); tint: Theme.muted; width: 16px; height: 16px; }
+                    }
+                }
+                Rectangle { width: 32px; }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+        }
+        // In place of the tracks while they are loaded.
+        if root.data.loading && root.tracks.length == 0: Pulse {
+            x: root.side;
+            y: root.rows-y;
+            width: flick.visible-width - 2 * root.side;
+            height: 6 * (root.wide ? 56px : 64px);
+            for i in 6: Rectangle {
+                property <length> cover: root.wide ? 40px : 48px;
+                property <length> left: root.wide ? 56px : 0px;
+                y: i * self.height;
+                height: root.wide ? 56px : 64px;
+                Rectangle { x: parent.left; width: parent.cover; height: parent.cover; border-radius: 4px; background: #2a2a2a; }
+                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 - 15px; width: parent.width * (0.28 + 0.06 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: #2a2a2a; }
+                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 + 5px; width: parent.width * 0.18; height: 10px; border-radius: 5px; background: #242424; }
+            }
+        }
+        // Only as many rows as fit on the screen exist, however long the
+        // list is. Those that scroll out are used again on the other side.
+        about-text := Text {
+            x: root.side;
+            y: root.rows-y + 8px;
+            // Long lines are hard to read.
+            width: min(flick.visible-width - 2 * root.side, 720px);
+            visible: root.about;
+            text: root.about ? (root.data.about == "" ? "There is no description." : root.data.about) : "";
+            color: Theme.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        for slot in root.podcast && !root.about ? min(root.slots, root.tracks.length) : 0: EpisodeRow {
+            property <int> index: root.first-slot + mod(slot - root.first-slot, root.slots);
+            property <Track> item: root.tracks[self.index];
+            visible: self.index < root.tracks.length;
+            x: root.side;
+            y: root.rows-y + self.index * root.row-height;
+            width: flick.visible-width - 2 * root.side;
+            track: self.item;
+            selecting: root.data.selecting;
+            play => { if (root.data.selecting) { root.toggle-selected(self.item.id); } else { root.play-track(self.item.id); } }
+            download => { root.download(self.item.id); }
+            menu => { root.track-menu(self.item.id); }
+        }
+        for slot in root.podcast ? 0 : min(root.slots, root.tracks.length): TrackRow {
+            property <int> index: root.first-slot + mod(slot - root.first-slot, root.slots);
+            property <Track> item: root.tracks[self.index];
+            visible: self.index < root.tracks.length;
+            x: root.side;
+            // Makes room for the one that is moved.
+            property <int> place: root.held < 0 || self.index == root.held ? self.index
+                : self.index > root.held && self.index <= root.target ? self.index - 1
+                : self.index < root.held && self.index >= root.target ? self.index + 1 : self.index;
+            y: root.rows-y + self.place * root.row-height;
+            opacity: self.index == root.held ? 0 : 1;
+            editing: root.editing;
+            width: flick.visible-width - 2 * root.side;
+            track: self.item;
+            compact: !root.wide;
+            selecting: root.data.selecting;
+            mixing: root.mixing;
+            play => { root.play-track(self.item.id); }
+            toggled => { root.toggle-selected(self.item.id); }
+            download => { root.download(self.item.id); }
+            menu => { root.track-menu(self.item.id); }
+        }
+        // Not between songs that a search brought together.
+        for slot in root.mixing && !root.field ? min(root.slots, root.tracks.length) : 0: MixPill {
+            property <int> index: root.first-slot + mod(slot - root.first-slot, root.slots);
+            visible: self.index + 1 < root.tracks.length;
+            x: root.side;
+            y: root.rows-y + self.index * root.row-height + root.track-height;
+            width: flick.visible-width - 2 * root.side;
+            line: root.wide ? 76px : 24px;
+            from: root.tracks[self.index].uri;
+            to: root.tracks[self.index + 1].uri;
+        }
+    }
+
+    // Lies above the grips, so the list does not scroll along.
+    if root.editing: grips := TouchArea {
+        x: parent.width - self.width;
+        y: root.inset-top + 56px;
+        width: root.side + 48px;
+        mouse-cursor: grab;
+        height: parent.height - self.y - root.inset-bottom;
+        property <length> from;
+        moved => { root.moved = self.mouse-y - self.from; }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.from = self.mouse-y;
+                root.moved = 0px;
+                root.held = floor((self.y + self.mouse-y - flick.content-y - root.rows-y) / root.row-height);
+                if (root.held < 0 || root.held >= root.tracks.length) { root.held = -1; } else { Haptics.play(Feel.hold); }
+            }
+            if ((event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && root.held >= 0) {
+                if (root.target != root.held) { Client.move-track(root.held, root.target); }
+                Haptics.play(Feel.drop);
+                root.held = -1;
+            }
+        }
+        scroll-event(event) => { reject }
+    }
+    if root.held >= 0: Rectangle {
+        x: root.side - 8px;
+        y: root.rows-y + root.held * root.row-height + root.moved + flick.content-y;
+        width: parent.width - 2 * root.side + 16px;
+        height: root.row-height;
+        border-radius: 6px;
+        background: #333333;
+        TrackRow { x: 8px; width: parent.width - 16px; compact: !root.wide; editing: true; track: root.tracks[root.held]; }
+    }
+    if root.editing: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - root.inset-bottom - 52px;
+        width: done.min-width;
+        height: 48px;
+        done := Pill { text: "Done"; primary: true; clicked => { Client.editing = false; } }
+    }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: root.inset-top + 56px;
+        opacity: root.covered;
+        visible: root.covered > 0;
+        background: root.tint.mix(#000000, 55%);
+        property <length> left: Theme.wide ? root.side + 52px : 64px;
+        if Theme.wide && root.covered > 0.5: RoundButton {
+            x: root.side;
+            y: root.inset-top + 8px;
+            primary: true;
+            size: 40px;
+            icon: root.main-icon;
+            label: root.main-label;
+            enabled: root.can-press;
+            clicked => { root.press(); }
+        }
+        Label {
+            x: parent.left;
+            y: root.inset-top;
+            width: parent.width - self.x - (Theme.wide ? root.side : 64px);
+            height: 56px;
+            text: root.data.title;
+            visible: root.covered > 0.5;
+            font-size: Theme.wide ? 20px : 16px;
+            font-weight: 700;
+        }
+    }
+    if !Theme.wide: BackButton { x: 12px; y: root.inset-top + 8px; clicked => { root.back(); } }
+    if !root.wide: BackButton {
+        x: parent.width - 52px;
+        y: root.inset-top + 8px;
+        icon: @image-url("icons/ellipsis-vertical.svg");
+        label: "More";
+        clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); root.menu(); }
+    }
+    // Makes way for the title.
+    if root.field && !root.wide: ListSearch {
+        x: Theme.wide ? 16px : 60px;
+        y: root.inset-top + 7px - root.covered * 8px;
+        width: parent.width - self.x - 60px;
+        data: root.data;
+        tint: root.tint;
+        enabled: root.covered < 0.5;
+        opacity: 1 - root.covered;
+        visible: root.covered < 1;
+    }
+}

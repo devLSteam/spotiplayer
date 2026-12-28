@@ -1,0 +1,430 @@
+import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
+import { Cover, Icon, Label, Pill, RoundButton, Theme, Toggle } from "theme.slint";
+import { NowRow, Playback, QueueRows } from "player.slint";
+import { Entry } from "types.slint";
+
+export enum JamPage { main, invite, code, settings }
+
+// Listening together. Set from Rust.
+export global JamState {
+    in-out property <bool> open;
+    in-out property <JamPage> page;
+    // There is one, and it belongs to this account.
+    in property <bool> running;
+    in property <bool> own;
+    in property <string> title: "Jam";
+    // Their pictures, names and what they are.
+    in property <[Entry]> members;
+    // What to share, and as a picture.
+    in property <string> link;
+    in property <image> code;
+    // Where the host plays.
+    in property <string> device;
+    in property <bool> queue-only;
+    in property <bool> guests-volume;
+    // Something is on its way.
+    in property <bool> busy;
+    // This system can send links to others.
+    in property <bool> can-share;
+    // Links to Jams open elsewhere so far.
+    in property <bool> offer-links;
+    callback start();
+    callback join();
+    callback end();
+    callback invite();
+    callback remove(int);
+    callback toggle-queue-only();
+    callback toggle-volume();
+    callback add-songs();
+    callback in-time();
+    callback open-links(bool);
+}
+
+component Face inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 36px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: #535353;
+    clip: true;
+    if root.source.width == 0: Icon { source: @image-url("icons/user.svg"); width: root.size * 0.5; height: self.width; }
+    if root.source.width > 0: Image { source: root.source; width: 100%; height: 100%; image-fit: cover; }
+}
+
+// The members, partly behind each other.
+component Faces inherits Rectangle {
+    in property <length> size: 36px;
+    in property <int> most: 5;
+    in property <color> around: Theme.card;
+    property <int> count: min(root.most, JamState.members.length);
+    property <length> step: root.size * 0.72;
+    width: root.count == 0 ? 0px : (root.count - 1) * root.step + root.size + 4px;
+    height: root.size + 4px;
+    for member[i] in JamState.members: Rectangle {
+        x: i * root.step;
+        width: root.size + 4px;
+        height: self.width;
+        visible: i < root.count;
+        border-radius: self.width / 2;
+        background: root.around;
+        Face { size: root.size; source: member.cover; }
+    }
+}
+
+// With a thin line around it.
+component Ring inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: #7c7c7c;
+    background: touch.pressed || touch.has-hover ? #ffffff1a : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.icon; width: 20px; height: 20px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+component Wide inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> green;
+    callback clicked();
+    height: 48px;
+    border-radius: 24px;
+    background: root.green ? Theme.accent : #ffffff;
+    opacity: touch.pressed || JamState.busy ? 0.7 : 1;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: #000000; width: 20px; height: 20px; } }
+        Label { text: root.text; color: #000000; font-size: 16px; font-weight: 700; overflow: clip; }
+    }
+    touch := TouchArea { enabled: !JamState.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+component Head inherits Rectangle {
+    in property <string> text;
+    callback back();
+    y: 0;
+    height: 48px;
+    RoundButton { x: 4px; icon: @image-url("icons/arrow-left.svg"); icon-size: 24px; tint: Theme.text; label: "Back"; clicked => { root.back(); } }
+    Label { x: 56px; width: parent.width - 112px; text: root.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+}
+
+component Code inherits Rectangle {
+    border-radius: 8px;
+    background: #ffffff;
+    clip: true;
+    Image { width: 100%; height: 100%; source: JamState.code; image-fit: contain; accessible-role: image; accessible-label: "QR code"; }
+}
+
+component Main inherits Rectangle {
+    in property <length> inset-bottom;
+    out property <bool> at-top: flick.content-y >= -1px && !rows.moving;
+    property <bool> edit;
+    // Only the player of the host knows its queue well enough.
+    property <bool> can-edit: JamState.own && Playback.device == "";
+    Label { x: 16px; y: 0; width: parent.width - 32px; height: 48px; text: JamState.title; font-size: 20px; font-weight: 700; }
+    HorizontalLayout {
+        x: 16px;
+        y: 48px;
+        width: parent.width - 32px;
+        height: 64px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Ring { icon: @image-url("icons/plus.svg"); label: "Invite friends"; clicked => { JamState.page = JamPage.invite; } } }
+        VerticalLayout { alignment: center; Faces { } }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Ring { icon: @image-url("icons/settings.svg"); label: "Settings"; clicked => { JamState.page = JamPage.settings; } } }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: end-text.preferred-width + 32px;
+                height: 40px;
+                border-radius: 20px;
+                border-width: 1px;
+                border-color: #7c7c7c;
+                background: end.pressed || end.has-hover ? #ffffff1a : transparent;
+                accessible-role: button;
+                accessible-label: end-text.text;
+                accessible-action-default => { JamState.end(); }
+                end-text := Label { text: JamState.own ? "End" : "Leave"; color: Theme.error; font-weight: 700; horizontal-alignment: center; overflow: clip; }
+                end := TouchArea { enabled: !JamState.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.drop); JamState.end(); } }
+            }
+        }
+    }
+    Rectangle { x: 0; y: 119px; width: 100%; height: 1px; background: Theme.divider; }
+    property <length> top: JamState.offer-links ? 176px : 120px;
+    if JamState.offer-links: HorizontalLayout {
+        x: 0;
+        y: 120px;
+        width: 100%;
+        height: 56px;
+        padding-left: 16px;
+        padding-right: 4px;
+        spacing: 4px;
+        Label { text: "Open Jam links here"; horizontal-stretch: 1; }
+        Pill { text: JamState.can-share ? "Settings" : "Turn on"; clicked => { JamState.open-links(true); } }
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/x.svg"); label: "Not now"; clicked => { JamState.open-links(false); } } }
+    }
+    flick := Flickable {
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        y: root.top;
+        width: 100%;
+        height: max(0px, root.height - root.top - add.height);
+        interactive: !rows.moving;
+        content-width: self.width;
+        content-height: rows.y + rows.height + 16px;
+        HorizontalLayout {
+            x: 16px;
+            y: 8px;
+            width: root.width - 32px;
+            height: 48px;
+            Label { text: "Queue"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+            if root.can-edit && Playback.queue.length > 0: Pill { text: root.edit ? "Done" : "Edit"; clicked => { root.edit = !root.edit; } }
+        }
+        if Playback.context-title != "": HorizontalLayout {
+            x: 16px;
+            y: 56px;
+            width: root.width - 32px;
+            height: 18px;
+            alignment: start;
+            spacing: 4px;
+            Label { text: "Playing from"; font-size: 13px; color: Theme.muted; overflow: clip; }
+            Label { text: "“" + Playback.context-title + "”"; max-width: root.width - 132px; font-size: 13px; }
+        }
+        if JamState.device != "": HorizontalLayout {
+            x: 16px;
+            y: 56px + (Playback.context-title != "" ? 20px : 0px);
+            width: root.width - 32px;
+            height: 18px;
+            alignment: start;
+            spacing: 6px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/monitor-speaker.svg"); tint: Theme.accent; width: 14px; height: 14px; } }
+            Label { text: JamState.device; max-width: root.width - 64px; font-size: 13px; color: Theme.accent; }
+        }
+        now := NowRow {
+            x: 0;
+            y: 56px + (Playback.context-title != "" ? 20px : 0px) + (JamState.device != "" ? 20px : 0px) + 4px;
+            width: root.width;
+            height: Playback.active ? 64px : 0px;
+            visible: Playback.active;
+            pausing: true;
+        }
+        rows := QueueRows {
+            x: 0;
+            y: now.y + now.height;
+            width: root.width;
+            removable: root.can-edit && root.edit;
+            movable: root.can-edit;
+        }
+        if !Playback.active && Playback.queue.length == 0: Label { x: 16px; y: rows.y; height: 64px; text: "Nothing plays yet"; color: Theme.muted; }
+    }
+    add := Rectangle {
+        x: 0;
+        y: parent.height - self.height;
+        width: 100%;
+        height: 72px + root.inset-bottom;
+        background: Theme.card;
+        Wide { x: 16px; y: 12px; width: parent.width - 32px; text: "Add songs"; icon: @image-url("icons/sparkles.svg"); clicked => { JamState.add-songs(); } }
+    }
+}
+
+component Invite inherits Rectangle {
+    Head { text: "Invite friends to your Jam"; back => { JamState.page = JamPage.main; } }
+    Wide {
+        x: 16px;
+        y: 72px;
+        width: parent.width - 32px;
+        green: true;
+        text: JamState.can-share ? "Share link" : "Copy link";
+        icon: JamState.can-share ? @image-url("icons/share-2.svg") : @image-url("icons/link.svg");
+        clicked => { JamState.invite(); }
+    }
+    Rectangle { x: 16px; y: 144px; width: parent.width - 32px; height: 1px; background: Theme.divider; }
+    VerticalLayout {
+        x: 16px;
+        y: 160px;
+        width: parent.width - 176px;
+        height: 128px;
+        alignment: center;
+        spacing: 4px;
+        Label { text: "The QR code for your Jam"; font-size: 16px; font-weight: 700; wrap: word-wrap; overflow: clip; }
+        Label { text: "Tap the code to enlarge it"; font-size: 13px; color: Theme.muted; wrap: word-wrap; overflow: clip; }
+    }
+    Code {
+        x: parent.width - 144px;
+        y: 160px;
+        width: 128px;
+        height: 128px;
+        accessible-role: button;
+        accessible-label: "Enlarge the QR code";
+        accessible-action-default => { JamState.page = JamPage.code; }
+        TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); JamState.page = JamPage.code; } }
+    }
+}
+
+component Settings inherits Rectangle {
+    in property <length> inset-bottom;
+    out property <length> full: root.list + JamState.members.length * 64px + 16px;
+    out property <bool> at-top: flick.content-y >= -1px;
+    property <length> list: JamState.own ? 200px : 96px;
+    Head { text: "Jam"; back => { JamState.page = JamPage.main; } }
+    flick := Flickable {
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        y: 48px;
+        width: 100%;
+        height: parent.height - self.y;
+        content-width: self.width;
+        content-height: root.full - 48px + root.inset-bottom;
+        if JamState.own: VerticalLayout {
+            x: 16px;
+            y: 8px;
+            width: root.width - 32px;
+            Toggle { text: "Guests can only add songs"; checked: JamState.queue-only; toggled => { JamState.toggle-queue-only(); } }
+            Toggle { text: "Guests can change the volume"; checked: JamState.guests-volume; toggled => { JamState.toggle-volume(); } }
+        }
+        Label { x: 16px; y: root.list - 88px; height: 32px; text: "In this Jam"; font-size: 16px; font-weight: 700; }
+        for member[i] in JamState.members: HorizontalLayout {
+            x: 0;
+            y: root.list - 48px + i * 64px;
+            width: root.width;
+            height: 64px;
+            padding-left: 16px;
+            padding-right: 4px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Face { size: 48px; source: member.cover; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: member.title; font-size: 16px; }
+                if member.subtitle != "": Label { text: member.subtitle; font-size: 13px; color: Theme.muted; }
+            }
+            // Everybody else who is there.
+            if JamState.own && member.id == 0: VerticalLayout {
+                alignment: center;
+                RoundButton { icon: @image-url("icons/minus.svg"); label: "Remove " + member.title; clicked => { JamState.remove(i); } }
+            }
+        }
+    }
+}
+
+component Begin inherits Rectangle {
+    Label { x: 16px; y: 0; width: parent.width - 32px; height: 48px; text: "Jam"; font-size: 20px; font-weight: 700; }
+    Label { x: 16px; y: 40px; width: parent.width - 32px; height: 24px; text: JamState.busy ? "One moment…" : "Listen together"; color: Theme.muted; }
+    Wide { x: 16px; y: 84px; width: parent.width - 32px; green: true; text: "Start a Jam"; icon: @image-url("icons/people.svg"); clicked => { JamState.start(); } }
+    Wide { x: 16px; y: 144px; width: parent.width - 32px; text: "Join with a link"; icon: @image-url("icons/link.svg"); clicked => { JamState.join(); } }
+    Rectangle {
+        y: 204px;
+        width: other.preferred-width + 32px;
+        height: 48px;
+        accessible-role: button;
+        accessible-label: other.text;
+        accessible-action-default => { JamState.in-time(); }
+        other := Label { text: "In one Wi-Fi, without Spotify"; font-weight: 700; horizontal-alignment: center; overflow: clip; opacity: other-touch.pressed ? 0.6 : 1; }
+        other-touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); JamState.in-time(); } }
+    }
+}
+
+// From the bottom on phones, in the middle elsewhere.
+export component JamSheet inherits Rectangle {
+    in property <bool> phone;
+    in property <float> shown;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    property <JamPage> page: JamState.running ? JamState.page : JamPage.main;
+    property <length> below: root.phone ? root.inset-bottom : 0px;
+    property <length> most: root.phone ? root.height - root.inset-top - 24px : min(root.height - 48px, 680px);
+    property <length> body-height: !JamState.running ? 268px
+        : root.page == JamPage.invite ? 308px
+        : root.page == JamPage.code ? 420px
+        : root.page == JamPage.settings ? (JamState.own ? 216px : 112px) + JamState.members.length * 64px
+        : 10000px;
+    property <bool> at-top: !JamState.running ? true
+        : root.page == JamPage.main ? main.at-top
+        : root.page == JamPage.settings ? settings.at-top : true;
+    background: #000000.with-alpha(0.65 * root.shown);
+    TouchArea { enabled: JamState.open; clicked => { Haptics.play(Feel.drop); JamState.open = false; } }
+    pull := PullDown {
+        enabled: root.phone && JamState.open;
+        ready: root.at-top;
+        grips: root.page == JamPage.main && JamState.running ? 52px : 0px;
+        head: root.height - body.height + 24px + 120px;
+        closed => { JamState.open = false; }
+        body := Rectangle {
+            width: root.phone ? parent.width : 420px;
+            height: min(24px + root.body-height + root.below, root.most);
+            x: (parent.width - self.width) / 2;
+            y: root.phone ? parent.height - self.height * root.shown + pull.pulled
+                : (parent.height - self.height) / 2 + (1 - root.shown) * 16px;
+            opacity: root.phone ? 1 : root.shown;
+            Rectangle {
+                y: 0;
+                height: parent.height + (root.phone ? 16px : 0px);
+                border-radius: 16px;
+                background: Theme.card;
+            }
+            TouchArea { }
+            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            Rectangle {
+                y: 24px;
+                width: 100%;
+                height: parent.height - 24px;
+                clip: !root.phone;
+                border-radius: 16px;
+                if !JamState.running: Begin { width: 100%; height: 100%; }
+                // Always there, as pulling depends on where they are.
+                main := Main {
+                    width: 100%;
+                    height: 100%;
+                    visible: JamState.running && root.page == JamPage.main;
+                    inset-bottom: root.below;
+                }
+                settings := Settings {
+                    width: 100%;
+                    height: 100%;
+                    visible: JamState.running && root.page == JamPage.settings;
+                    inset-bottom: root.below;
+                }
+                if JamState.running && root.page == JamPage.invite: Invite { width: 100%; height: 100%; }
+                if JamState.running && root.page == JamPage.code: Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    Head { text: JamState.title; back => { JamState.page = JamPage.invite; } }
+                    Code { y: 64px; width: min(parent.width - 48px, 332px); height: self.width; }
+                }
+            }
+        }
+    }
+}
+
+// Above the player of phones while there is one.
+export component JamBar inherits Rectangle {
+    height: 40px;
+    border-radius: 6px;
+    background: Playback.tint.brighter(22%);
+    animate background { duration: 400ms; }
+    accessible-role: button;
+    accessible-label: JamState.title;
+    accessible-action-default => { JamState.open = true; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: 12px;
+        Label { text: JamState.title; font-size: 13px; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; Faces { size: 24px; around: Playback.tint.brighter(22%); } }
+    }
+    TouchArea { clicked => { Haptics.play(Feel.tick); JamState.page = JamPage.main; JamState.open = true; } }
+}

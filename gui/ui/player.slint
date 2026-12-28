@@ -1,0 +1,1347 @@
+import { Sheet } from "sheet.slint";
+import { Cover, Icon, Label, Pill, Reveal, RoundButton, Slider, Theme } from "theme.slint";
+import { AroundPage, Glow, Studio, StudioPage } from "studio.slint";
+import { Entry } from "types.slint";
+import { Feel, Haptics, Look, ScrollFeel, PullDown } from "look.slint";
+
+// The state of the player and what can be done with it. Set from Rust.
+// A word of the line that is sung, with its times in that line.
+export struct SungWord { text: string, spaced: bool, start: int, length: int }
+
+export global Playback {
+    // There is a track, playing or not.
+    in property <bool> active;
+    in property <string> uri;
+    in property <string> title;
+    in property <string> artist;
+    in property <image> cover;
+    // Moves behind the big player instead of the cover.
+    in property <image> canvas;
+    in property <bool> has-canvas;
+    in property <color> tint: #333333;
+    in property <string> context-uri;
+    in property <string> context-kind;
+    in property <string> context-title;
+    in property <bool> playing;
+    // Wants to play but has no sound yet.
+    in property <bool> loading;
+    in property <float> progress;
+    in property <string> position;
+    in property <string> duration;
+    in property <bool> shuffle;
+    // With suggestions in between, and the current song is one.
+    in property <bool> smart;
+    in property <bool> suggested;
+    // 0 is off, 1 the list and 2 the track.
+    in property <int> repeat;
+    in-out property <float> volume: 1;
+
+    // An episode or a part of an audio drama, which have other buttons.
+    in property <bool> podcast;
+    // The three detectives play.
+    in property <bool> questions;
+    in property <bool> liked;
+    // Counts the tracks, and the way the last one came.
+    in property <int> uri-hash;
+    in property <bool> backwards;
+    // What the big player shows below the buttons.
+    in property <[string]> lyrics;
+    in property <bool> lyrics-synced;
+    in property <int> lyrics-line: -1;
+    // Empty if they cannot be shown one by one.
+    in property <[[SungWord]]> lyrics-words;
+    // Where the line will be at the next tick, in milliseconds.
+    in property <int> lyrics-ms;
+    in property <string> about-uri;
+    in property <string> about-name;
+    in property <string> about-text;
+    in property <image> about-cover;
+    in property <bool> about-followed;
+    // What comes next: first what the user queued, then the list.
+    in property <[Entry]> queue;
+    in property <int> queued;
+    in property <int> queue-more;
+    in property <string> speed: "1×";
+    // Such as "128 BPM • 5B", or "" if nobody knows.
+    in property <string> tempo;
+    // Time until the music stops, or "" if it does not.
+    // The cover, but nothing to recognize.
+    in property <image> backdrop;
+    in property <string> sleep;
+    // There are other devices, and the name of the one that plays.
+    in property <bool> can-connect;
+    // Only the small player, above all other windows.
+    in property <bool> mini;
+    callback toggle-mini();
+    in property <string> device;
+    // Others listen along.
+    in property <bool> jam;
+
+    // The big player was opened or closed, or shows the words.
+    in-out property <bool> open;
+    in-out property <bool> show-lyrics;
+    in-out property <bool> show-queue;
+
+    callback opened();
+    callback toggle-liked();
+    callback skip(int);
+    callback lyrics-jump(int);
+    // Of the song that plays, as a picture.
+    callback save-cover();
+    callback queue-jump(int);
+    callback queue-remove(int);
+    callback queue-move(int, int);
+    callback cycle-speed();
+    callback sleep-menu();
+    callback device-menu();
+    callback open-jam();
+    callback menu();
+    callback share();
+    callback open-about();
+    callback follow-about();
+    callback open-context();
+
+    callback toggle();
+    callback next();
+    callback previous();
+    // Like previous, but never only starts the track over.
+    callback back();
+    // To a part of the track.
+    callback seek(float);
+    // What the time would be there.
+    pure callback time-at(float) -> string;
+    callback set-volume(float);
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback tick();
+    // By the ids of the library.
+    callback play-collection(int);
+    callback play-track(int);
+}
+
+// Shuffle and repeat: green with a dot below while they are on.
+export component ModeButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    in property <Feel> feel: root.on ? Feel.off : Feel.on;
+    in property <length> size: Theme.touch;
+    in property <length> icon-size: 24px;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        source: root.icon;
+        width: root.icon-size;
+        height: self.width;
+        tint: root.on ? Theme.accent : touch.has-hover ? Theme.text : #ffffffd0;
+        opacity: touch.pressed ? 0.6 : 1;
+    }
+    if root.on: Rectangle {
+        y: parent.height / 2 + root.icon-size / 2 + 3px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.feel); root.clicked(); } }
+}
+
+export component ShuffleButton inherits ModeButton {
+    label: Playback.smart ? "Smart Shuffle" : "Shuffle";
+    icon: Playback.smart ? @image-url("icons/shuffle-smart.svg") : @image-url("icons/shuffle.svg");
+    on: Playback.shuffle;
+    // Playlists have one more step.
+    feel: Playback.shuffle && Playback.smart ? Feel.off : Feel.on;
+    clicked => { Playback.toggle-shuffle(); }
+}
+
+// The white circle that starts and pauses.
+export component PlayButton inherits Rectangle {
+    in property <length> size: 64px;
+    width: root.size;
+    height: root.size;
+    accessible-role: button;
+    accessible-label: Playback.playing ? "Pause" : "Play";
+    accessible-enabled: Playback.active;
+    accessible-action-default => { Playback.toggle(); }
+    property <float> scale: touch.pressed ? 0.93 : 1;
+    animate scale { duration: 120ms; easing: ease-out; }
+    Rectangle {
+        width: root.size * root.scale;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Playback.active ? #ffffff : #7f7f7f;
+        opacity: Playback.loading ? 0.7 : 1;
+        animate opacity { duration: Theme.fade; }
+        Icon {
+            source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            tint: #000000;
+            width: root.size * 0.44;
+            height: self.width;
+        }
+    }
+    touch := TouchArea {
+        enabled: Playback.active;
+        mouse-cursor: pointer;
+        clicked => { Haptics.play(Playback.playing ? Feel.pause : Feel.play); Playback.toggle(); }
+    }
+}
+
+// A plus, or a green check mark for what is liked.
+export component LikeButton inherits Rectangle {
+    in property <length> icon-size: 28px;
+    width: Theme.touch;
+    height: Theme.touch;
+    accessible-role: button;
+    accessible-label: Playback.liked ? "Remove from Liked Songs" : "Add to Liked Songs";
+    accessible-action-default => { Playback.toggle-liked(); }
+    // Jumps a little when it changes.
+    property <float> size: touch.pressed ? 0.8 : 1;
+    animate size { duration: 220ms; easing: cubic-bezier(0.3, 2.2, 0.5, 1); }
+    Icon {
+        source: Playback.liked ? @image-url("icons/check-badge.svg") : @image-url("icons/circle-plus.svg");
+        tint: Playback.liked ? Theme.accent : #ffffffd0;
+        width: root.icon-size * root.size;
+        height: self.width;
+    }
+    touch := TouchArea { clicked => { Haptics.play(Playback.liked ? Feel.unlike : Feel.like); Playback.toggle-liked(); } }
+}
+
+component SmallButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint: #ffffffd0;
+    in property <length> icon-size: 24px;
+    callback clicked();
+    width: 44px;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.icon; tint: root.tint; width: root.icon-size; height: self.width; opacity: touch.pressed ? 0.6 : 1; }
+    touch := TouchArea { clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+// Above the tabs of phones.
+// Moves something sideways with the finger. Once let go, it leaves to that side,
+// and the next track comes in from the other one.
+component Slide inherits Rectangle {
+    in property <bool> held;
+    in property <length> dx;
+    // To where it cannot be seen any more.
+    in property <length> way;
+    out property <length> enough: 40px;
+    // Left, and waits for the other track.
+    out property <bool> away;
+    out property <length> offset: root.held ? root.dx : root.from + (root.to - root.from) * root.done;
+    width: 0px;
+    height: 0px;
+    property <bool> forward;
+    property <length> from;
+    property <length> to;
+    // Counts up, like in Reveal.
+    property <int> run;
+    property <float> phase;
+    animate phase { duration: 200ms; easing: Theme.ease; }
+    property <float> done: clamp(1 - (root.run - root.phase), 0, 1);
+    function go(from: length, to: length) {
+        root.from = from;
+        root.to = to;
+        root.run += 1;
+        root.phase = root.run;
+    }
+    public function release(dx: length) {
+        if (abs(dx) < root.enough) {
+            root.go(dx, 0px);
+            return;
+        }
+        root.forward = dx < 0px;
+        root.away = true;
+        root.go(dx, root.forward ? -root.way : root.way);
+        Haptics.play(root.forward ? Feel.next : Feel.previous);
+        if (root.forward) { Playback.next(); } else { Playback.back(); }
+    }
+    property <int> key: Playback.uri-hash;
+    changed key => {
+        if (root.away) {
+            root.away = false;
+            root.go(root.forward ? root.way : -root.way, 0px);
+        }
+    }
+    // There is no other track, or it takes long.
+    Timer {
+        interval: 1s;
+        running: root.away;
+        triggered => {
+            root.away = false;
+            root.go(root.to, 0px);
+        }
+    }
+}
+
+export component MiniPlayer inherits Rectangle {
+    callback open();
+    height: 56px;
+    border-radius: 6px;
+    clip: true;
+    background: Playback.tint;
+    animate background { duration: 400ms; }
+    accessible-role: button;
+    accessible-label: "Player: " + Playback.title;
+    accessible-action-default => { root.open(); }
+    swipe := SwipeGestureHandler {
+        handle-swipe-up: true;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        property <length> dx: self.current-position.x - self.pressed-position.x;
+        property <length> dy: self.current-position.y - self.pressed-position.y;
+        swiped => {
+            if (abs(self.dy) > abs(self.dx)) {
+                Haptics.play(Feel.tick);
+                root.open();
+            } else {
+                slide.release(self.dx);
+            }
+        }
+        TouchArea { clicked => { Haptics.play(Feel.tick); root.open(); } }
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 4px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Cover { size: 40px; source: Playback.cover; }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                slide := Slide {
+                    held: swipe.swiping && abs(swipe.dx) > abs(swipe.dy);
+                    dx: swipe.dx;
+                    way: parent.width;
+                }
+                VerticalLayout {
+                    x: slide.offset;
+                    width: 100%;
+                    alignment: center;
+                    spacing: 1px;
+                    Label { text: Playback.title; font-size: 13px; font-weight: 700; }
+                    Label { text: Playback.device != "" ? Playback.device : Playback.artist; font-size: 13px; color: Playback.device != "" ? Theme.accent : #ffffffb3; }
+                }
+            }
+            // Closer to each other than to the title.
+            HorizontalLayout {
+                spacing: 0px;
+                if Playback.can-connect: VerticalLayout {
+                    alignment: center;
+                    SmallButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; width: 42px; icon-size: 26px; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Playback.device-menu(); } }
+                }
+                if !Playback.podcast: VerticalLayout {
+                    alignment: center;
+                    LikeButton { width: 42px; height: 48px; icon-size: 26px; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 42px;
+                        height: 48px;
+                        accessible-role: button;
+                        accessible-label: Playback.playing ? "Pause" : "Play";
+                        accessible-action-default => { Playback.toggle(); }
+                        Icon {
+                            source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                            width: 26px;
+                            height: 26px;
+                            opacity: toggle.pressed || Playback.loading ? 0.6 : 1;
+                        }
+                        toggle := TouchArea { clicked => { Haptics.play(Playback.playing ? Feel.pause : Feel.play); Playback.toggle(); } }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: 8px;
+        y: parent.height - 2px;
+        width: parent.width - 16px;
+        height: 2px;
+        border-radius: 1px;
+        background: #ffffff4d;
+        Rectangle { x: 0; width: parent.width * clamp(Playback.progress, 0, 1); background: #ffffff; border-radius: 1px; }
+    }
+}
+
+// All there is in the window while it is small.
+export component MiniWindow inherits Rectangle {
+    background: Playback.tint;
+    animate background { duration: 400ms; }
+    TouchArea { double-clicked => { Playback.toggle-mini(); } }
+    Cover { x: 0; y: 0; size: root.height; source: Playback.cover; }
+    VerticalLayout {
+        x: root.height;
+        width: root.width - self.x;
+        height: 100%;
+        padding: 10px;
+        padding-left: 14px;
+        padding-bottom: 6px;
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                spacing: 1px;
+                alignment: center;
+                Label { text: Playback.title; font-size: 14px; font-weight: 700; }
+                Label { text: Playback.device != "" ? Playback.device : Playback.artist; font-size: 12px; color: Playback.device != "" ? Theme.accent : #ffffffb3; }
+            }
+            RoundButton { size: 32px; icon-size: 18px; icon: @image-url("icons/maximize-2.svg"); tint: #ffffffd0; label: "Large window"; clicked => { Playback.toggle-mini(); } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            height: 40px;
+            alignment: space-between;
+            VerticalLayout { alignment: center; LikeButton { width: 32px; height: 40px; icon-size: 20px; visible: Playback.active && !Playback.podcast; } }
+            VerticalLayout { alignment: center; RoundButton { size: 36px; label: "Previous"; icon: @image-url("icons/skip-back.svg"); tint: Theme.text; enabled: Playback.active; clicked => { Playback.previous(); } } }
+            VerticalLayout { alignment: center; PlayButton { size: 36px; } }
+            VerticalLayout { alignment: center; RoundButton { size: 36px; label: "Next"; icon: @image-url("icons/skip-forward.svg"); tint: Theme.text; enabled: Playback.active; clicked => { Playback.next(); } } }
+            Rectangle { width: 32px; }
+        }
+    }
+    Rectangle {
+        x: root.height;
+        y: root.height - 2px;
+        width: (root.width - root.height) * clamp(Playback.progress, 0, 1);
+        height: 2px;
+        background: #ffffff;
+    }
+}
+
+// Along the bottom of wide windows.
+component BarButton inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    alignment: center;
+    RoundButton { size: 36px; icon: root.icon; label: root.label; tint: root.on ? Theme.accent : Theme.muted; clicked => { root.clicked(); } }
+}
+
+export component PlayBar inherits Rectangle {
+    in property <bool> can-shrink;
+    property <bool> narrow: root.width < 1000px;
+    // Room for all buttons; the same on both sides, so the player is in the middle.
+    property <length> side: max(372px, root.width * 0.3);
+    callback open();
+    // One of the pages of the player, or the player itself.
+    function show(lyrics: bool, queue: bool) {
+        Studio.open = false;
+        Studio.around = false;
+        Playback.show-lyrics = lyrics;
+        Playback.show-queue = queue;
+        Playback.open = true;
+    }
+    height: 72px;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 16px;
+        spacing: 16px;
+        HorizontalLayout {
+            width: root.narrow ? 160px : root.side;
+            spacing: 12px;
+            if Playback.active: VerticalLayout {
+                alignment: center;
+                Cover {
+                    size: 56px;
+                    source: Playback.cover;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: Playback.title; }
+                Label {
+                    text: Playback.artist;
+                    font-size: 12px;
+                    color: artist.has-hover ? Theme.text : Theme.muted;
+                    artist := TouchArea { mouse-cursor: pointer; clicked => { Playback.open-about(); } }
+                }
+            }
+            if Playback.active && !Playback.podcast: VerticalLayout { alignment: center; LikeButton { width: 36px; icon-size: 20px; } }
+        }
+        VerticalLayout {
+            horizontal-stretch: 4;
+            preferred-width: 0px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                if !Playback.podcast: ShuffleButton { size: 36px; icon-size: 18px; }
+                if Playback.podcast: ModeButton { size: 36px; icon-size: 20px; label: "Back 15 seconds"; feel: Feel.previous; icon: @image-url("icons/back-15.svg"); clicked => { Playback.skip(-15); } }
+                RoundButton { size: 36px; label: "Previous"; icon: @image-url("icons/skip-back.svg"); enabled: Playback.active; clicked => { Playback.previous(); } }
+                PlayButton { size: 34px; }
+                RoundButton { size: 36px; label: "Next"; icon: @image-url("icons/skip-forward.svg"); enabled: Playback.active; clicked => { Playback.next(); } }
+                if !Playback.podcast: ModeButton {
+                    size: 36px;
+                    icon-size: 18px;
+                    label: "Repeat";
+                    feel: Playback.repeat == 2 ? Feel.off : Feel.on;
+                    icon: Playback.repeat == 2 ? @image-url("icons/repeat-1.svg") : @image-url("icons/repeat.svg");
+                    on: Playback.repeat > 0;
+                    clicked => { Playback.cycle-repeat(); }
+                }
+                if Playback.podcast: ModeButton { size: 36px; icon-size: 20px; label: "Forward 15 seconds"; feel: Feel.next; icon: @image-url("icons/forward-15.svg"); clicked => { Playback.skip(15); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { width: 40px; text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 12px; color: Theme.muted; horizontal-alignment: right; }
+                position := Slider {
+                    horizontal-stretch: 1;
+                    label: "Position";
+                    knob: false;
+                    value: Playback.progress;
+                    questions: Playback.questions;
+                    changed-to(value) => { Playback.seek(value); }
+                }
+                Label { width: 40px; text: Playback.duration; font-size: 12px; color: Theme.muted; }
+            }
+        }
+        HorizontalLayout {
+            width: root.narrow ? 330px : root.side;
+            alignment: end;
+            if Playback.active && Playback.lyrics.length > 0: BarButton { icon: @image-url("icons/mic-vocal.svg"); label: "Lyrics"; on: Playback.open && Playback.show-lyrics; clicked => { root.show(!self.on, false); } }
+            if Playback.active && Playback.device == "": BarButton { icon: @image-url("icons/list-music.svg"); label: "Queue"; on: Playback.open && Playback.show-queue; clicked => { root.show(false, !self.on); } }
+            if Playback.can-connect: BarButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; on: Playback.device != ""; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y); Playback.device-menu(); } }
+            @children
+            Rectangle { width: 8px; }
+            VerticalLayout {
+                alignment: center;
+                Icon { source: Playback.volume == 0 ? @image-url("icons/volume-x.svg") : @image-url("icons/volume-2.svg"); tint: Theme.muted; width: 18px; height: 18px; }
+            }
+            Rectangle { width: 8px; }
+            VerticalLayout {
+                alignment: center;
+                Slider {
+                    width: root.narrow ? 60px : 100px;
+                    label: "Volume";
+                    knob: false;
+                    live: true;
+                    value: Playback.volume;
+                    changed-to(value) => { Playback.volume = value; Playback.set-volume(value); }
+                }
+            }
+            if root.can-shrink: BarButton { icon: @image-url("icons/minimize-2.svg"); label: "Mini player"; clicked => { Playback.toggle-mini(); } }
+        }
+    }
+}
+
+component CardFrame inherits Rectangle {
+    border-radius: 12px;
+    background: #282828;
+    clip: true;
+    @children
+}
+
+component LyricsLines inherits VerticalLayout {
+    in property <length> size: 22px;
+    in property <int> count: 10000;
+    // The place of the line that is sung.
+    callback at(length);
+    spacing: root.size * 0.7;
+    for line[i] in Playback.lyrics: Rectangle {
+        height: i < root.count ? text.preferred-height : 0px;
+        visible: i < root.count;
+        property <bool> now: Playback.lyrics-line == i;
+        changed now => { if (self.now) { root.at(self.y + self.height / 2); } }
+        init => { if (self.now) { root.at(self.y + self.height / 2); } }
+        text := Text {
+            width: 100%;
+            text: line == "" ? "♪" : line;
+            font-size: root.size;
+            font-weight: 700;
+            wrap: word-wrap;
+            color: !Playback.lyrics-synced || i <= Playback.lyrics-line ? #ffffff : #00000099;
+            animate color { duration: 200ms; }
+        }
+    }
+}
+
+component OverlayHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    callback close();
+    height: 56px;
+    padding-left: 12px;
+    padding-right: 60px;
+    VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { root.close(); } } }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        preferred-width: 0px;
+        Label { text: root.title; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+        if root.subtitle != "": Label { text: root.subtitle; font-size: 13px; color: #ffffffb3; horizontal-alignment: center; }
+    }
+}
+
+// Everything to control what is playing.
+component Controls inherits Rectangle {
+    height: 84px;
+    if !Playback.podcast: HorizontalLayout {
+        height: 84px;
+        VerticalLayout { alignment: center; ShuffleButton { x: -12px; } }
+        Rectangle { }
+        VerticalLayout { alignment: center; ModeButton { label: "Previous"; feel: Feel.previous; icon: @image-url("icons/skip-back.svg"); icon-size: 34px; clicked => { Playback.previous(); } } }
+        Rectangle { }
+        VerticalLayout { alignment: center; PlayButton { } }
+        Rectangle { }
+        VerticalLayout { alignment: center; ModeButton { label: "Next"; feel: Feel.next; icon: @image-url("icons/skip-forward.svg"); icon-size: 34px; clicked => { Playback.next(); } } }
+        Rectangle { }
+        VerticalLayout {
+            alignment: center;
+            ModeButton {
+                x: 12px;
+                label: "Repeat";
+                feel: Playback.repeat == 2 ? Feel.off : Feel.on;
+                icon: Playback.repeat == 2 ? @image-url("icons/repeat-1.svg") : @image-url("icons/repeat.svg");
+                on: Playback.repeat > 0;
+                clicked => { Playback.cycle-repeat(); }
+            }
+        }
+    }
+    if Playback.podcast: HorizontalLayout {
+        height: 84px;
+        VerticalLayout {
+            alignment: center;
+            speed := TouchArea {
+                width: 48px;
+                height: 48px;
+                accessible-role: button;
+                accessible-label: "Speed " + Playback.speed;
+                clicked => { Haptics.play(Feel.tick); Playback.cycle-speed(); }
+                Label { x: 0; text: Playback.speed; font-size: 16px; font-weight: 700; opacity: speed.pressed ? 0.6 : 1; }
+            }
+        }
+        Rectangle { }
+        VerticalLayout { alignment: center; ModeButton { label: "Back 15 seconds"; feel: Feel.previous; icon: @image-url("icons/back-15.svg"); icon-size: 34px; clicked => { Playback.skip(-15); } } }
+        Rectangle { }
+        VerticalLayout { alignment: center; PlayButton { } }
+        Rectangle { }
+        VerticalLayout { alignment: center; ModeButton { label: "Forward 15 seconds"; feel: Feel.next; icon: @image-url("icons/forward-15.svg"); icon-size: 34px; clicked => { Playback.skip(15); } } }
+        Rectangle { }
+        VerticalLayout { alignment: center; ModeButton { x: 12px; label: "Sleep timer"; feel: Feel.tick; icon: @image-url("icons/timer.svg"); on: Playback.sleep != ""; clicked => { Playback.sleep-menu(); } } }
+    }
+}
+
+// Fills up while it is sung, and rises a little on the way.
+component LyricsWord inherits Rectangle {
+    in property <SungWord> word;
+    // The line is sung.
+    in property <bool> now;
+    in property <float> at;
+    in property <length> space;
+    property <float> sung: root.now ? clamp((root.at - root.word.start) / max(1, root.word.length), 0, 1) : 0;
+    width: dim.preferred-width + (root.word.spaced ? root.space : 0px);
+    height: dim.preferred-height;
+    dim := Text {
+        x: 0;
+        y: -1.5px * sin(root.sung * 180deg);
+        text: root.word.text;
+        font-size: 28px;
+        font-weight: 900;
+        color: root.now ? #ffffff73 : #ffffff;
+        // At its end the line is white already.
+        animate color { duration: root.now ? 350ms : 0ms; }
+    }
+    if root.sung > 0: Rectangle {
+        x: 0;
+        y: dim.y;
+        width: dim.preferred-width * root.sung;
+        height: parent.height;
+        clip: true;
+        Text { x: 0; y: 0; width: dim.preferred-width; text: root.word.text; font-size: 28px; font-weight: 900; color: #ffffff; }
+    }
+}
+
+// A line made of words. Lines look like this before and after they are sung, too,
+// so that they always break at the same places.
+component LyricsWords inherits Rectangle {
+    in property <[SungWord]> words;
+    in property <bool> now;
+    // Runs on evenly between the ticks.
+    property <float> at: root.now ? Playback.lyrics-ms : 0;
+    animate at { duration: 200ms; easing: linear; }
+    property <length> space: wide.preferred-width - narrow.preferred-width;
+    height: flow.preferred-height;
+    wide := Text { visible: false; text: "n n"; font-size: 28px; font-weight: 900; }
+    narrow := Text { visible: false; text: "nn"; font-size: 28px; font-weight: 900; }
+    flow := FlexboxLayout {
+        x: 0;
+        // The space after the last word of a row may be outside.
+        width: root.width + root.space;
+        y: 0;
+        height: self.preferred-height;
+        spacing: 0px;
+        padding: 0px;
+        for word in root.words: LyricsWord { word: word; now: root.now; at: root.at; space: root.space; }
+    }
+}
+
+// A line of the big lyrics. Lines fade with their distance to the one that is
+// sung, which comes forward.
+component LyricsLine inherits Rectangle {
+    in property <string> text;
+    in property <[SungWord]> words;
+    in property <int> away;
+    property <bool> now: root.away == 0 && Playback.lyrics-synced;
+    property <bool> pause: root.text == "";
+    property <bool> by-word: Look.lively && root.words.length > 0;
+    height: root.pause ? 34px : root.by-word ? flow.height : whole.preferred-height;
+    opacity: !Look.lively || !Playback.lyrics-synced || root.now ? 1 : root.away < 0 ? 0.4 : max(0.25, 0.62 - 0.09 * root.away);
+    animate opacity { duration: 350ms; easing: ease-out; }
+    property <float> scale: root.now || !Look.lively ? 1 : 0.93;
+    animate scale { duration: 400ms; easing: Theme.ease; }
+    whole := Text {
+        width: 100%;
+        visible: !root.pause && !root.by-word;
+        text: root.text;
+        font-size: Look.lively ? 28px : 26px;
+        font-weight: Look.lively ? 900 : 700;
+        wrap: word-wrap;
+        color: Look.lively || !Playback.lyrics-synced || root.away <= 0 ? #ffffff : #00000099;
+        animate color { duration: 200ms; }
+        transform-origin: { x: 0px, y: self.height / 2 };
+        transform-scale: root.scale;
+    }
+    flow := LyricsWords {
+        x: 0;
+        width: 100%;
+        visible: root.by-word;
+        words: root.words;
+        now: root.now;
+        transform-origin: { x: 0px, y: self.height / 2 };
+        transform-scale: root.scale;
+    }
+    // Between the verses.
+    if root.pause: HorizontalLayout {
+        x: 0;
+        width: 52px;
+        spacing: 8px;
+        for i in 3: VerticalLayout {
+            alignment: center;
+            dot := Rectangle {
+                height: 12px;
+                border-radius: 6px;
+                background: Look.lively || root.away <= 0 ? #ffffff : #00000099;
+                states [ bright when root.now && Playback.playing && Look.lively: { opacity: 0.65 + 0.35 * sin(animation-tick() / 1ms * 0.2deg - i * 60deg); } ]
+            }
+        }
+    }
+}
+
+// The colors of the cover, slowly moving.
+component Backdrop inherits Rectangle {
+    property <int> step;
+    property <length> size: max(root.width, root.height) * 1.5;
+    property <length> room-x: root.size - root.width;
+    property <length> room-y: root.size - root.height;
+    clip: true;
+    background: Playback.tint;
+    Timer { interval: 9s; running: Look.lively && Playback.playing; triggered => { root.step += 1; } }
+    init => { if (Look.lively && Playback.playing) { root.step = 1; } }
+    Image {
+        x: -root.room-x * (0.5 + 0.5 * sin(root.step * 110deg));
+        y: -root.room-y * (0.5 + 0.5 * cos(root.step * 75deg));
+        width: root.size;
+        height: root.size;
+        source: Playback.backdrop;
+        image-rendering: smooth;
+        animate x, y { duration: 9s; easing: ease-in-out; }
+    }
+    Image {
+        x: -root.room-x * (0.5 - 0.5 * sin(root.step * 80deg + 40deg));
+        y: -root.room-y * (0.5 - 0.5 * cos(root.step * 120deg));
+        width: root.size;
+        height: root.size;
+        source: Playback.backdrop;
+        image-rendering: smooth;
+        opacity: 0.5;
+        animate x, y { duration: 9s; easing: ease-in-out; }
+    }
+    // Brighter with the bass.
+    Rectangle { background: #000000; opacity: 0.4; }
+}
+
+component LyricsPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    background: Playback.tint.mix(#ffffff, 82%);
+    if Look.lively: Backdrop { }
+    out property <bool> at-top: flick.content-y >= -1px;
+    // The user looks around on their own for a while.
+    property <bool> free;
+    TouchArea { }
+    flick := Flickable {
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: root.height - self.y - root.inset-bottom - 132px;
+        content-width: self.width;
+        content-height: words.preferred-height + self.height / 2;
+        animate content-y { duration: self.dragging ? 0ms : 400ms; easing: ease-in-out; }
+        property <bool> dragging: root.free;
+        flicked => { root.free = true; Haptics.moved(); }
+        function show(y: length) {
+            if (!root.free) { flick.content-y = -max(0px, min(y - flick.height * 0.35, max(0px, flick.content-height - flick.height))); }
+        }
+        words := VerticalLayout {
+            x: 24px;
+            y: 16px;
+            width: root.width - 48px;
+            spacing: 22px;
+            for line[i] in Playback.lyrics: LyricsLine {
+                text: line;
+                words: Playback.lyrics-words[i];
+                away: i - Playback.lyrics-line;
+                property <bool> sung: Playback.lyrics-line == i;
+                changed sung => { if (self.sung) { flick.show(self.y + self.height / 2); } }
+                init => { if (self.sung) { flick.show(self.y + self.height / 2); } }
+                if Playback.lyrics-synced: TouchArea { clicked => { Haptics.play(Feel.tick); root.free = false; Playback.lyrics-jump(i); } }
+            }
+        }
+    }
+    Timer { interval: 4s; running: root.free; triggered => { root.free = false; } }
+    OverlayHeader { x: 0; y: root.inset-top; width: 100%; title: Playback.title; subtitle: Playback.artist; close => { Playback.show-lyrics = false; } }
+    VerticalLayout {
+        x: 24px;
+        y: parent.height - root.inset-bottom - 128px;
+        width: parent.width - 48px;
+        position := Slider { label: "Position"; value: Playback.progress; questions: Playback.questions; changed-to(value) => { Playback.seek(value); } }
+        HorizontalLayout {
+            height: 16px;
+            Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: #ffffffb3; }
+            Label { text: Playback.duration; font-size: 11px; color: #ffffffb3; horizontal-alignment: right; }
+        }
+        Controls { }
+    }
+}
+
+component QueueRow inherits Rectangle {
+    in property <Entry> data;
+    in property <bool> floating;
+    in property <bool> removable: true;
+    in property <bool> movable: true;
+    callback chosen();
+    callback remove();
+    callback grab-start(length);
+    callback grab-moved(length);
+    callback grab-end();
+    height: 64px;
+    background: root.floating ? #333333 : touch.pressed ? #ffffff14 : transparent;
+    touch := TouchArea {
+        clicked => { Haptics.play(Feel.play); root.chosen(); }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 4px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Cover { size: 48px; source: root.data.cover; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: root.data.title; font-size: 16px; }
+                Label { text: root.data.subtitle; font-size: 13px; color: Theme.muted; }
+            }
+            if root.removable: VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/minus.svg"); label: "Remove from queue"; clicked => { root.remove(); } } }
+            if root.movable: grip := TouchArea {
+                width: 48px;
+                Icon { source: @image-url("icons/menu.svg"); tint: grip.pressed ? Theme.text : Theme.muted; width: 22px; height: 22px; }
+                moved => { root.grab-moved(self.absolute-position.y + self.mouse-y); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) { root.grab-start(self.absolute-position.y + self.mouse-y); }
+                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.grab-end(); }
+                }
+            }
+        }
+    }
+}
+
+// The song that plays, on top of the queue.
+export component NowRow inherits Rectangle {
+    // With a button for it.
+    in property <bool> pausing;
+    height: 64px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Cover { size: 48px; source: Playback.cover; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: Playback.title; font-size: 16px; color: Theme.accent; }
+            Label { text: Playback.artist; font-size: 13px; color: Theme.muted; }
+        }
+        if root.pausing: VerticalLayout { alignment: center; PlayButton { size: 36px; } }
+    }
+}
+
+// Everything that comes next. What is grabbed can be moved.
+export component QueueRows inherits Rectangle {
+    in property <bool> removable: true;
+    in property <bool> movable: true;
+    out property <bool> moving: root.held >= 0;
+    // The row that is being moved.
+    property <int> held: -1;
+    property <length> from-y;
+    property <length> by;
+    property <int> target: root.held < 0 ? -1 : clamp(round((root.row-y(root.held) + root.by - root.row-y(0)) / 64px), 0, Playback.queue.length - 1);
+    changed target => { if (root.held >= 0 && root.target != root.held) { Haptics.play(Feel.step); } }
+    pure function row-y(i: int) -> length {
+        return (Playback.queued > 0 ? 40px : 0px) + i * 64px + (i >= Playback.queued ? 40px : 0px);
+    }
+    height: root.row-y(Playback.queue.length) + (Playback.queue-more > 0 ? 48px : 0px);
+    if Playback.queued > 0: Label { x: 16px; y: 0; height: 32px; text: "Next in queue"; font-size: 16px; font-weight: 700; }
+    if Playback.queue.length > Playback.queued: Label {
+        x: 16px;
+        y: root.row-y(Playback.queued) - 36px;
+        width: root.width - 32px;
+        height: 32px;
+        text: Playback.context-title == "" ? "Next up" : "Next from: " + Playback.context-title;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    for entry[i] in Playback.queue: QueueRow {
+        // Makes room for the one that is moved.
+        property <int> place: root.held < 0 || i == root.held ? i
+            : i > root.held && i <= root.target ? i - 1 : i < root.held && i >= root.target ? i + 1 : i;
+        x: 0;
+        y: root.row-y(self.place);
+        width: root.width;
+        opacity: i == root.held ? 0 : 1;
+        animate y { duration: root.held < 0 ? 0ms : 180ms; easing: Theme.ease; }
+        data: entry;
+        removable: root.removable;
+        movable: root.movable;
+        chosen => { Playback.queue-jump(i); }
+        remove => { Playback.queue-remove(i); }
+        grab-start(y) => { root.from-y = y; root.by = 0px; root.held = i; Haptics.play(Feel.hold); }
+        grab-moved(y) => { root.by = y - root.from-y; }
+        grab-end => {
+            if (root.held >= 0) {
+                if (root.target != root.held) { Playback.queue-move(root.held, root.target); }
+                Haptics.play(Feel.drop);
+                root.held = -1;
+            }
+        }
+    }
+    if root.held >= 0: QueueRow { x: 0; y: root.row-y(root.held) + root.by; width: root.width; floating: true; removable: root.removable; data: Playback.queue[root.held]; }
+    if Playback.queue-more > 0: Label { x: 16px; y: root.row-y(Playback.queue.length); height: 40px; text: "and " + Playback.queue-more + " more"; color: Theme.muted; }
+}
+
+component QueuePage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    background: Theme.background;
+    out property <bool> at-top: flick.content-y >= -1px && !rows.moving;
+    TouchArea { }
+    OverlayHeader { x: 0; y: root.inset-top; width: 100%; title: "Queue"; close => { Playback.show-queue = false; } }
+    flick := Flickable {
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: root.height - self.y;
+        interactive: !rows.moving;
+        content-width: self.width;
+        content-height: rows.y + rows.height + root.inset-bottom + 32px;
+        Label { x: 16px; y: 4px; height: 32px; text: "Now playing"; font-size: 16px; font-weight: 700; }
+        NowRow { x: 0; y: 40px; width: root.width; }
+        rows := QueueRows { x: 0; y: 124px; width: root.width; }
+    }
+}
+
+// Covers a whole phone. The parent moves it.
+// The first lines, and the rest once it is touched.
+component AboutText inherits VerticalLayout {
+    in-out property <bool> whole;
+    property <length> short: 3 * line.preferred-height;
+    spacing: 4px;
+    function toggle() { Haptics.play(Feel.tick); root.whole = !root.whole; }
+    Rectangle {
+        height: root.whole ? text.preferred-height : min(text.preferred-height, root.short);
+        clip: true;
+        line := Text { visible: false; text: "A"; font-size: 14px; }
+        text := Text { x: 0; y: 0; width: 100%; height: parent.height; text: Playback.about-text; font-size: 14px; color: Theme.muted; wrap: word-wrap; overflow: elide; }
+        TouchArea { clicked => { root.toggle(); } }
+    }
+    if text.preferred-height > root.short + 1px: Label {
+        height: 28px;
+        text: root.whole ? "See less" : "See more";
+        font-size: 13px;
+        font-weight: 700;
+        accessible-role: button;
+        accessible-label: self.text;
+        accessible-action-default => { root.toggle(); }
+        TouchArea { clicked => { root.toggle(); } }
+    }
+}
+
+export component PlayerPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in property <bool> can-feel;
+    // A bar of the window has the controls, too.
+    in property <bool> beside;
+    property <bool> whole-about;
+    property <string> about-of: Playback.about-name;
+    changed about-of => { root.whole-about = false; }
+    // At the top, so pulling down closes it.
+    out property <bool> at-top: flick.content-y >= -1px && !position.dragging && !Playback.show-lyrics && !Playback.show-queue && !Studio.open && !Studio.around;
+    callback close();
+    property <color> tint: Playback.tint;
+    animate tint { duration: 400ms; }
+    background: Theme.background;
+    clip: true;
+    property <length> side: 24px;
+    property <length> room: root.height - root.inset-top - root.inset-bottom;
+    property <length> cover-size: root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
+    property <string> about: Playback.device != "" ? Playback.device : Playback.sleep != "" ? Playback.sleep : Playback.tempo;
+    property <float> collapsed: clamp((-flick.content-y - root.room * 0.45) / 60px, 0, 1);
+    init => { Playback.opened(); }
+    TouchArea { }
+    Timer {
+        interval: 16ms;
+        running: Playback.open && !Studio.asleep && (Studio.around || (Studio.moves && !Studio.open && Playback.playing));
+        triggered => { Studio.look(); }
+    }
+    flick := Flickable {
+        // Otherwise it takes the finger away when that also moves up or down.
+        interactive: !position.dragging;
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        content-width: self.width;
+        content-height: page.preferred-height;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height * 1.15;
+            background: @linear-gradient(180deg, root.tint.brighter(25%) 0%, root.tint.mix(#121212, 60%) 70%, Theme.background 100%);
+        }
+        if Studio.moves && !Playback.has-canvas: Glow { x: 0; y: 0; width: root.width; height: root.height; tint: root.tint; }
+        if Playback.has-canvas: Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            opacity: 0;
+            animate opacity { duration: 400ms; }
+            init => { self.opacity = 1; }
+            background: #000000;
+            Image { width: 100%; height: 100%; source: Playback.canvas; image-fit: cover; }
+            Rectangle { background: @linear-gradient(180deg, #00000080 0%, #00000000 20%, #00000000 50%, #000000b3 75%, Theme.background 100%); }
+        }
+        page := VerticalLayout {
+            width: root.width;
+            padding-bottom: root.inset-bottom + 24px;
+            alignment: start;
+            VerticalLayout {
+                height: root.beside ? root.cover-size + 230px : root.height - root.inset-bottom - 20px;
+                padding-top: root.inset-top + 8px;
+                HorizontalLayout {
+                    height: 48px;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { root.close(); } }
+                    context := TouchArea {
+                        horizontal-stretch: 1;
+                        clicked => { Haptics.play(Feel.tick); Playback.open-context(); }
+                        VerticalLayout {
+                            alignment: center;
+                            opacity: context.pressed ? 0.6 : 1;
+                            if Playback.context-kind != "": Label { text: Playback.suggested ? "Suggested for you" : "Playing from " + Playback.context-kind; font-size: 11px; horizontal-alignment: center; }
+                            Label { text: Playback.context-title; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+                        }
+                    }
+                    RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); icon-size: 24px; tint: Theme.text; label: "More"; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.menu(); } }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: root.cover-size + 16px;
+                    swipe := SwipeGestureHandler {
+                        handle-swipe-left: !Playback.podcast;
+                        handle-swipe-right: !Playback.podcast;
+                        property <length> dx: self.swiping ? self.current-position.x - self.pressed-position.x : 0px;
+                        swiped => { slide.release(self.current-position.x - self.pressed-position.x); }
+                        // Letting go now changes the track.
+                        property <bool> far: abs(self.dx) > slide.enough;
+                        changed far => { if (self.swiping) { Haptics.play(Feel.step); } }
+                        slide := Slide {
+                            held: swipe.swiping;
+                            dx: swipe.dx;
+                            way: root.width;
+                        }
+                        // Comes in again whenever the track changes.
+                        if !Playback.has-canvas: Reveal {
+                            key: Playback.uri-hash;
+                            from-x: slide.away ? 0px : Playback.backwards ? -48px : 48px;
+                            Rectangle {
+                                x: (parent.width - self.width) / 2 + slide.offset;
+                                width: root.cover-size;
+                                height: self.width;
+                                border-radius: 8px;
+                                drop-shadow-blur: 32px;
+                                drop-shadow-offset-y: 8px;
+                                drop-shadow-color: #00000066;
+                                background: #333333;
+                                Cover { size: parent.width; source: Playback.cover; }
+                                // Holding it keeps it as a picture.
+                                cover-touch := TouchArea {
+                                    property <bool> held;
+                                    changed pressed => { if (!self.pressed) { self.held = false; } }
+                                }
+                                Timer {
+                                    interval: 500ms;
+                                    running: cover-touch.pressed && !cover-touch.held && !swipe.swiping;
+                                    triggered => { cover-touch.held = true; Haptics.play(Feel.hold); Playback.save-cover(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    max-height: self.preferred-height;
+                    padding-left: root.side;
+                    padding-right: root.side;
+                    HorizontalLayout {
+                        height: 60px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            Label { text: Playback.title; font-size: 20px; font-weight: 700; }
+                            artist := TouchArea {
+                                height: 22px;
+                                clicked => { Haptics.play(Feel.tick); Playback.open-about(); }
+                                Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: #ffffffb3; opacity: artist.pressed ? 0.6 : 1; }
+                            }
+                        }
+                        if !Playback.podcast: VerticalLayout { alignment: center; LikeButton { width: 40px; } }
+                    }
+                    Rectangle { height: 8px; }
+                    position := Slider {
+                        visible: !root.beside;
+                        height: root.beside ? 0px : 24px;
+                        label: "Position";
+                        value: Playback.progress;
+                        questions: Playback.questions;
+                        changed-to(value) => { Playback.seek(value); }
+                    }
+                    HorizontalLayout {
+                        height: 16px;
+                        if !root.beside: Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: #ffffffb3; }
+                        if root.about != "": Label { text: root.about; font-size: 11px; color: Playback.device != "" || Playback.sleep != "" ? Theme.accent : #ffffffb3; horizontal-alignment: center; }
+                        if !root.beside: Label { text: Playback.duration; font-size: 11px; color: #ffffffb3; horizontal-alignment: right; }
+                    }
+                    if !root.beside: Controls { }
+                    // Below the buttons of Controls, one each.
+                    HorizontalLayout {
+                        height: 48px;
+                        Rectangle { width: 48px; if Playback.can-connect: SmallButton { x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
+                        Rectangle { }
+                        Rectangle { width: 48px; if !Playback.podcast: SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : #ffffffd0; clicked => { Studio.open = true; } } }
+                        Rectangle { }
+                        Rectangle { width: 64px; if !Playback.podcast: SmallButton { icon: @image-url("icons/headphones.svg"); label: "3D sound"; tint: Studio.space ? Theme.accent : #ffffffd0; clicked => { Studio.around = true; } } }
+                        Rectangle { }
+                        Rectangle { width: 48px; SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } } }
+                        Rectangle { }
+                        Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
+                    }
+                    Rectangle { height: 20px; }
+                }
+            }
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+                if Playback.lyrics.length > 0: CardFrame {
+                    height: 300px;
+                    background: Playback.tint.mix(#ffffff, 82%);
+                    Label { x: 16px; y: 14px; height: 24px; text: "Lyrics"; font-size: 16px; font-weight: 700; }
+                    Rectangle {
+                        x: 16px;
+                        y: 52px;
+                        width: parent.width - 32px;
+                        height: 184px;
+                        clip: true;
+                        preview := LyricsLines {
+                            width: 100%;
+                            size: 20px;
+                            property <length> to;
+                            y: -self.to;
+                            animate y { duration: 400ms; easing: ease-in-out; }
+                            at(y) => { self.to = max(0px, y - 70px); }
+                        }
+                    }
+                    Rectangle {
+                        x: 16px;
+                        y: parent.height - 48px;
+                        width: 112px;
+                        height: 32px;
+                        border-radius: 16px;
+                        background: #ffffff;
+                        Label { text: "Show lyrics"; font-size: 13px; font-weight: 700; color: #000000; overflow: clip; }
+                    }
+                    TouchArea { clicked => { Haptics.play(Feel.tick); Playback.show-lyrics = true; } }
+                }
+                if Playback.about-name != "": CardFrame {
+                    height: about-image.height + about-column.preferred-height;
+                    about-image := Rectangle {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: Playback.about-cover.width > 0 ? min(self.width * 0.75, 300px) : 48px;
+                        clip: true;
+                        Image { width: 100%; height: 100%; source: Playback.about-cover; image-fit: cover; }
+                        Rectangle { background: @linear-gradient(180deg, #00000080 0%, #00000000 40%); }
+                        Label { x: 16px; y: 14px; height: 24px; text: "About the artist"; font-size: 16px; font-weight: 700; }
+                    }
+                    about-column := VerticalLayout {
+                        x: 0;
+                        y: about-image.height;
+                        width: 100%;
+                        padding: 16px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            Label { text: Playback.about-name; font-size: 16px; font-weight: 700; horizontal-stretch: 1; }
+                            Rectangle {
+                                width: follow.preferred-width + 28px;
+                                height: 32px;
+                                border-radius: 16px;
+                                border-width: 1px;
+                                border-color: #ffffff80;
+                                follow := Label { text: Playback.about-followed ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
+                                TouchArea { clicked => { Haptics.play(Feel.like); Playback.follow-about(); } }
+                            }
+                        }
+                        if Playback.about-text != "": AboutText { whole <=> root.whole-about; }
+                    }
+                    TouchArea { width: 100%; height: about-image.height; clicked => { Haptics.play(Feel.tick); Playback.open-about(); } }
+                }
+                if Playback.queue.length > 0: CardFrame {
+                    height: 52px + min(3, Playback.queue.length) * 64px + 8px;
+                    Label { x: 16px; y: 14px; height: 24px; text: "Next up"; font-size: 16px; font-weight: 700; }
+                    Label {
+                        x: parent.width - self.width - 16px;
+                        y: 14px;
+                        width: self.preferred-width;
+                        height: 24px;
+                        text: "Open queue";
+                        color: Theme.accent;
+                        font-size: 13px;
+                        font-weight: 700;
+                        accessible-role: button;
+                        accessible-label: self.text;
+                        accessible-action-default => { Playback.show-queue = true; }
+                        TouchArea {
+                            y: -12px;
+                            height: 48px;
+                            clicked => { Haptics.play(Feel.tick); Playback.show-queue = true; }
+                        }
+                    }
+                    for entry[i] in Playback.queue: Rectangle {
+                        x: 0;
+                        y: 48px + i * 64px;
+                        width: 100%;
+                        height: 64px;
+                        visible: i < 3;
+                        if i < 3: next := TouchArea {
+                            clicked => { Haptics.play(Feel.next); Playback.queue-jump(i); }
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 12px;
+                                opacity: next.pressed ? 0.6 : 1;
+                                VerticalLayout { alignment: center; Cover { size: 48px; source: entry.cover; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    preferred-width: 0px;
+                                    Label { text: entry.title; font-size: 16px; }
+                                    Label { text: entry.subtitle; font-size: 13px; color: Theme.muted; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // What is left of the player while its cards are read.
+    if root.collapsed > 0: Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: root.inset-top + 64px;
+        opacity: root.collapsed;
+        background: root.tint;
+        TouchArea { clicked => { Haptics.play(Feel.tick); flick.content-y = 0; } }
+        HorizontalLayout {
+            y: root.inset-top;
+            height: 62px;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 4px;
+            VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { root.close(); } } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: Playback.title; font-size: 14px; font-weight: 700; }
+                Label { text: Playback.artist; font-size: 13px; color: #ffffffb3; }
+            }
+            if !Playback.podcast: VerticalLayout { alignment: center; LikeButton { icon-size: 24px; } }
+            VerticalLayout { alignment: center; RoundButton { icon: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); icon-size: 26px; tint: Theme.text; label: Playback.playing ? "Pause" : "Play"; clicked => { Playback.toggle(); } } }
+        }
+        Rectangle { x: 0; y: parent.height - 2px; width: parent.width * clamp(Playback.progress, 0, 1); height: 2px; background: #ffffff; }
+    }
+    if Playback.show-lyrics: lyrics-pull := PullDown {
+        ready: lyrics.at-top;
+        head: root.inset-top + 56px;
+        closed => { Playback.show-lyrics = false; }
+        Reveal { y: lyrics-pull.pulled; from-y: 80px; lyrics := LyricsPage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; } }
+    }
+    if Studio.open: studio-pull := PullDown {
+        ready: studio.at-top;
+        head: root.inset-top + 56px;
+        closed => { Studio.open = false; }
+        Reveal { y: studio-pull.pulled; from-y: 80px; studio := StudioPage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; can-feel: root.can-feel; elsewhere: Playback.device != ""; } }
+    }
+    if Studio.around: around-pull := PullDown {
+        // Below, a finger moves the sound.
+        ready: false;
+        head: root.inset-top + 56px;
+        closed => { Studio.around = false; }
+        Reveal { y: around-pull.pulled; from-y: 80px; AroundPage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; tint: root.tint; } }
+    }
+    if Playback.show-queue: queue-pull := PullDown {
+        ready: queue.at-top;
+        grips: 52px;
+        head: root.inset-top + 56px;
+        closed => { Playback.show-queue = false; }
+        Reveal { y: queue-pull.pulled; from-y: 80px; queue := QueuePage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; } }
+    }
+}

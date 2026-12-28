@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["core", "cli", "gui", "player"]
+# `cargo build` alone keeps building just the CLI, as before.
+default-members = ["cli"]
+# The librespot fork is a workspace of its own.
+exclude = ["vendor/librespot", "vendor/i-slint-core"]
+
+[workspace.package]
+version = "2.3.0"
+edition = "2021"
+
+# Slint 1.19.1 loses quick swipes, see vendor/i-slint-core/CHANGES.md.
+[patch.crates-io]
+i-slint-core = { path = "vendor/i-slint-core" }
+
+# Small downloads matter more than the last bit of speed...
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+
+# ...except where the time is actually spent: drawing and decryption.
+[profile.release.package]
+i-slint-renderer-software.opt-level = 3
+i-slint-core.opt-level = 2
+aes.opt-level = 3
+ctr.opt-level = 3

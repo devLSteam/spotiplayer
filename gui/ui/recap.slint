@@ -1,0 +1,669 @@
+import { BackButton, Cover, Icon, Label, PageScroll, Pill, Reveal, RoundButton, SideScroll, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+import { Feel, Haptics, PullDown } from "look.slint";
+import { Chip } from "pages.slint";
+
+// Something with a size. `text` is that size in words, `value` compares it
+// with the largest.
+export struct Bar { label: string, about: string, text: string, value: float }
+export struct Fact { value: string, label: string }
+
+// What was listened to, in numbers. Set from Rust.
+export global Recap {
+    in property <[string]> ranges: ["7 days", "4 weeks", "6 months", "12 months", "All time"];
+    in property <int> range: 1;
+    in property <bool> empty: true;
+    in property <int> minutes;
+    in property <string> time;
+    // Such as "12 % more than in the 4 weeks before", or "".
+    in property <string> compared;
+    in property <string> image-of;
+    in property <int> plays;
+
+    in property <[Bar]> days;
+    in property <[Bar]> hours;
+    in property <string> peak;
+    in property <[Bar]> weekdays;
+    // Seven for each week, from Monday; -1 is not there.
+    in property <[Bar]> calendar;
+    in property <int> weeks: 1;
+    in property <int> streak;
+    in property <int> streak-now;
+    in property <int> new-songs;
+    in property <int> new-artists;
+    in property <[Bar]> tempos;
+    in property <int> tempo;
+    in property <string> tempo-text;
+
+    // The best song and artist, with large covers.
+    in property <[Entry]> best;
+    in property <[Entry]> songs;
+    in property <[float]> songs-values;
+    in property <[Entry]> artists;
+    in property <[float]> artists-values;
+    in property <[Entry]> albums;
+    in property <[float]> albums-values;
+    in property <[Entry]> lists;
+    in property <[float]> lists-values;
+
+    in property <string> character;
+    in property <[Fact]> facts;
+    in property <[Fact]> library;
+    in property <bool> importing;
+
+    // The story, and which cards it has.
+    in-out property <bool> story;
+    in property <[int]> cards;
+
+    callback show(int);
+    callback open(Entry);
+    // Opens the page where Spotify sends it from.
+    callback request-history();
+    callback load-history();
+    // Keeps the card that is shown as a picture. It lies there, in this size.
+    callback keep-picture(length, length, length, length);
+    // While that happens, without buttons.
+    in property <bool> posing;
+    // Light that moves behind the cards, and grain over it.
+    in property <image> light;
+    in property <image> grain;
+    in property <image> banner;
+    callback draw(int, float, float);
+}
+
+// Bars that tell more when touched.
+component BarChart inherits Rectangle {
+    in property <[Bar]> bars;
+    in property <color> tint: Theme.accent;
+    in property <color> ink: Theme.muted;
+    in property <string> hint;
+    in property <bool> touches: true;
+    property <int> chosen: -1;
+    property <[Bar]> of: root.bars;
+    changed of => { root.chosen = -1; }
+    property <length> step: root.width / max(1, root.bars.length);
+    property <length> gap: root.step > 12px ? min(root.step * 0.25, 10px) : 2px;
+    property <length> room: root.height - 48px;
+    property <float> grown: 0;
+    animate grown { duration: 900ms; easing: Theme.ease; }
+    init => { root.grown = 1; }
+    height: 190px;
+    Label {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 20px;
+        text: root.chosen >= 0 && root.chosen < root.bars.length ? root.bars[root.chosen].about + ": " + root.bars[root.chosen].text : root.hint;
+        font-size: 13px;
+        color: root.chosen >= 0 ? Theme.text : root.ink;
+    }
+    Rectangle { x: 0; y: 28px + root.room; width: 100%; height: 1px; background: #ffffff26; }
+    for bar[i] in root.bars: Rectangle {
+        property <length> full: max(bar.value > 0 ? 3px : 0px, root.room * bar.value * root.grown);
+        x: i * root.step + root.gap / 2;
+        y: 28px + root.room - self.full;
+        width: root.step - root.gap;
+        height: self.full;
+        border-top-left-radius: min(4px, self.width / 2);
+        border-top-right-radius: self.border-top-left-radius;
+        background: root.tint;
+        opacity: root.chosen < 0 || root.chosen == i ? 1 : 0.4;
+    }
+    for bar[i] in root.bars: Label {
+        property <length> wide: max(root.step, 44px);
+        x: clamp((i + 0.5) * root.step - self.wide / 2, 0px, max(0px, root.width - self.wide));
+        y: root.height - 18px;
+        width: self.wide;
+        height: 16px;
+        text: bar.label;
+        font-size: 11px;
+        color: root.ink;
+        overflow: clip;
+        horizontal-alignment: (i + 0.5) * root.step < self.wide / 2 ? left : (i + 0.5) * root.step > root.width - self.wide / 2 ? right : center;
+    }
+    if root.touches: TouchArea {
+        clicked => {
+            let bar = clamp(floor(self.mouse-x / root.step), 0, root.bars.length - 1);
+            root.chosen = root.chosen == bar ? -1 : bar;
+            Haptics.play(Feel.tick);
+        }
+    }
+}
+
+// Every day as a square, week by week.
+component Calendar inherits Rectangle {
+    in property <color> tint: Theme.accent;
+    in property <color> ink: Theme.muted;
+    in property <bool> touches: true;
+    property <int> chosen: -1;
+    property <length> step: min(24px, (root.width - 28px) / max(1, Recap.weeks));
+    property <length> left: 28px;
+    height: 24px + 7 * root.step;
+    Label {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 20px;
+        text: root.chosen >= 0 ? Recap.calendar[root.chosen].about + ": " + Recap.calendar[root.chosen].text : "";
+        font-size: 13px;
+    }
+    for name[i] in ["Mon", "", "Wed", "", "Fri", "", "Sun"]: Label { x: 0; y: 24px + i * root.step; width: 28px; height: root.step; text: name; font-size: 10px; color: root.ink; }
+    for day[i] in Recap.calendar: Rectangle {
+        x: root.left + floor(i / 7) * root.step;
+        y: 24px + mod(i, 7) * root.step;
+        width: root.step - 2px;
+        height: root.step - 2px;
+        border-radius: 3px;
+        visible: day.value >= 0;
+        background: day.value > 0 ? root.tint.with-alpha(0.25 + 0.75 * day.value) : #ffffff14;
+        border-width: root.chosen == i ? 2px : 0px;
+        border-color: #ffffff;
+    }
+    if root.touches: TouchArea {
+        x: root.left;
+        y: 24px;
+        width: Recap.weeks * root.step;
+        height: 7 * root.step;
+        clicked => {
+            let day = floor(self.mouse-x / root.step) * 7 + clamp(floor(self.mouse-y / root.step), 0, 6);
+            root.chosen = day < Recap.calendar.length && Recap.calendar[day].value >= 0 && day != root.chosen ? day : -1;
+            Haptics.play(Feel.tick);
+        }
+    }
+}
+
+component RankRow inherits Rectangle {
+    in property <int> rank;
+    in property <Entry> data;
+    in property <float> value;
+    in property <color> tint: Theme.accent;
+    in property <bool> touches: true;
+    in property <length> cover-size: 48px;
+    in property <bool> cover: true;
+    property <float> grown: 0;
+    animate grown { duration: 700ms; delay: root.rank * 80ms; easing: Theme.ease; }
+    init => { root.grown = 1; }
+    height: root.cover-size + 20px;
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        Label { width: 24px; text: root.rank; font-size: 16px; font-weight: 900; horizontal-alignment: center; }
+        if root.cover: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.cover-size;
+                height: root.cover-size;
+                border-radius: root.data.kind == "Artist" ? root.cover-size / 2 : 4px;
+                clip: true;
+                Cover { size: root.cover-size; source: root.data.cover; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: root.data.title; font-size: 16px; font-weight: 700; }
+            Label { text: root.data.subtitle; font-size: 13px; color: root.touches ? Theme.muted : #ffffffcc; }
+            Rectangle {
+                height: 5px;
+                Rectangle { x: 0; width: parent.width * max(0.02, root.value * root.grown); height: 5px; border-radius: 2.5px; background: root.tint; }
+            }
+        }
+    }
+    touch := TouchArea { enabled: root.touches; mouse-cursor: root.touches ? MouseCursor.pointer : MouseCursor.default; clicked => { Haptics.play(Feel.tick); Recap.open(root.data); } }
+}
+
+component Title inherits VerticalLayout {
+    in property <string> text;
+    padding-left: 16px;
+    padding-top: 20px;
+    padding-bottom: 8px;
+    Label { height: 28px; text: root.text; font-size: 20px; font-weight: 700; }
+}
+
+// A part of the page, beside another one where there is room.
+component Part inherits VerticalLayout {
+    in property <string> title;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    alignment: start;
+    Title { text: root.title; }
+    @children
+}
+
+component Facts inherits VerticalLayout {
+    in property <[Fact]> facts;
+    in property <int> columns: 2;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 8px;
+    for row in Math.ceil(root.facts.length / root.columns): HorizontalLayout {
+        spacing: 8px;
+        for column in root.columns: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            height: 76px;
+            border-radius: 8px;
+            property <int> at: row * root.columns + column;
+            background: self.at < root.facts.length ? Theme.card : transparent;
+            if self.at < root.facts.length: VerticalLayout {
+                padding: 12px;
+                spacing: 2px;
+                alignment: center;
+                Label { text: root.facts[row * root.columns + column].value; font-size: 20px; font-weight: 900; }
+                Label { text: root.facts[row * root.columns + column].label; font-size: 12px; color: Theme.muted; }
+            }
+        }
+    }
+}
+
+export component ListeningPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    callback back();
+    init => { Recap.show(Recap.range); }
+    property <bool> wide: root.width >= 700px;
+    HorizontalLayout {
+        x: 8px;
+        y: root.inset-top + 4px;
+        width: parent.width - 24px;
+        height: 48px;
+        spacing: 8px;
+        padding-left: Theme.wide ? 8px : 0px;
+        if !Theme.wide: VerticalLayout { alignment: center; BackButton { plain: true; clicked => { root.back(); } } }
+        Label { text: "Your listening"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+    }
+    SideScroll {
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: 48px;
+        content-width: chips.preferred-width;
+        chips := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            for name[i] in Recap.ranges: Chip { text: name; base: #333333; selected: Recap.range == i; clicked => { Recap.show(i); } }
+        }
+    }
+    moving := PageScroll {
+        y: root.inset-top + 108px;
+        width: 100%;
+        height: root.height - self.y;
+        content-width: self.visible-width;
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            width: root.width;
+            padding-bottom: root.inset-bottom + 16px;
+            alignment: start;
+            if Recap.empty: Label { height: 100px; text: "Nothing yet"; color: Theme.muted; wrap: word-wrap; horizontal-alignment: center; }
+            GridLayout {
+                spacing: 0px;
+                if !Recap.empty: VerticalLayout {
+                    row: 0;
+                    col: 0;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    padding: 16px;
+                    spacing: 4px;
+                    alignment: start;
+                    Label { text: Recap.time; font-size: 40px; font-weight: 900; }
+                    Label { text: Recap.plays == 1 ? "1 song played" : Recap.plays + " songs played"; color: Theme.muted; }
+                    if Recap.compared != "": Label { text: Recap.compared; color: Theme.muted; font-size: 13px; }
+                }
+                if !Recap.empty: VerticalLayout {
+                    row: root.wide ? 0 : 1;
+                    col: root.wide ? 1 : 0;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: root.wide ? 16px : 0px;
+                    alignment: start;
+                    Rectangle {
+                        height: 96px;
+                        border-radius: 12px;
+                        clip: true;
+                        background: #101012;
+                        opacity: play.pressed ? 0.8 : 1;
+                        accessible-role: button;
+                        accessible-label: "Play your recap";
+                        accessible-action-default => { Recap.story = true; }
+                        Image { width: 100%; height: 100%; source: Recap.banner; image-fit: fill; image-rendering: smooth; }
+                        Rectangle { background: @linear-gradient(90deg, #101012 15%, #10101200 85%); }
+                        Image { width: 100%; height: 100%; source: Recap.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
+                        HorizontalLayout {
+                            padding: 16px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Label { text: "Your recap"; font-size: 24px; font-weight: 900; color: #ffffff; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 48px;
+                                    height: 48px;
+                                    border-radius: 24px;
+                                    background: #ffffff;
+                                    Icon { source: @image-url("icons/play.svg"); tint: #000000; width: 22px; height: 22px; }
+                                }
+                            }
+                        }
+                        play := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.play); Recap.story = true; } }
+                    }
+                }
+                if !Recap.empty: Part {
+                    row: root.wide ? 1 : 2;
+                    col: 0;
+                    title: "Over time";
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; BarChart { bars: Recap.days; } }
+                }
+                if !Recap.empty: Part {
+                    row: root.wide ? 2 : 3;
+                    col: 0;
+                    colspan: root.wide ? 2 : 1;
+                    title: "At a glance";
+                    Facts { columns: root.wide ? 4 : 2; facts: Recap.facts; }
+                }
+                if Recap.artists.length > 0: Part {
+                    row: root.wide ? 3 : 4;
+                    col: 0;
+                    title: "Top artists";
+                    for entry[i] in Recap.artists: RankRow { rank: i + 1; data: entry; value: Recap.artists-values[i]; }
+                }
+                if Recap.songs.length > 0: Part {
+                    row: root.wide ? 3 : 5;
+                    col: root.wide ? 1 : 0;
+                    title: "Top songs";
+                    for entry[i] in Recap.songs: RankRow { rank: i + 1; data: entry; value: Recap.songs-values[i]; }
+                }
+                if Recap.albums.length > 0: Part {
+                    row: root.wide ? 4 : 6;
+                    col: 0;
+                    title: "Top albums";
+                    for entry[i] in Recap.albums: RankRow { rank: i + 1; data: entry; value: Recap.albums-values[i]; }
+                }
+                if Recap.peak != "": Part {
+                    row: root.wide ? 5 : 7;
+                    col: 0;
+                    title: "Hours of the day";
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; BarChart { bars: Recap.hours; height: 160px; } }
+                }
+                if !Recap.empty: Part {
+                    row: root.wide ? 5 : 8;
+                    col: root.wide ? 1 : 0;
+                    title: "Days of the week";
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; BarChart { bars: Recap.weekdays; height: 160px; } }
+                }
+                if !Recap.empty: Part {
+                    row: root.wide ? 1 : 9;
+                    col: root.wide ? 1 : 0;
+                    title: "Day by day";
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; Calendar { } }
+                }
+                if Recap.tempos.length > 0: Part {
+                    row: root.wide ? 6 : 10;
+                    col: 0;
+                    title: "How fast";
+                    HorizontalLayout { padding-left: 16px; padding-right: 16px; BarChart { bars: Recap.tempos; hint: Recap.tempo-text; height: 160px; } }
+                }
+                if Recap.lists.length > 0: Part {
+                    row: root.wide ? 4 : 11;
+                    col: root.wide ? 1 : 0;
+                    title: "Played from";
+                    for entry[i] in Recap.lists: RankRow { rank: i + 1; data: entry; value: Recap.lists-values[i]; cover: false; cover-size: 44px; }
+                }
+                if Recap.library.length > 0: Part {
+                    row: root.wide ? 6 : 12;
+                    col: root.wide ? 1 : 0;
+                    title: "Your library";
+                    Facts { facts: Recap.library; }
+                }
+            }
+            Title { text: "Spotify history"; }
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Pill { text: "Request"; clicked => { Recap.request-history(); } }
+                    Pill { text: Recap.importing ? "Reading…" : "Add file"; enabled: !Recap.importing; clicked => { Recap.load-history(); } }
+                }
+            }
+        }
+    }
+}
+
+component Big inherits Text {
+    color: #ffffff;
+    font-size: 44px;
+    font-weight: 900;
+    wrap: word-wrap;
+}
+
+component Small inherits Text {
+    color: #ffffffe6;
+    font-size: 18px;
+    font-weight: 700;
+    wrap: word-wrap;
+}
+
+// One card after the other, as long as somebody looks.
+component Story inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in-out property <int> at;
+    property <int> card: Recap.cards[root.at];
+    property <float> passed;
+    property <bool> last: root.at >= Recap.cards.length - 1;
+    // Fits the light behind it.
+    property <color> ink: [#aaa4ff, #b9c4ff, #ffc684, #ffa6c4, #9ff0ff, #aaa4ff, #aaa4ff, #ffd08a, #7ff0b0, #ffc684, #ffa6c4, #ffc684][root.card];
+    public function go(by: int) {
+        if (root.at + by >= Recap.cards.length) { return; }
+        root.at = max(0, root.at + by);
+        root.passed = 0;
+        Haptics.play(by > 0 ? Feel.next : Feel.previous);
+    }
+    background: #101012;
+    clip: true;
+    init => { Recap.draw(root.card, root.width / 1px, root.height / 1px); }
+    Timer { interval: 33ms; running: true; triggered => { Recap.draw(root.card, root.width / 1px, root.height / 1px); } }
+    Image { width: 100%; height: 100%; source: Recap.light; image-fit: fill; image-rendering: smooth; }
+    Image { width: 100%; height: 100%; source: Recap.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
+    Timer {
+        interval: 50ms;
+        running: !touch.pressed && !root.last && !Recap.posing;
+        triggered => {
+            root.passed += 50 / 7000;
+            if (root.passed >= 1) { root.at += 1; root.passed = 0; }
+        }
+    }
+    // To the right goes on, to the left goes back, and holding it waits.
+    pull := PullDown {
+        closed => { Recap.story = false; }
+        touch := TouchArea {
+            property <bool> waited;
+            changed pressed => { if (self.pressed) { self.waited = false; } }
+            clicked => { if (!self.waited) { root.go(self.mouse-x < self.width * 0.3 ? -1 : 1); } }
+        }
+        Timer { interval: 350ms; running: touch.pressed && !touch.waited; triggered => { touch.waited = true; } }
+    }
+    property <length> side: 28px;
+    property <length> wide: min(root.width - 2 * root.side, 480px);
+    property <length> top: root.inset-top + 84px;
+    property <length> tall: root.height - root.top - root.inset-bottom - 40px;
+    for shown in [root.at]: shown-card := Reveal {
+        x: (root.width - root.wide) / 2;
+        y: root.top;
+        width: root.wide;
+        height: root.tall;
+        from-y: 40px;
+        property <float> t: 0;
+        animate t { duration: 1400ms; easing: Theme.ease; }
+        init => { self.t = 1; }
+        if root.card == 0: VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Small { text: "Your recap"; }
+            Big { color: root.ink; text: Recap.ranges[Recap.range] + " in music"; font-size: 56px; }
+            
+        }
+        if root.card == 1: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Small { text: "You listened for"; }
+            Big { color: root.ink; text: round(Recap.minutes * shown-card.t); font-size: 76px; wrap: no-wrap; }
+            Big { color: root.ink; text: Recap.minutes == 1 ? "minute" : "minutes"; font-size: 32px; }
+            Small { text: Recap.image-of; }
+            BarChart { bars: Recap.days; tint: root.ink; ink: #ffffffb0; touches: false; }
+            if Recap.compared != "": Small { text: Recap.compared; font-size: 15px; }
+        }
+        if root.card == 2 || root.card == 4: VerticalLayout {
+            property <Entry> best: Recap.best[root.card == 2 ? 0 : 1];
+            alignment: center;
+            spacing: 18px;
+            Small { text: root.card == 2 ? "Your top song" : "Your top artist"; }
+            Rectangle {
+                property <length> size: min(root.wide, root.tall * 0.5);
+                height: self.size;
+                Rectangle {
+                    width: parent.size * (0.7 + 0.3 * shown-size);
+                    property <float> shown-size: 0;
+                    animate shown-size { duration: 900ms; easing: cubic-bezier(0.3, 1.6, 0.5, 1); }
+                    init => { self.shown-size = 1; }
+                    height: self.width;
+                    border-radius: root.card == 4 ? self.width / 2 : 12px;
+                    clip: true;
+                    background: #00000040;
+                    Cover { size: parent.width; source: best.cover; border-radius: 0px; }
+                }
+            }
+            Big { color: root.ink; text: best.title; font-size: 34px; }
+            Small { text: best.subtitle; }
+        }
+        if root.card == 3 || root.card == 5: VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            Big { color: root.ink; text: root.card == 3 ? "Your top songs" : "Your top artists"; font-size: 36px; }
+            Rectangle { height: 12px; }
+            for entry[i] in root.card == 3 ? Recap.songs : Recap.artists: Rectangle {
+                height: i < 5 ? 76px : 0px;
+                if i < 5: RankRow { x: -16px; width: parent.width + 32px; rank: i + 1; data: entry; value: root.card == 3 ? Recap.songs-values[i] : Recap.artists-values[i]; tint: root.ink; touches: false; cover-size: 56px; }
+            }
+        }
+        if root.card == 6: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Small { text: "Your hour"; }
+            Big { color: root.ink; text: Recap.peak; font-size: 60px; }
+            BarChart { bars: Recap.hours; height: min(260px, root.tall * 0.4); tint: root.ink; ink: #ffffffb0; touches: false; }
+        }
+        if root.card == 7: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Small { text: "Music on"; }
+            Big { color: root.ink; text: round(Recap.streak * shown-card.t) + (Recap.streak == 1 ? " day" : " days in a row"); font-size: 52px; }
+            if Recap.streak-now > 1: Small { text: "And you are at " + Recap.streak-now + " right now"; }
+            Calendar { tint: root.ink; ink: #ffffffb0; touches: false; }
+        }
+        if root.card == 8: VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            if Recap.new-artists > 0: Small { text: "You met"; }
+            if Recap.new-artists > 0: Big { color: root.ink; text: round(Recap.new-artists * shown-card.t); font-size: 76px; }
+            if Recap.new-artists > 0: Big { color: root.ink; text: Recap.new-artists == 1 ? "new artist" : "new artists"; font-size: 32px; }
+            if Recap.new-artists > 0: Rectangle { height: 24px; }
+            Small { text: "You heard"; }
+            Big { color: root.ink; text: round(Recap.new-songs * shown-card.t); font-size: 76px; }
+            Big { color: root.ink; text: Recap.new-songs == 1 ? "song for the first time" : "songs for the first time"; font-size: 32px; }
+        }
+        if root.card == 9: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Small { text: "Average tempo"; }
+            Big { color: root.ink; text: round(Recap.tempo * shown-card.t) + " BPM"; font-size: 60px; }
+            BarChart { bars: Recap.tempos; tint: root.ink; ink: #ffffffb0; touches: false; height: 220px; }
+        }
+        if root.card == 10: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Small { text: "You are"; }
+            Big { color: root.ink; text: Recap.character; font-size: 52px; }
+        }
+        if root.card == 11: VerticalLayout {
+            alignment: center;
+            spacing: 14px;
+            Rectangle {
+                height: min(root.wide * 0.6, root.tall * 0.3);
+                Rectangle { width: self.height; height: parent.height; border-radius: 12px; clip: true; background: #00000040; Cover { size: parent.width; source: Recap.best[0].cover; } }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                for column in 2: VerticalLayout {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    alignment: start;
+                    spacing: 6px;
+                    Label { text: column == 0 ? "Top artists" : "Top songs"; font-size: 13px; color: #ffffffcc; }
+                    for entry[i] in column == 0 ? Recap.artists : Recap.songs: Label { height: i < 5 ? 22px : 0px; visible: i < 5; text: (i + 1) + "  " + entry.title; font-size: 15px; font-weight: 700; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout { horizontal-stretch: 1; preferred-width: 0px; Label { text: "Minutes"; font-size: 13px; color: #ffffffcc; } Label { text: Recap.minutes; font-size: 26px; font-weight: 900; } }
+                VerticalLayout { horizontal-stretch: 1; preferred-width: 0px; Label { text: "You are"; font-size: 13px; color: #ffffffcc; } Label { text: Recap.character; font-size: 20px; font-weight: 900; } }
+            }
+            Label { text: Recap.ranges[Recap.range]; font-size: 13px; color: #ffffffcc; }
+            if !Recap.posing: HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Pill { text: "Save as picture"; primary: true; clicked => { Recap.keep-picture(root.absolute-position.x, root.absolute-position.y, root.width, root.height); } }
+                Pill { text: "Again"; clicked => { root.at = 0; root.passed = 0; } }
+            }
+        }
+    }
+    if !Recap.posing: HorizontalLayout {
+        x: 12px;
+        y: root.inset-top + 12px;
+        width: root.width - 24px;
+        height: 4px;
+        spacing: 4px;
+        for card[i] in Recap.cards: Rectangle {
+            border-radius: 2px;
+            background: #ffffff4d;
+            clip: true;
+            Rectangle { x: 0; width: parent.width * (i < root.at || root.last ? 1 : i == root.at ? root.passed : 0); background: #ffffff; }
+        }
+    }
+    if !Recap.posing: RoundButton { x: root.width - 56px; y: root.inset-top + 24px; icon: @image-url("icons/x.svg"); icon-size: 24px; tint: #ffffff; label: "Close"; clicked => { Recap.story = false; } }
+}
+
+// A card in the shape of a phone where the window is wide.
+export component StoryPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    background: #000000d0;
+    TouchArea { clicked => { Recap.story = false; } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow) { story.go(1); return accept; }
+            if (event.text == Key.LeftArrow && !event.modifiers.alt) { story.go(-1); return accept; }
+            reject
+        }
+        story := Story {
+            height: Theme.wide ? parent.height - 32px : parent.height;
+            width: Theme.wide ? min(parent.width, max(340px, self.height * 0.56)) : parent.width;
+            // Not in the picture that is kept.
+            border-radius: Theme.wide && !Recap.posing ? 16px : 0px;
+            inset-top: root.inset-top;
+            inset-bottom: root.inset-bottom;
+        }
+    }
+}

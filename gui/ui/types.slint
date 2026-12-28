@@ -1,0 +1,104 @@
+export enum TrackState { idle, waiting, active, done, failed, cancelled }
+
+export struct Track {
+    id: int,
+    // Its Spotify address.
+    uri: string,
+    number: int,
+    cover: image,
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    state: TrackState,
+    // Expected size of the download, e.g. "≈ 8.4 MB".
+    size: string,
+    // Status text, or the reason of a failure.
+    detail: string,
+    // Where it was saved, below the download folder.
+    file: string,
+    // Time left for the current download, e.g. "0:42"; empty when unknown.
+    eta: string,
+    progress: float,
+    // Picked by the user, to download only some.
+    selected: bool,
+    // Only while the list is sorted by it; 0 if nobody knows.
+    bpm: float,
+    tempo: string,
+    // Of episodes: what they are about and when they came out.
+    about: string,
+    date: string,
+    // How far it was listened to, from 0 to 1.
+    heard: float,
+}
+
+// A link the user added: an album, a playlist or a single item.
+export struct Collection {
+    id: int,
+    // Its Spotify address, once it is known.
+    uri: string,
+    cover: image,
+    tint: color,
+    kind: string,
+    title: string,
+    artist: string,
+    // "12 songs", or the reason why the link could not be opened.
+    info: string,
+    // Expected size of all songs, like that of a track.
+    size: string,
+    // Short state for lists, e.g. "3 of 12 done".
+    status: string,
+    loading: bool,
+    failed: bool,
+    // Downloads of this collection are running or waiting.
+    busy: bool,
+    done: bool,
+    // At least one track was saved.
+    saved: bool,
+    failed-count: int,
+    // The user is picking tracks; how many so far.
+    selecting: bool,
+    selected-count: int,
+    progress: float,
+    // Title above the first one of each group in the library.
+    heading: string,
+    // A text about it, if there is one.
+    about: string,
+    // The user may change this playlist.
+    editable: bool,
+    // New songs are downloaded without asking.
+    follow: bool,
+}
+
+// Something to open or play in the lists of phones.
+export struct Entry {
+    uri: string,
+    // In the library of this app, or 0.
+    id: int,
+    kind: string,
+    title: string,
+    subtitle: string,
+    cover: image,
+    // At least partly downloaded.
+    saved: bool,
+    busy: bool,
+    // How far an episode was heard, or a download got.
+    progress: float,
+    pinned: bool,
+}
+
+export struct Shelf {
+    title: string,
+    // Cards, episodes or round.
+    style: string,
+    entries: [Entry],
+}
+
+export struct Action {
+    // What Rust gets back.
+    id: string,
+    icon: image,
+    text: string,
+    // The current choice.
+    active: bool,
+}

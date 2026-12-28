@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>spotiplayer</title>
+<meta name="claude:search" content="Website of spotiplayer, a player and downloader for Spotify Premium on Android, Windows and Linux. A dark landing page with large type: a demo of the downloads, coloured tiles for the features, screenshots and the files to get.">
+<meta name="description" content="A player and downloader for Spotify Premium on Android, Windows and Linux.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121212">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icons/app.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a class="name" href="#top"><img src="icons/app.svg" alt="" width="32" height="32">spotiplayer</a>
+  <nav><a href="#downloads">Downloads</a><a href="#features">Features</a></nav>
+  <a class="pill" href="#get">Get the app</a>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <h1>Play it. Keep it.</h1>
+    <p>A player and downloader for Spotify Premium.</p>
+    <a class="pill green" href="#get">Get the app</a>
+    <div class="screens">
+      <img src="img/desktop.webp" width="2000" height="1250" alt="A playlist in the app on a computer">
+      <img src="img/player.webp" width="720" height="1577" alt="The player on a phone">
+    </div>
+  </section>
+
+  <section id="downloads" class="downloads">
+    <div>
+      <h2>Your music, as files</h2>
+      <p>Exactly as Spotify streams it, with cover, tags and lyrics.</p>
+      <div class="pills" id="quality" role="group" aria-label="Quality"></div>
+    </div>
+    <div class="demo">
+      <div class="bar"><button id="start"></button><span id="state" role="status"></span></div>
+      <ol id="songs"></ol>
+      <small>A sample. Nothing is downloaded.</small>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>And a full player</h2>
+    <ul class="tiles" id="tiles"></ul>
+  </section>
+
+  <section class="phones" aria-label="Screenshots" tabindex="0">
+    <img loading="lazy" src="img/home.webp" width="720" height="1577" alt="Home">
+    <img loading="lazy" src="img/playlist.webp" width="720" height="1577" alt="A playlist while it is downloaded">
+    <img loading="lazy" src="img/lyrics.webp" width="720" height="1577" alt="Player with lyrics">
+    <img loading="lazy" src="img/downloads.webp" width="720" height="1577" alt="Downloads">
+    <img loading="lazy" src="img/listening.webp" width="720" height="1577" alt="Diagrams of listening time">
+  </section>
+
+  <section id="get" class="get">
+    <h2>Get spotiplayer</h2>
+    <div class="files">
+      <a data-release><i style="--i:url(icons/smartphone.svg)"></i><b>Android</b><span>10 or newer</span></a>
+      <a data-release><i style="--i:url(icons/layout-grid.svg)"></i><b>Windows</b><span>64-bit</span></a>
+      <a data-release><i style="--i:url(icons/monitor.svg)"></i><b>Linux</b><span>Ubuntu 24.04 or newer</span></a>
+    </div>
+    <p>Spotify Premium is required.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Not made or endorsed by Spotify, whose terms do not allow saving music as files. Songs in the pictures are made up.</p>
+  <p><a href="fonts/LICENSE">Figtree</a> <a href="icons/LICENSE">Lucide</a></p>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

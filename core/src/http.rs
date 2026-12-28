@@ -1,0 +1,74 @@
+//! Small blocking HTTPS helpers for the token endpoint and cover images.
+
+use std::time::Duration;
+
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::Agent;
+
+use crate::Result;
+
+/// Covers are a few hundred KiB; refuse anything absurd.
+const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+
+fn agent() -> Agent {
+    let tls = if cfg!(feature = "native-tls") {
+        TlsConfig::builder()
+            .provider(TlsProvider::NativeTls)
+            .root_certs(RootCerts::PlatformVerifier)
+            .build()
+    } else {
+        TlsConfig::builder()
+            .provider(TlsProvider::Rustls)
+            .root_certs(RootCerts::WebPki)
+            .build()
+    };
+    Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(Duration::from_secs(30)))
+        // Error responses carry a JSON body worth showing.
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+/// POSTs a form and returns the status code and body.
+pub(crate) fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String)> {
+    let mut response = agent().post(url).send_form(form.iter().copied())?;
+    let status = response.status().as_u16();
+    Ok((status, response.body_mut().read_to_string()?))
+}
+
+/// Follows redirects and returns the final address and page.
+pub(crate) fn follow(url: &str) -> Result<(String, String)> {
+    use ureq::ResponseExt;
+    let mut response = agent().get(url).call()?;
+    let address = response.get_uri().to_string();
+    Ok((address, response.body_mut().read_to_string()?))
+}
+
+/// Whether Spotify can be reached at all. Blocking.
+pub fn online() -> bool {
+    agent()
+        .get("https://apresolve.spotify.com/?type=accesspoint")
+        .config()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
+        .call()
+        .is_ok()
+}
+
+/// Downloads a cover image. Blocking.
+pub fn fetch_image(url: &str) -> Result<Vec<u8>> {
+    let mut response = agent().get(url).call()?;
+    if !response.status().is_success() {
+        return Err(crate::Error::Other(format!(
+            "cover request failed with status {}",
+            response.status()
+        )));
+    }
+    Ok(response
+        .body_mut()
+        .with_config()
+        .limit(MAX_IMAGE_BYTES)
+        .read_to_vec()?)
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+Comment=Save music as files
+Exec=@BIN@
+Icon=@BIN@
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=@BIN@

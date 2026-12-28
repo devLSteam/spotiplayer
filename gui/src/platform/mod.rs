@@ -1,0 +1,77 @@
+//! What differs between desktop and Android. Both modules offer the same
+//! functions.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::*;
+
+#[cfg(not(target_os = "android"))]
+mod desktop;
+#[cfg(not(target_os = "android"))]
+pub use desktop::*;
+
+type SharedCallback = Rc<dyn Fn(String)>;
+
+thread_local! {
+    static ON_SHARED: RefCell<Option<SharedCallback>> = const { RefCell::new(None) };
+}
+
+/// Text from other apps that the UI has not taken yet.
+static SHARED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Calls back on the UI thread with text shared by other apps, including what
+/// started this one.
+pub fn on_shared(received: impl Fn(String) + 'static) {
+    ON_SHARED.set(Some(Rc::new(received)));
+    take_shared();
+}
+
+fn take_shared() {
+    let Some(received) = ON_SHARED.with_borrow(Clone::clone) else {
+        return;
+    };
+    let texts = std::mem::take(&mut *SHARED.lock().unwrap_or_else(PoisonError::into_inner));
+    texts.into_iter().for_each(|text| received(text));
+}
+
+/// Passes on text from another app. From any thread.
+fn shared(text: String) {
+    let mut waiting = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+    waiting.push(text);
+    drop(waiting);
+    // Fails before the UI runs, which then takes the text itself.
+    let _ = slint::invoke_from_event_loop(take_shared);
+}
+
+/// What the system shows about the player.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NowPlaying {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u32,
+    pub position_ms: u32,
+    pub playing: bool,
+    /// An image file.
+    pub cover: Option<std::path::PathBuf>,
+}
+
+/// What the user wants from outside of the window. Comes from any thread.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Clone, Copy, Debug)]
+pub enum Remote {
+    Play,
+    Pause,
+    Next,
+    Previous,
+    Seek(u32),
+    /// To one of the next songs.
+    Jump(usize),
+    /// Another app says something short.
+    Duck(bool),
+}
