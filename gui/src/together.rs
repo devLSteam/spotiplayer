@@ -7,11 +7,11 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use slint::{ComponentHandle, Weak};
-use spotidownloader_core::connect::{Elsewhere, Order};
-use spotidownloader_player::together::{
+use spotiplayer_core::connect::{Elsewhere, Order};
+use spotiplayer_player::together::{
     find_hosts, host_at, own_address, GroupEvent, Guesting, Host, Lag, OnGroupEvent, Shown, Wish,
 };
-use spotidownloader_player::{Snapshot, Status};
+use spotiplayer_player::{Snapshot, Status};
 
 use crate::platform::Remote;
 use crate::{menu, pages, platform, playback, App, Controller, Sheet};
@@ -245,7 +245,7 @@ fn host(c: &Rc<Controller>, app: &App) {
 
 fn join(_c: &Rc<Controller>, app: &App, host: String, address: SocketAddr) {
     leave(app);
-    playback::send(spotidownloader_player::Command::Pause);
+    playback::send(spotiplayer_player::Command::Pause);
     app.set_notice(format!("Joining {host}").into());
     let lag = STATE.with_borrow(|state| state.lag.clone());
     let (events, weak) = (events(app), app.as_weak());

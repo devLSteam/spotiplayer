@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn hands_links_to_the_first() {
-        let name = format!("spotidownloader-instance-{}", std::process::id());
+        let name = format!("spotiplayer-instance-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         let first = lock(&folder).unwrap();
         assert!(first.is_some());

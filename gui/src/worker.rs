@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use slint::Image;
-use spotidownloader_core::auth::{Auth, Prompt};
-use spotidownloader_core::{
+use spotiplayer_core::auth::{Auth, Prompt};
+use spotiplayer_core::{
     connect, online, pace_delay, AudioCache, CancellationToken, Client, Collection, Error, Event,
     EventSink, Job, Known, Offer, Options, Result, Saved,
 };
@@ -218,12 +218,9 @@ impl Worker {
         self.shared.cache_bytes.store(bytes, Ordering::Relaxed);
     }
 
-    pub fn start_player(
-        &self,
-        hooks: spotidownloader_player::Hooks,
-    ) -> spotidownloader_player::Engine {
+    pub fn start_player(&self, hooks: spotiplayer_player::Hooks) -> spotiplayer_player::Engine {
         let runtime = self.runtime.as_ref().expect("only gone while dropping");
-        spotidownloader_player::Engine::start(runtime.handle(), hooks)
+        spotiplayer_player::Engine::start(runtime.handle(), hooks)
     }
 
     /// Connects for the player.
@@ -1357,7 +1354,7 @@ async fn update_profile(ui: Ui, client: Client) {
             forget_profile();
             return Ok(());
         };
-        let bytes = spotidownloader_core::fetch_image(&url)?;
+        let bytes = spotiplayer_core::fetch_image(&url)?;
         let path = profile_path();
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;

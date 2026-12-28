@@ -1031,8 +1031,7 @@ mod tests {
             stream.write_all(head.as_bytes()).unwrap();
             stream.write_all(body).unwrap();
         });
-        let dir =
-            std::env::temp_dir().join(format!("spotidownloader-cover-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spotiplayer-cover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let cache = CoverCache::default();
         assert_eq!(

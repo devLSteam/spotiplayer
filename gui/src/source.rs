@@ -2,18 +2,18 @@
 
 use std::{collections::HashMap, future::Future};
 
-use spotidownloader_core::browse::{ArtistPage, Edit, Entry, Found, Library, NewEpisode};
-use spotidownloader_core::canvas::Canvas;
-use spotidownloader_core::categories::{Category, Tile};
-use spotidownloader_core::connect::Order;
-use spotidownloader_core::credits::Credits;
-use spotidownloader_core::folders::FolderEdit;
-use spotidownloader_core::jam::Jam;
-use spotidownloader_core::people::{Activity, Blend, Profile};
-use spotidownloader_core::sharing::Access;
-use spotidownloader_core::tempo::Tempo;
-use spotidownloader_core::Line;
-use spotidownloader_core::{Client, Collection, Details, Job, Result};
+use spotiplayer_core::browse::{ArtistPage, Edit, Entry, Found, Library, NewEpisode};
+use spotiplayer_core::canvas::Canvas;
+use spotiplayer_core::categories::{Category, Tile};
+use spotiplayer_core::connect::Order;
+use spotiplayer_core::credits::Credits;
+use spotiplayer_core::folders::FolderEdit;
+use spotiplayer_core::jam::Jam;
+use spotiplayer_core::people::{Activity, Blend, Profile};
+use spotiplayer_core::sharing::Access;
+use spotiplayer_core::tempo::Tempo;
+use spotiplayer_core::Line;
+use spotiplayer_core::{Client, Collection, Details, Job, Result};
 
 use crate::{demo, marks::Mark};
 

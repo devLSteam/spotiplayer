@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use slint::{Color, Image, Model, ModelRc, SharedString, VecModel};
 
-use spotidownloader_core::playlist::Entry;
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::{Details, FormatPreference, Job, Known, Offer, Quality};
+use spotiplayer_core::playlist::Entry;
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::{Details, FormatPreference, Job, Known, Offer, Quality};
 
 use crate::store::{self, Links, SavedCollection, SavedTrack};
 use crate::{App, Collection, Track, TrackState};
@@ -1367,7 +1367,7 @@ fn show_downloads(app: &App, mut open: Vec<Track>, current: Option<(Track, Color
 
 /// A download has ended, so the player can use its file.
 fn saved(uri: SharedString, file: SharedString) {
-    crate::playback::send(spotidownloader_player::Command::SetFile(
+    crate::playback::send(spotiplayer_player::Command::SetFile(
         uri.to_string(),
         Some(file.to_string()),
     ));
@@ -1375,7 +1375,7 @@ fn saved(uri: SharedString, file: SharedString) {
 }
 
 mod playing {
-    use spotidownloader_player::{Context, Item};
+    use spotiplayer_player::{Context, Item};
 
     use super::*;
 

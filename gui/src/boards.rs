@@ -6,10 +6,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
-use spotidownloader_core::browse::{Entry, Kind};
-use spotidownloader_core::categories::{Category, Tile};
-use spotidownloader_core::credits::Credits;
-use spotidownloader_core::people::{profile_of, Activity, Profile};
+use spotiplayer_core::browse::{Entry, Kind};
+use spotiplayer_core::categories::{Category, Tile};
+use spotiplayer_core::credits::Credits;
+use spotiplayer_core::people::{profile_of, Activity, Profile};
 
 use crate::covers::{self, EntryModel, Row};
 use crate::pages::{self, Shelves};
@@ -246,7 +246,7 @@ fn show_credits(app: &App, credits: Credits) {
     }
     let mut shelves = Vec::new();
     for (title, people) in credits.groups {
-        let row = |person: spotidownloader_core::credits::Person| Row {
+        let row = |person: spotiplayer_core::credits::Person| Row {
             note: person.roles,
             entry: Entry {
                 uri: person.uri,

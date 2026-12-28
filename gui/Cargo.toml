@@ -1,8 +1,8 @@
 [package]
-name = "spotidownloader-app"
+name = "spotiplayer-app"
 version.workspace = true
 edition.workspace = true
-description = "Graphical front end for spotidownloader"
+description = "Graphical front end for spotiplayer"
 build = "build.rs"
 
 [lib]
@@ -11,20 +11,20 @@ crate-type = ["lib", "cdylib"]
 
 [features]
 default = ["native-tls"]
-native-tls = ["spotidownloader-core/native-tls", "spotidownloader-player/native-tls"]
-rustls = ["spotidownloader-core/rustls", "spotidownloader-player/rustls"]
+native-tls = ["spotiplayer-core/native-tls", "spotiplayer-player/native-tls"]
+rustls = ["spotiplayer-core/rustls", "spotiplayer-player/rustls"]
 # Loads libfontconfig at runtime (dlopen) instead of linking to it. Only needed
 # when cross-compiling Linux on a machine without fontconfig headers; normal
 # Linux builds use pkg-config and leave this off.
 fontconfig-dlopen = ["dep:fontique", "fontique/fontconfig-dlopen"]
 
 [[bin]]
-name = "spotidownloader-app"
+name = "spotiplayer-app"
 path = "src/main.rs"
 
 [dependencies]
-spotidownloader-core = { path = "../core", default-features = false }
-spotidownloader-player = { path = "../player", default-features = false }
+spotiplayer-core = { path = "../core", default-features = false }
+spotiplayer-player = { path = "../player", default-features = false }
 # Unifies with the copy parley already pulls in; only turns on its dlopen mode.
 fontique = { version = "0.12", optional = true }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

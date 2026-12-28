@@ -111,7 +111,7 @@ final class WidgetData {
         try {
             data.take(file);
         } catch (JSONException e) {
-            Log.w("spotidownloader", "cannot show all of the widgets", e);
+            Log.w("spotiplayer", "cannot show all of the widgets", e);
         }
         if (lists == null) {
             lists = readLists(context);
@@ -188,7 +188,7 @@ final class WidgetData {
                 }
             }
         } catch (JSONException e) {
-            Log.w("spotidownloader", "cannot show the last lists", e);
+            Log.w("spotiplayer", "cannot show the last lists", e);
         }
         return lists;
     }

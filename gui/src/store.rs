@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use spotidownloader_core::browse::Link;
-use spotidownloader_core::{Error, Job, Known, Offer, Result};
+use spotiplayer_core::browse::Link;
+use spotiplayer_core::{Error, Job, Known, Offer, Result};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedCollection {
@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn keeps_what_can_be_read() {
-        let dir = std::env::temp_dir().join(format!("spotidownloader-lib-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spotiplayer-lib-{}", std::process::id()));
         let path = dir.join("sub/library.json");
         assert!(load(&path).is_empty());
         let track = r#"{"job":{"uri":"spotify:track:4cOdK2wGLETKBW3PvgPWqT","subdir":null,

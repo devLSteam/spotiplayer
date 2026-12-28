@@ -1,6 +1,6 @@
 # The apps
 
-`spotidownloader-app` is a single executable for Windows and Linux that does not
+`spotiplayer-app` is a single executable for Windows and Linux that does not
 need the CLI. Pasted links open as pages with their track list and are kept in
 the library, also after a restart. *Check for new tracks* looks through all
 playlists, artists and podcasts in it and downloads what is new, if something of
@@ -8,20 +8,20 @@ them was downloaded before. On Android, links can be shared to the app from Spot
 and retry downloads, remembers its settings and writes title, artist, album, track
 number and cover into the files. It shares the sign-in with the CLI.
 
-The app runs once. `spotidownloader-app <link>` opens a link in the one that
+The app runs once. `spotiplayer-app <link>` opens a link in the one that
 runs. *Open Spotify links here* in the settings makes it the app for `spotify:`
 links and gives them back when turned off. Media keys and the controls of the
 system work through MPRIS on Linux and SMTC on Windows.
 
 `linux/build-appimage.sh` packs it into a single AppImage for Linux.
 
-`spotidownloader-app --demo` runs the app with made-up music and without an
+`spotiplayer-app --demo` runs the app with made-up music and without an
 account or network.
 
 The app also plays music. `vendor/i-slint-core` is Slint's core with two
 fixes for quick swipes; its `CHANGES.md` has the details.
 
-`cargo run -p spotidownloader-app --example screenshots -- <dir>` renders all
+`cargo run -p spotiplayer-app --example screenshots -- <dir>` renders all
 pages with sample data.
 
 The UI uses [Slint](https://slint.dev) under its royalty-free license (which

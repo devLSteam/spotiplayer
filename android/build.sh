@@ -21,14 +21,14 @@ export "CARGO_TARGET_$(echo "$env_target" | tr a-z A-Z)_LINKER=$tools/${target}2
 # older NDKs lack some that the prebuilt Skia library needs.
 export "CARGO_TARGET_$(echo "$env_target" | tr a-z A-Z)_RUSTFLAGS=-C link-arg=-Wl,--no-undefined"
 
-cargo build --release --lib -p spotidownloader-app --target "$target" \
+cargo build --release --lib -p spotiplayer-app --target "$target" \
     --no-default-features --features rustls
 
 libs="android/app/src/main/jniLibs"
 rm -rf "$libs"
 mkdir -p "$libs/$abi"
-"$tools/llvm-strip" -o "$libs/$abi/libspotidownloader_app.so" \
-    "${CARGO_TARGET_DIR:-target}/$target/release/libspotidownloader_app.so"
+"$tools/llvm-strip" -o "$libs/$abi/libspotiplayer_app.so" \
+    "${CARGO_TARGET_DIR:-target}/$target/release/libspotiplayer_app.so"
 
 gradle -p android --no-daemon assembleRelease
 echo "APK: android/app/build/outputs/apk/release/app-release.apk"

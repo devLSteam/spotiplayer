@@ -1,10 +1,10 @@
 //! Runs the engine with made-up tones. Needs a sound device, so it only runs
-//! when asked for: `cargo test -p spotidownloader-player -- --ignored`.
+//! when asked for: `cargo test -p spotiplayer-player -- --ignored`.
 
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-use spotidownloader_player::*;
+use spotiplayer_player::*;
 
 fn wait(events: &Receiver<Event>, what: &str, found: impl Fn(&Event) -> bool) -> Event {
     let end = Instant::now() + Duration::from_secs(10);

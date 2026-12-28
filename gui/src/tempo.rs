@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, SharedString, Timer};
-use spotidownloader_core::browse::Kind;
-use spotidownloader_core::tempo::Tempo;
-use spotidownloader_core::Client;
-use spotidownloader_player::{tempo_distance, Key};
+use spotiplayer_core::browse::Kind;
+use spotiplayer_core::tempo::Tempo;
+use spotiplayer_core::Client;
+use spotiplayer_player::{tempo_distance, Key};
 
 use crate::account::{load, save};
 use crate::{library, mix, playback, App, Controller, Playback, Track};

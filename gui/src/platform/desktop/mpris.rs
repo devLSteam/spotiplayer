@@ -11,7 +11,7 @@ use zbus::{fdo, interface};
 
 use super::super::{NowPlaying, Remote};
 
-const NAME: &str = "org.mpris.MediaPlayer2.spotidownloader";
+const NAME: &str = "org.mpris.MediaPlayer2.spotiplayer";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 /// Smaller jumps are not worth telling.
@@ -88,7 +88,7 @@ impl App {
 
     #[zbus(property)]
     fn identity(&self) -> &str {
-        "spotidownloader"
+        "spotiplayer"
     }
 
     #[zbus(property)]

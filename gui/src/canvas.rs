@@ -8,8 +8,8 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
-use spotidownloader_core::browse::Kind;
-use spotidownloader_core::canvas::Canvas;
+use spotiplayer_core::browse::Kind;
+use spotiplayer_core::canvas::Canvas;
 
 use crate::worker::Handle;
 use crate::{artwork, platform, App, Controller, Playback};
@@ -149,7 +149,7 @@ fn play(
     stopped: &AtomicBool,
     show: impl Fn(Pixels),
 ) -> Result<(), String> {
-    let error = |e: spotidownloader_core::Error| e.to_string();
+    let error = |e: spotiplayer_core::Error| e.to_string();
     if !canvas.moving {
         show(artwork::load(&canvas.url, WIDTH * 2).map_err(error)?.pixels);
         return Ok(());
@@ -160,7 +160,7 @@ fn play(
         let dir = platform::settings_path().with_file_name("canvas");
         let file = artwork::cached(&dir, &canvas.url, 0).with_extension("mp4");
         if !file.is_file() {
-            let bytes = spotidownloader_core::fetch_image(&canvas.url).map_err(error)?;
+            let bytes = spotiplayer_core::fetch_image(&canvas.url).map_err(error)?;
             let new = file.with_extension("new");
             let written = std::fs::create_dir_all(&dir)
                 .and_then(|()| std::fs::write(&new, bytes))

@@ -6,7 +6,7 @@ The interface, code, comments and commit messages are in English.
 
 ```sh
 cargo build --release                          # command line
-cargo build --release -p spotidownloader-app   # app
+cargo build --release -p spotiplayer-app   # app
 ```
 
 Both use the system TLS stack. To build without OpenSSL, add
@@ -40,12 +40,13 @@ cargo clippy --all-targets
 cargo test --workspace
 ```
 
-`spotidownloader-app --demo` runs the app with made-up music, without an account
+`spotiplayer-app --demo` runs the app with made-up music, without an account
 or network. Never commit tokens, keys, or music.
 
 ## Website
 
-`docs/` is the website, plain files without a build step.
+`docs/` is the website, plain files without a build step. To put it online, start the
+job `pages` by hand under *Build > Pipelines*; *Deploy > Pages* has its address.
 The address of the downloads is at the top of `docs/site.js`. To look at it
 here, run `python3 -m http.server -d docs`.
 

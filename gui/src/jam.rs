@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use qrcode::{Color, EcLevel, QrCode};
 use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer};
-use spotidownloader_core::browse::{Entry, Kind};
-use spotidownloader_core::connect::{Load, Order};
-use spotidownloader_core::jam::{token_in, Ending, Jam, Member, News};
-use spotidownloader_player::Command;
+use spotiplayer_core::browse::{Entry, Kind};
+use spotiplayer_core::connect::{Load, Order};
+use spotiplayer_core::jam::{token_in, Ending, Jam, Member, News};
+use spotiplayer_player::Command;
 
 use crate::covers::{self, EntryModel, Row};
 use crate::menu::{Menu, Target};
@@ -628,7 +628,7 @@ pub fn holds(order: &Order) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spotidownloader_player::{Context, Item};
+    use spotiplayer_player::{Context, Item};
 
     fn member(id: &str, name: &str) -> Member {
         Member {

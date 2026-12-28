@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Timer, TimerMode};
-use spotidownloader_core::studio::{Space, Studio, Way, MOST_PITCH, MOST_TURNS, POINTS, TEMPOS};
+use spotiplayer_core::studio::{Space, Studio, Way, MOST_PITCH, MOST_TURNS, POINTS, TEMPOS};
 
 use crate::scenes::Dust;
 use crate::{platform, playback, App, Controller, Playback};
@@ -307,7 +307,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             return;
         };
         let _ = &app;
-        if let Some(strength) = playback::watch(spotidownloader_player::Watch::beat).flatten() {
+        if let Some(strength) = playback::watch(spotiplayer_player::Watch::beat).flatten() {
             platform::beat(strength);
         }
     });

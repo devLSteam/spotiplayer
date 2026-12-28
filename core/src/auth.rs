@@ -26,12 +26,12 @@ const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 
 #[cfg(not(target_os = "android"))]
 const SIGNED_IN_PAGE: &str = "<html><body><h1>Signed in to Spotify.</h1>\
-     <p>You can close this tab and return to spotidownloader.</p></body></html>";
+     <p>You can close this tab and return to spotiplayer.</p></body></html>";
 /// The link opens the app, see its manifest.
 #[cfg(target_os = "android")]
 const SIGNED_IN_PAGE: &str = "<html><head><meta name=\"viewport\" \
      content=\"width=device-width\"></head><body><h1>Signed in to Spotify.</h1>\
-     <p><a href=\"spotidownloader://open\">Return to spotidownloader</a></p></body></html>";
+     <p><a href=\"spotiplayer://open\">Return to spotiplayer</a></p></body></html>";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct StoredToken {

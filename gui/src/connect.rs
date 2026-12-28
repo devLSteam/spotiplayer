@@ -5,11 +5,11 @@ use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use spotidownloader_core::browse::Kind;
-use spotidownloader_core::connect::{self, Ask, Device, Elsewhere, Load, Now, Order, Report};
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::{CancellationToken, Client, Details, Job};
-use spotidownloader_player::{Command, Context, Engine, Event, Item, Repeat, Snapshot, Status};
+use spotiplayer_core::browse::Kind;
+use spotiplayer_core::connect::{self, Ask, Device, Elsewhere, Load, Now, Order, Report};
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::{CancellationToken, Client, Details, Job};
+use spotiplayer_player::{Command, Context, Engine, Event, Item, Repeat, Snapshot, Status};
 use tokio::sync::{mpsc, watch};
 
 use crate::worker::Handle;

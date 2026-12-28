@@ -6,13 +6,14 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
-use spotidownloader_core::settings::Settings;
+use spotiplayer_core::settings::Settings;
 
 use crate::diary::Diary;
 use crate::{drama, mix, platform, recap, tempo, wishes, App, Backup, Controller};
 
+/// Still the old name, so that older backups can be read.
 const APP: &str = "spotidownloader";
-const NAME: &str = "spotidownloader-backup.json";
+const NAME: &str = "spotiplayer-backup.json";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -30,10 +31,10 @@ fn read(path: &Path) -> Result<File, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     match serde_json::from_slice::<File>(&bytes) {
         Ok(file) if file.app == APP => Ok(file),
-        Ok(_) => Err("this is not a backup of spotidownloader".into()),
+        Ok(_) => Err("this is not a backup of spotiplayer".into()),
         Err(e) => {
             log::warn!("cannot read the backup: {e}");
-            Err("this is not a backup of spotidownloader".into())
+            Err("this is not a backup of spotiplayer".into())
         }
     }
 }

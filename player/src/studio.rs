@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::f32::consts::{PI, TAU};
 
-use spotidownloader_core::studio::{Space, Way, POINTS};
+use spotiplayer_core::studio::{Space, Way, POINTS};
 
 use crate::equalizer::limit;
 use crate::stretch::Frame;

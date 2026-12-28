@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use serde::Serialize;
-use spotidownloader_core::browse::{Entry, Kind};
-use spotidownloader_player::{Command, Context, Item};
+use spotiplayer_core::browse::{Entry, Kind};
+use spotiplayer_player::{Command, Context, Item};
 
 use crate::{account, connect, covers, library, pages, platform, playback, App, Controller};
 

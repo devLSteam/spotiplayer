@@ -48,7 +48,7 @@ import java.util.TreeSet;
  * without callers here are called from gui/src/platform/android.rs.
  */
 public class MainActivity extends NativeActivity {
-    private static final String TAG = "spotidownloader";
+    private static final String TAG = "spotiplayer";
     private static final int PICK_FOLDER = 1;
     private static final int PICK_FONT = 2;
     private static final int PICK_PICTURE = 3;
@@ -67,7 +67,7 @@ public class MainActivity extends NativeActivity {
     private boolean askedForNotifications;
 
     static {
-        System.loadLibrary("spotidownloader_app");
+        System.loadLibrary("spotiplayer_app");
     }
 
     private static native void folderPicked(String uri);
@@ -139,7 +139,7 @@ public class MainActivity extends NativeActivity {
         } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
             Uri link = intent.getData();
             // The own scheme only brings the app to the front.
-            if (link != null && !"spotidownloader".equals(link.getScheme())) {
+            if (link != null && !"spotiplayer".equals(link.getScheme())) {
                 shared(link.toString());
             }
         }
@@ -548,7 +548,7 @@ public class MainActivity extends NativeActivity {
         if (multicast == null) {
             multicast = getApplicationContext()
                     .getSystemService(android.net.wifi.WifiManager.class)
-                    .createMulticastLock("spotidownloader:together");
+                    .createMulticastLock("spotiplayer:together");
             multicast.setReferenceCounted(false);
         }
         if ("on".equals(on)) {

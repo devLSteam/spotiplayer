@@ -3,7 +3,7 @@
 ## Usage
 
 ```powershell
-spotidownloader [options] <spotify-uri>...
+spotiplayer [options] <spotify-uri>...
 
   -o, --output <dir>   where to save files (default: ./downloads)
   -f, --format <fmt>   best | ogg | mp3 | flac (default: best)
@@ -22,9 +22,9 @@ spotidownloader [options] <spotify-uri>...
 Examples:
 
 ```powershell
-spotidownloader spotify:track:2Fxmhks0bxGSBdJ94vMwNU
-spotidownloader -f flac -o music spotify:playlist:37i9dQZF1DXcBWIGoYBM5M
-spotidownloader spotify:album:2noRn2Aes5aoNVsU6iWThc
+spotiplayer spotify:track:2Fxmhks0bxGSBdJ94vMwNU
+spotiplayer -f flac -o music spotify:playlist:37i9dQZF1DXcBWIGoYBM5M
+spotiplayer spotify:album:2noRn2Aes5aoNVsU6iWThc
 ```
 
 Both native `spotify:type:id` URIs and `open.spotify.com` links (including

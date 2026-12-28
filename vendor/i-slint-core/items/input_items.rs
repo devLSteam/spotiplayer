@@ -887,7 +887,7 @@ impl Item for SwipeGestureHandler {
                 } else if self.is_over_threshold(position) {
                     InputEventFilterResult::Intercept
                 } else if self.is_other_direction(position) {
-                    // spotidownloader: The gesture is something else, even if it
+                    // spotiplayer: The gesture is something else, even if it
                     // turns around later, or `handle-swipe-*` changes.
                     self.pressed.set(false);
                     InputEventFilterResult::ForwardEvent
@@ -945,7 +945,7 @@ impl Item for SwipeGestureHandler {
                 if !swiping && self.is_over_threshold(position) {
                     Self::FIELD_OFFSETS.swiping().apply_pin(self).set(true);
                     swiping = true;
-                    // spotidownloader: Lists around it leave the gesture alone.
+                    // spotiplayer: Lists around it leave the gesture alone.
                     super::flickable::GESTURE_TAKEN.with(|taken| taken.set(true));
                 }
                 Self::FIELD_OFFSETS.moved().apply_pin(self).call(&());

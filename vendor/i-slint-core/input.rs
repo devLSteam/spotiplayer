@@ -1811,7 +1811,7 @@ pub fn process_mouse_input(
     window_adapter: &Rc<dyn WindowAdapter>,
     mut mouse_input_state: MouseInputState,
 ) -> MouseInputResult {
-    // spotidownloader: A press that is still held back is over as well. It would
+    // spotiplayer: A press that is still held back is over as well. It would
     // never be released.
     if matches!(mouse_event, MouseEvent::Exit) {
         mouse_input_state.delayed = None;
@@ -1867,7 +1867,7 @@ pub fn process_mouse_input(
         }
         // Keep the delayed event but transfer the just-attempted dispatch's cursor.
         mouse_input_state.cursor = result.cursor;
-        // spotidownloader: The pointer went too far for a click, and the item that
+        // spotiplayer: The pointer went too far for a click, and the item that
         // held back the press did not take the gesture. So it is meant for an item
         // inside. Without this, a swipe that is over before the timer fires is lost.
         if is_move && mouse_input_state.moved_since_delayed_press(mouse_event) {
@@ -2674,7 +2674,7 @@ impl TouchState {
             GestureRecognitionState::Idle => {
                 if self.primary_touch_id == Some(id) {
                     self.primary_touch_id = None;
-                    // spotidownloader: The system took the touch away, such as for going
+                    // spotiplayer: The system took the touch away, such as for going
                     // back. A release would count as a click.
                     if is_cancelled {
                         events.push(MouseEvent::Exit);

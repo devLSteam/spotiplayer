@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
-use spotidownloader_core::browse::{Entry, Kind};
-use spotidownloader_player::{Command, Context, Item, Repeat};
+use spotiplayer_core::browse::{Entry, Kind};
+use spotiplayer_player::{Command, Context, Item, Repeat};
 
 use crate::account::{load, now, save};
 use crate::covers::Row;

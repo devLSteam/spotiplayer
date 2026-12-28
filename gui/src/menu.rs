@@ -4,11 +4,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use spotidownloader_core::browse::{Edit, Entry, Kind, Link};
-use spotidownloader_core::connect::{self, Device};
-use spotidownloader_core::folders::{Folder, FolderEdit};
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_player::{Command, Item};
+use spotiplayer_core::browse::{Edit, Entry, Kind, Link};
+use spotiplayer_core::connect::{self, Device};
+use spotiplayer_core::folders::{Folder, FolderEdit};
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_player::{Command, Item};
 
 use crate::marks::Mark;
 use crate::tempo::Order;

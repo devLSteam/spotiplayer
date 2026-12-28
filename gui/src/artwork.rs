@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use image::RgbImage;
 use slint::{Color, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
-use spotidownloader_core::{fetch_image, Error, Result};
+use spotiplayer_core::{fetch_image, Error, Result};
 
 /// A decoded cover. Unlike `slint::Image` it can cross threads.
 #[derive(Clone)]
@@ -112,7 +112,7 @@ pub fn keep(c: &crate::Controller, app: &crate::App, url: Option<String>, name: 
         return;
     };
     app.set_notice("Saving the cover…".into());
-    let name = spotidownloader_core::naming::sanitize_filename(name);
+    let name = spotiplayer_core::naming::sanitize_filename(name);
     let save = move || -> std::result::Result<String, String> {
         let bytes = match url.strip_prefix("demo:") {
             Some(seed) => {
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn keeps_wanted_covers() {
-        let dir = std::env::temp_dir().join(format!("spotidownloader-art-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spotiplayer-art-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for url in ["a", "b"] {
             let image = RgbImage::from_pixel(8, 8, image::Rgb([200, 0, 0]));

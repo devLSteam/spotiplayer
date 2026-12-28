@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use spotidownloader_core::settings::Settings;
+use spotiplayer_core::settings::Settings;
 
 #[cfg(target_os = "android")]
 use slint::fontique_012::fontique::{FallbackKey, FamilyId, GenericFamily, Script, ScriptExt};

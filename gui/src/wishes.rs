@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use spotidownloader_core::browse::{Kind, Link};
-use spotidownloader_player::Item;
+use spotiplayer_core::browse::{Kind, Link};
+use spotiplayer_player::Item;
 
 use crate::account::{load, save};
 use crate::{library, pages, App, Controller, Wishes};

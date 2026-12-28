@@ -6,4 +6,4 @@ Exec=@BIN@
 Icon=@BIN@
 Terminal=false
 Categories=AudioVideo;Audio;
-StartupWMClass=@BIN@
+StartupWMClass=spotidownloader-app

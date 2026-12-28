@@ -1,7 +1,7 @@
 # Changes to Slint's core
 
 This is `i-slint-core` 1.19.1 as published on crates.io, with four changes to
-how gestures are recognized. All are marked with `spotidownloader` in the code.
+how gestures are recognized. All are marked with `spotiplayer` in the code.
 
 - `input.rs`: A list or a `SwipeGestureHandler` holds back a press for 100 ms to
   find out whether the gesture is its own. A swipe for something inside, like a

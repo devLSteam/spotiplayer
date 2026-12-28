@@ -1,8 +1,8 @@
 [package]
-name = "spotidownloader-core"
+name = "spotiplayer-core"
 version.workspace = true
 edition.workspace = true
-description = "Sign-in, metadata and download logic shared by the spotidownloader front ends"
+description = "Sign-in, metadata and download logic shared by the spotiplayer front ends"
 
 [features]
 default = ["native-tls"]

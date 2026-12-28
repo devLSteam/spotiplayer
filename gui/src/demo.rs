@@ -9,19 +9,19 @@ use std::time::Duration;
 
 use image::{Rgb, RgbImage};
 use slint::{Rgb8Pixel, SharedPixelBuffer};
-use spotidownloader_core::browse::{ArtistPage, Entry, Found, Kind, Library, Link, NewEpisode};
-use spotidownloader_core::canvas::Canvas;
-use spotidownloader_core::categories::{Category, Tile};
-use spotidownloader_core::credits::{Credits, Person};
-use spotidownloader_core::folders::Folders;
-use spotidownloader_core::jam::{Jam, Member};
-use spotidownloader_core::people::{Activity, Profile};
-use spotidownloader_core::sharing::Access;
-use spotidownloader_core::tempo::Tempo;
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::{Collection, Details, Error, Job, Line, Offer, Result};
+use spotiplayer_core::browse::{ArtistPage, Entry, Found, Kind, Library, Link, NewEpisode};
+use spotiplayer_core::canvas::Canvas;
+use spotiplayer_core::categories::{Category, Tile};
+use spotiplayer_core::credits::{Credits, Person};
+use spotiplayer_core::folders::Folders;
+use spotiplayer_core::jam::{Jam, Member};
+use spotiplayer_core::people::{Activity, Profile};
+use spotiplayer_core::sharing::Access;
+use spotiplayer_core::tempo::Tempo;
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::{Collection, Details, Error, Job, Line, Offer, Result};
 #[cfg(not(target_os = "android"))]
-use spotidownloader_player::{Context, Item};
+use spotiplayer_player::{Context, Item};
 
 #[cfg(not(target_os = "android"))]
 use crate::diary::{moment, Diary, Heard};
@@ -996,7 +996,7 @@ fn diary() -> Diary {
 /// Creates a fresh library in a folder of its own, away from the real one.
 #[cfg(not(target_os = "android"))]
 pub fn prepare() -> Result<()> {
-    let folder = std::env::temp_dir().join("spotidownloader-demo");
+    let folder = std::env::temp_dir().join("spotiplayer-demo");
     // Only the leftovers of the last demo are in there.
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder)?;

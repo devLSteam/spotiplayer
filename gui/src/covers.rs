@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use slint::{Image, Model, ModelNotify, ModelTracker, SharedString};
-use spotidownloader_core::browse;
+use spotiplayer_core::browse;
 
 use crate::artwork::Artwork;
 use crate::Entry;
@@ -222,7 +222,7 @@ impl Model for EntryModel {
             .cover_url
             .clone()
             .and_then(|url| COVERS.with_borrow_mut(|covers| covers.get((url, self.size))));
-        let liked = row.entry.uri == spotidownloader_core::uri::LIKED_SONGS;
+        let liked = row.entry.uri == spotiplayer_core::uri::LIKED_SONGS;
         Some(Entry {
             uri: row.entry.uri.as_str().into(),
             id: row.id,

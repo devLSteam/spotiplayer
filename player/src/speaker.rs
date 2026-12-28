@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
-use spotidownloader_core::studio::Space;
+use spotiplayer_core::studio::Space;
 
 use crate::beats::Beats;
 use crate::equalizer::{Equalizer, Gains};

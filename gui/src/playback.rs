@@ -10,12 +10,12 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-use spotidownloader_core::browse::{self, Entry, Kind};
-use spotidownloader_core::connect::{Ask, Device, Elsewhere, Load, Order};
-use spotidownloader_core::studio::Studio;
-use spotidownloader_core::{guess_words, CancellationToken, Client, Job, Line, Word};
-use spotidownloader_player::together::{Host, Lag, OnGroupEvent};
-use spotidownloader_player::{
+use spotiplayer_core::browse::{self, Entry, Kind};
+use spotiplayer_core::connect::{Ask, Device, Elsewhere, Load, Order};
+use spotiplayer_core::studio::Studio;
+use spotiplayer_core::{guess_words, CancellationToken, Client, Job, Line, Word};
+use spotiplayer_player::together::{Host, Lag, OnGroupEvent};
+use spotiplayer_player::{
     Command, Context, Engine, Event, Gains, Hooks, Item, Media, Mix, Repeat, Snapshot, Status,
     Streaming, Watch,
 };
@@ -283,8 +283,8 @@ pub fn follow_devices(c: &Rc<Controller>) {
         return;
     };
     let name = match platform::device_name() {
-        Some(device) => format!("spotidownloader ({device})"),
-        None => "spotidownloader".to_string(),
+        Some(device) => format!("spotiplayer ({device})"),
+        None => "spotiplayer".to_string(),
     };
     connect::start(&c.worker.handle(), engine, name);
 }

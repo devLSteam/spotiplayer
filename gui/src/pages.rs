@@ -6,11 +6,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use spotidownloader_core::browse::{ArtistPage, Edit, Entry, Found, Kind, NewEpisode};
-use spotidownloader_core::folders::{Folder, FolderEdit, Folders};
-use spotidownloader_core::uri::{is_spotify_link, normalize_uri, LIKED_SONGS};
-use spotidownloader_core::Job;
-use spotidownloader_player::{Context, Item};
+use spotiplayer_core::browse::{ArtistPage, Edit, Entry, Found, Kind, NewEpisode};
+use spotiplayer_core::folders::{Folder, FolderEdit, Folders};
+use spotiplayer_core::uri::{is_spotify_link, normalize_uri, LIKED_SONGS};
+use spotiplayer_core::Job;
+use spotiplayer_player::{Context, Item};
 
 use crate::covers::{self, EntryModel, Row};
 use crate::{

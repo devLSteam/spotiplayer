@@ -9,10 +9,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use spotidownloader_core::browse::{Entry, Kind, Link};
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::{Client, Job};
-use spotidownloader_player::{Context, Item};
+use spotiplayer_core::browse::{Entry, Kind, Link};
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::{Client, Job};
+use spotiplayer_player::{Context, Item};
 
 use crate::account::{self, load, now, save};
 use crate::covers::{self, EntryModel, Row};

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use slint::{Color, ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
-use spotidownloader_app::{library, App, Track, TrackState};
-use spotidownloader_core::Offer;
+use spotiplayer_app::{library, App, Track, TrackState};
+use spotiplayer_core::Offer;
 
 fn cover(seed: u32) -> Image {
     let size = 160;

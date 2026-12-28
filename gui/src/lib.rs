@@ -48,12 +48,12 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 use slint::ModelRc;
-use spotidownloader_core::auth::Auth;
-use spotidownloader_core::settings::Settings;
-use spotidownloader_core::settings::PACES;
-use spotidownloader_core::uri::is_spotify_link;
-use spotidownloader_core::uri::{expand_short_link, is_short_link};
-use spotidownloader_core::{
+use spotiplayer_core::auth::Auth;
+use spotiplayer_core::settings::Settings;
+use spotiplayer_core::settings::PACES;
+use spotiplayer_core::uri::is_spotify_link;
+use spotiplayer_core::uri::{expand_short_link, is_short_link};
+use spotiplayer_core::{
     naming, playlist, CancellationToken, FormatPreference, Lookup, Options, Quality,
 };
 
@@ -81,7 +81,7 @@ const CACHES: [u32; 4] = [0, 500, 2000, 5000];
 /// And of the time one song goes over into the next, in seconds.
 const CROSSFADES: [u32; 5] = [0, 3, 6, 9, 12];
 /// Of the equalizer, as named in the UI.
-const PRESETS: [spotidownloader_player::Gains; 6] = [
+const PRESETS: [spotiplayer_player::Gains; 6] = [
     [0.0; 6],
     [6.0, 4.0, 1.0, 0.0, 0.0, 0.0],
     [0.0, 0.0, 0.0, 1.0, 4.0, 6.0],
@@ -423,7 +423,7 @@ impl Controller {
 }
 
 fn preferences(settings: &Settings) -> playback::Preferences {
-    let streaming = |kbps| spotidownloader_player::Streaming {
+    let streaming = |kbps| spotiplayer_player::Streaming {
         kbps,
         normalise: settings.normalise,
     };

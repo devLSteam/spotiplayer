@@ -2680,7 +2680,7 @@ impl PlayerInternal {
         // ensure we have a bit of a buffer of downloaded data
         let preloaded = self.preload_data_before_playback();
 
-        // spotidownloader: Only now, as nothing is heard before, and also if it
+        // spotiplayer: Only now, as nothing is heard before, and also if it
         // failed and goes on at the old place.
         if let PlayerState::Playing {
             ref track_id,

@@ -9,9 +9,9 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use spotidownloader_core::browse::{Entry, Kind, Library};
-use spotidownloader_core::folders::{FolderEdit, Folders};
-use spotidownloader_core::uri::LIKED_SONGS;
+use spotiplayer_core::browse::{Entry, Kind, Library};
+use spotiplayer_core::folders::{FolderEdit, Folders};
+use spotiplayer_core::uri::LIKED_SONGS;
 
 use crate::{platform, App, Controller};
 

@@ -1,14 +1,14 @@
-//! spotidownloader — saves Spotify audio to disk as files.
+//! spotiplayer — saves Spotify audio to disk as files.
 //!
-//! Command line front end; the actual work happens in `spotidownloader-core`.
+//! Command line front end; the actual work happens in `spotiplayer-core`.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use spotidownloader_core::auth::{self, Auth, Prompt};
-use spotidownloader_core::{
+use spotiplayer_core::auth::{self, Auth, Prompt};
+use spotiplayer_core::{
     connect, naming, pace_delay, playlist, CancellationToken, Client, Error, Event, EventSink,
     FormatPreference, Lookup, Options, Quality,
 };
@@ -336,9 +336,9 @@ struct Args {
 }
 
 fn print_usage() {
-    println!("spotidownloader — save Spotify audio as files");
+    println!("spotiplayer — save Spotify audio as files");
     println!();
-    println!("Usage: spotidownloader [options] <spotify-uri>...");
+    println!("Usage: spotiplayer [options] <spotify-uri>...");
     println!();
     println!("Options:");
     println!("  -o, --output <dir>   where to save files (default: ./downloads)");
@@ -358,10 +358,10 @@ fn print_usage() {
     println!("  -h, --help           show this help");
     println!();
     println!("Examples:");
-    println!("  spotidownloader spotify:track:4cOdK2wGLETKBW3PvgPWqT");
-    println!("  spotidownloader -f flac -o music spotify:playlist:37i9dQZF1DXcBWIGoYBM5M");
-    println!("  spotidownloader spotify:album:2noRn2Aes5aoNVsU6iWThc");
-    println!("  spotidownloader https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M");
+    println!("  spotiplayer spotify:track:4cOdK2wGLETKBW3PvgPWqT");
+    println!("  spotiplayer -f flac -o music spotify:playlist:37i9dQZF1DXcBWIGoYBM5M");
+    println!("  spotiplayer spotify:album:2noRn2Aes5aoNVsU6iWThc");
+    println!("  spotiplayer https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M");
     println!();
     println!("Native spotify: URIs and open.spotify.com links are both accepted.");
 }

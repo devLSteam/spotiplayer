@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::ComponentHandle;
-use spotidownloader_core::{auth, naming, Result};
+use spotiplayer_core::{auth, naming, Result};
 
 use crate::App;
 
@@ -34,6 +34,7 @@ pub fn token_path() -> PathBuf {
     }
 }
 
+/// The folders keep the old name of the app, so that nothing is lost.
 pub fn settings_path() -> PathBuf {
     if let Some(folder) = DEMO.get() {
         return folder.join("settings.json");
@@ -129,7 +130,7 @@ fn links_of(args: impl Iterator<Item = std::ffi::OsString>) -> String {
     let words = args.filter_map(|arg| arg.into_string().ok());
     let words = words.filter(|word| !word.starts_with('-'));
     let words = words.map(|word| match word.starts_with("spotify:") {
-        true => spotidownloader_core::uri::normalize_uri(&word),
+        true => spotiplayer_core::uri::normalize_uri(&word),
         false => word,
     });
     // Browsers also open the app without saying more.
@@ -256,8 +257,8 @@ pub fn open_folder(chosen: Option<&Path>, folder: Option<&str>) -> std::io::Resu
 pub fn notify(text: &str) {
     let mut notification = notify_rust::Notification::new();
     notification
-        .appname("spotidownloader")
-        .summary("spotidownloader")
+        .appname("spotiplayer")
+        .summary("spotiplayer")
         .body(text);
     #[cfg(target_os = "linux")]
     notification.icon(APP_ID);
@@ -495,7 +496,8 @@ fn take_links(on: bool) -> std::result::Result<(), String> {
 /// Tells the system about background work; `None` once there is none.
 pub fn set_work(_text: Option<&str>) {}
 
-/// Matches the window to its menu entry.
+/// Matches the window to its menu entry. Still the old name, as systems know the
+/// app by it.
 const APP_ID: &str = "spotidownloader-app";
 
 /// Makes the system and the app know each other.
@@ -572,7 +574,7 @@ fn add_menu_entry(data: &Path, program: &Path, links: bool) -> std::io::Result<(
     let Some(exec) = exec_of(program) else {
         return Ok(());
     };
-    let name = "spotidownloader";
+    let name = "spotiplayer";
     let types = if links {
         "MimeType=x-scheme-handler/spotify;\n"
     } else {
@@ -660,7 +662,7 @@ mod tests {
 
     #[test]
     fn menu_entry_quotes_the_path() {
-        let dir = std::env::temp_dir().join(format!("spotidownloader-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spotiplayer-test-{}", std::process::id()));
         let write = |links| {
             add_menu_entry(&dir, Path::new("/home/a b/100% $x.AppImage"), links).unwrap();
             std::fs::read_to_string(dir.join(format!("applications/{APP_ID}.desktop"))).unwrap()

@@ -38,7 +38,7 @@
             android:windowSoftInputMode="adjustResize">
             <meta-data
                 android:name="android.app.lib_name"
-                android:value="spotidownloader_app" />
+                android:value="spotiplayer_app" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -54,7 +54,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="spotidownloader" android:host="open" />
+                <data android:scheme="spotiplayer" android:host="open" />
             </intent-filter>
             <!-- Links to Spotify, such as invites to a Jam. As they are not
                  of this app, Android 12 and later want the user to allow it. -->

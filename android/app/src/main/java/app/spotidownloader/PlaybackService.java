@@ -56,7 +56,7 @@ public class PlaybackService extends MediaBrowserService {
     static final int UNDUCK = 6;
     static final int JUMP = 7;
 
-    private static final String TAG = "spotidownloader";
+    private static final String TAG = "spotiplayer";
     private static final String CHANNEL = "playback";
     private static final int NOTIFICATION = 3;
     private static final String EXTRA_COMMAND = "command";
@@ -180,14 +180,14 @@ public class PlaybackService extends MediaBrowserService {
                 .setOnAudioFocusChangeListener(this::focusChanged, handler)
                 .build();
         wakeLock = getSystemService(PowerManager.class)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "spotidownloader:playback");
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "spotiplayer:playback");
         wakeLock.setReferenceCounted(false);
         wifiLock = getApplicationContext()
                 .getSystemService(WifiManager.class)
-                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "spotidownloader:playback");
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "spotiplayer:playback");
         wifiLock.setReferenceCounted(false);
 
-        session = new MediaSession(this, "spotidownloader");
+        session = new MediaSession(this, "spotiplayer");
         session.setSessionActivity(openApp());
         session.setCallback(
                 new MediaSession.Callback() {

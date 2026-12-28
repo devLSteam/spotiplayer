@@ -6179,17 +6179,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "spotidownloader"
+name = "spotiplayer"
 version = "2.3.0"
 dependencies = [
  "env_logger",
  "log",
- "spotidownloader-core",
+ "spotiplayer-core",
  "tokio",
 ]
 
 [[package]]
-name = "spotidownloader-app"
+name = "spotiplayer-app"
 version = "2.3.0"
 dependencies = [
  "android_logger",
@@ -6211,8 +6211,8 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
- "spotidownloader-core",
- "spotidownloader-player",
+ "spotiplayer-core",
+ "spotiplayer-player",
  "tokio",
  "url",
  "webbrowser",
@@ -6224,7 +6224,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "spotidownloader-core"
+name = "spotiplayer-core"
 version = "2.3.0"
 dependencies = [
  "base64 0.22.1",
@@ -6251,7 +6251,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "spotidownloader-player"
+name = "spotiplayer-player"
 version = "2.3.0"
 dependencies = [
  "cpal",
@@ -6262,7 +6262,7 @@ dependencies = [
  "rodio",
  "serde",
  "serde_json",
- "spotidownloader-core",
+ "spotiplayer-core",
  "tokio",
 ]
 

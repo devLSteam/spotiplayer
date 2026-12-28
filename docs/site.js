@@ -1,5 +1,5 @@
 'use strict';
-// The page with the files. The only place to change after moving to another repository.
+// The page with the files.
 const RELEASES = 'https://gitlab.com/lsdevteam/spotiplayer/-/releases';
 document.querySelectorAll('[data-release]').forEach((a) => { a.href = RELEASES; });
 

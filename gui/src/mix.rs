@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 use slint::{Color, ComponentHandle};
-use spotidownloader_player::{Kind, Mix as Plan, Song, Transition};
+use spotiplayer_player::{Kind, Mix as Plan, Song, Transition};
 
 use crate::account::{load, save};
 use crate::menu::{Menu, Target};

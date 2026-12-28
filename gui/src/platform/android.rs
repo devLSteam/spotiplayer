@@ -10,7 +10,7 @@ use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 use slint::{Rgb8Pixel, SharedPixelBuffer};
-use spotidownloader_core::{Error, Result};
+use spotiplayer_core::{Error, Result};
 
 /// Folders are document trees, which only the system's picker hands out.
 pub const FOLDER_IS_PATH: bool = false;
@@ -36,7 +36,7 @@ fn android_main(app: AndroidApp) {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
-            .with_tag("spotidownloader"),
+            .with_tag("spotiplayer"),
     );
     if let Err(e) = start(app) {
         log::error!("cannot start: {e}");

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
-use spotidownloader_core::browse::Link;
-use spotidownloader_player::{Context, Item};
+use spotiplayer_core::browse::Link;
+use spotiplayer_player::{Context, Item};
 
 const DAY: i64 = 24 * 60 * 60;
 /// A song counts once it was heard for so long, as at Spotify.

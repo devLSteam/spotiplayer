@@ -13,8 +13,8 @@ use librespot_playback::decoder::AudioPacket;
 use librespot_playback::mixer::NoOpVolume;
 use librespot_playback::player::{Player, PlayerEvent};
 use librespot_playback::SAMPLE_RATE;
-use spotidownloader_core::studio::Studio;
-use spotidownloader_core::{Client, KeyClaim};
+use spotiplayer_core::studio::Studio;
+use spotiplayer_core::{Client, KeyClaim};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::Instant;
 

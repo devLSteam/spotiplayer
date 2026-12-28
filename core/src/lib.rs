@@ -1,4 +1,4 @@
-//! Shared logic of the spotidownloader front ends.
+//! Shared logic of the spotiplayer front ends.
 //!
 //! Reuses the vendored librespot fork that spotifast runs on: the same
 //! session, audio-key and `AudioDecrypt` pipeline the player uses, except the

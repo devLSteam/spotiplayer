@@ -1,18 +1,18 @@
 [package]
-name = "spotidownloader-player"
+name = "spotiplayer-player"
 version.workspace = true
 edition.workspace = true
 description = "Plays Spotify audio and downloads: queue, shuffle, repeat and output"
 
 [features]
 default = ["native-tls"]
-native-tls = ["spotidownloader-core/native-tls", "librespot-playback/native-tls"]
-rustls = ["spotidownloader-core/rustls", "librespot-playback/rustls-tls-webpki-roots"]
+native-tls = ["spotiplayer-core/native-tls", "librespot-playback/native-tls"]
+rustls = ["spotiplayer-core/rustls", "librespot-playback/rustls-tls-webpki-roots"]
 
 [dependencies]
 librespot-core = { path = "../vendor/librespot/core", default-features = false }
 librespot-playback = { path = "../vendor/librespot/playback", default-features = false }
-spotidownloader-core = { path = "../core", default-features = false }
+spotiplayer-core = { path = "../core", default-features = false }
 
 # As in librespot's rodio backend, which this replaces: there, the output keeps
 # running during a pause, and problems with it end the whole process.

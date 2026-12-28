@@ -321,11 +321,7 @@ mod tests {
     const FILM: &[u8] = include_bytes!("brighter.mp4");
 
     fn video(bytes: &[u8]) -> Result<Video, String> {
-        let name = format!(
-            "spotidownloader-video-{}-{}",
-            std::process::id(),
-            bytes.len()
-        );
+        let name = format!("spotiplayer-video-{}-{}", std::process::id(), bytes.len());
         let file = std::env::temp_dir().join(name);
         std::fs::write(&file, bytes).unwrap();
         let video = open(&file, 32);

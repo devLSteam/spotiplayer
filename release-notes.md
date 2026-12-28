@@ -148,9 +148,9 @@ The Android app is now a full player. Everything it could do before is still the
 ## Which file?
 | System | App | Command line |
 |---|---|---|
-| Windows x64 | `spotidownloader-app-windows-x64.exe` | `spotidownloader-windows-x64.exe` |
-| Linux x64 | `spotidownloader-x86_64.AppImage` | `spotidownloader-linux-x64` |
-| Android 10+ (arm64) | `spotidownloader-android-arm64.apk` | |
+| Windows x64 | `spotiplayer-app-windows-x64.exe` | `spotiplayer-windows-x64.exe` |
+| Linux x64 | `spotiplayer-x86_64.AppImage` | `spotiplayer-linux-x64` |
+| Android 10+ (arm64) | `spotiplayer-android-arm64.apk` | |
 
 ## New since 1.2.0 (1.3 included)
 - Preview with covers, progress per track, stop and retry

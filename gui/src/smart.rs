@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rand::seq::{IndexedRandom, SliceRandom};
-use spotidownloader_core::browse::Kind;
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::{Client, Job, Result};
-use spotidownloader_player::{Command, Context, Item};
+use spotiplayer_core::browse::Kind;
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::{Client, Job, Result};
+use spotiplayer_player::{Command, Context, Item};
 
 use crate::source::Source;
 use crate::{connect, library, playback, wishes, App, Controller};

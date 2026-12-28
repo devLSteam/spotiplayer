@@ -76,8 +76,7 @@ mod tests {
 
     #[test]
     fn keeps_files() {
-        let dir =
-            std::env::temp_dir().join(format!("spotidownloader-pages-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("spotiplayer-pages-{}", std::process::id()));
         let (a, b) = (path(&dir, "a"), path(&dir, "b"));
         assert_ne!(a, b);
         assert!(read(&a).is_none());

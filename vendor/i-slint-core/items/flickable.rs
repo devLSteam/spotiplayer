@@ -500,7 +500,7 @@ pub(super) const SHORT_SCROLL_FILTER_DURATION: Duration =
 pub(super) const SCROLL_FILTER_DISTANCE_SQUARED: LogicalLength = LogicalLength::new(4 as _);
 
 crate::thread_local! {
-    /// spotidownloader: Whether an item has taken the gesture that is going on.
+    /// spotiplayer: Whether an item has taken the gesture that is going on.
     /// The items around it leave it alone then.
     pub(super) static GESTURE_TAKEN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }
 }
@@ -564,7 +564,7 @@ struct FlickableDataInner {
 
     pending_flicked: bool,
 
-    /// spotidownloader: Where a gesture was left to the items inside, as it goes
+    /// spotiplayer: Where a gesture was left to the items inside, as it goes
     /// more along the axis that cannot be panned here.
     left_to_others: Option<LogicalPoint>,
 }
@@ -1385,7 +1385,7 @@ impl FlickableData {
         }
     }
 
-    /// spotidownloader: Whether a drag is meant for this Flickable. One that goes
+    /// spotiplayer: Whether a drag is meant for this Flickable. One that goes
     /// more along the axis it cannot pan is first left to the items inside, such as a
     /// row that scrolls sideways on a page. If none of them takes it, it is taken with
     /// the next move.

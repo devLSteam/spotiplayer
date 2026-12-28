@@ -9,9 +9,9 @@ use std::rc::Rc;
 
 use serde::Serialize;
 use slint::ComponentHandle;
-use spotidownloader_core::uri::LIKED_SONGS;
-use spotidownloader_core::Line;
-use spotidownloader_player::{Command, Item};
+use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::Line;
+use spotiplayer_player::{Command, Item};
 
 use crate::{
     account, jam, pages, platform, playback, recap, worker, App, Client, Controller, Page,

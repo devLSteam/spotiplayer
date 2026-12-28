@@ -4,7 +4,7 @@
 fn main() -> Result<(), slint::PlatformError> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     if std::env::args().any(|arg| arg == "--demo") {
-        return spotidownloader_app::run_demo();
+        return spotiplayer_app::run_demo();
     }
-    spotidownloader_app::run()
+    spotiplayer_app::run()
 }

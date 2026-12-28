@@ -1,5 +1,5 @@
 <p align="center"><img src="gui/ui/icons/app.svg" width="96" alt=""></p>
-<h1 align="center">spotidownloader</h1>
+<h1 align="center">spotiplayer</h1>
 <p align="center">A player and downloader for Spotify Premium on Android, Windows and Linux.</p>
 
 ![The app on a computer](docs/img/desktop.webp)
@@ -31,14 +31,14 @@ required.**
 
 | System | App | Command line |
 |---|---|---|
-| Android 10+ (arm64) | `spotidownloader-android-arm64.apk` | |
-| Windows x64 | `spotidownloader-app-windows-x64.exe` | `spotidownloader-windows-x64.exe` |
-| Linux x64 (glibc 2.39+) | `spotidownloader-x86_64.AppImage` | `spotidownloader-linux-x64` |
+| Android 10+ (arm64) | `spotiplayer-android-arm64.apk` | |
+| Windows x64 | `spotiplayer-app-windows-x64.exe` | `spotiplayer-windows-x64.exe` |
+| Linux x64 (glibc 2.39+) | `spotiplayer-x86_64.AppImage` | `spotiplayer-linux-x64` |
 
 ## Build
 
 ```sh
-cargo build --release -p spotidownloader-app   # app
+cargo build --release -p spotiplayer-app   # app
 cargo build --release                          # command line
 ```
 

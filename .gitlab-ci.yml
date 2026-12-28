@@ -8,7 +8,21 @@
 stages:
 - test
 - secret-detection
+- deploy
 secret_detection:
   stage: secret-detection
 include:
 - template: Security/Secret-Detection.gitlab-ci.yml
+# Puts docs/ online. Started by hand: Build > Pipelines, the play button of "pages".
+pages:
+  stage: deploy
+  image: alpine:3
+  script:
+  - cp -r docs public
+  artifacts:
+    paths:
+    - public
+  rules:
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    when: manual
+    allow_failure: true

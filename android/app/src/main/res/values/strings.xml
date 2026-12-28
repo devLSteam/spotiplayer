@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">spotidownloader</string>
+    <string name="app_name">spotiplayer</string>
     <string name="channel_name">Downloads</string>
     <string name="choose_browser">Log in with</string>
     <string name="finished_channel_name">Finished downloads</string>
@@ -12,6 +12,6 @@
     <string name="next">Next</string>
     <string name="widget_description">What is playing, with buttons</string>
     <string name="widget_idle">Tap to open</string>
-    <string name="open_on_phone">Open spotidownloader on your phone once</string>
+    <string name="open_on_phone">Open spotiplayer on your phone once</string>
     <string name="queue">Queue</string>
 </resources>

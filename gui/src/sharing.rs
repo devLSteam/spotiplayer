@@ -2,8 +2,8 @@
 //! UI thread only.
 
 use slint::ComponentHandle;
-use spotidownloader_core::people::{is_blend, Blend};
-use spotidownloader_core::sharing::{is_invitation, Access};
+use spotiplayer_core::people::{is_blend, Blend};
+use spotiplayer_core::sharing::{is_invitation, Access};
 
 use crate::menu::{Menu, Target};
 use crate::source::{Request, Source};
