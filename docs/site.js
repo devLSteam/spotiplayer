@@ -700,7 +700,7 @@ function frame(now) {
   see.turned = show.on ? Math.min(1, see.turned + step / 1.4) : 1;
   desk.step(step, high);
   if (show.on) {
-    let aim = show.at < show.long + 1.1 ? show.step(step) : LOOKS.deep;
+    let aim = Math.min(show.at, scrollY / show.H) < show.long + 1.1 ? show.step(step) : LOOKS.deep;
     aim = between(aim, LOOKS.flow3, smooth(high * 0.95, high * 0.35, get.getBoundingClientRect().top));
     // However fast somebody scrolls, the light only changes softly
     light = light ? between(light, aim, 1 - Math.exp(-step * 4)) : aim;
