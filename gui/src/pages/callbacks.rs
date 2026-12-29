@@ -67,30 +67,27 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
         }
     });
 
-    macro_rules! on {
-        ($setter:ident, |$c:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
-            let $c = c.clone();
-            client.$setter(move |$($arg),*| {
-                let Some($app) = $c.app.upgrade() else { return };
-                let _ = &$app;
-                $body;
-            });
-        }};
-    }
-    on!(on_open, |c, app, entry| open_entry(&c, &app, &entry));
-    on!(on_play, |c, app, entry| play_entry(&c, &app, &entry));
-    on!(on_menu, |c, app, entry| crate::menu::entry_menu(
+    connect_ways(app, c);
+    connect_account(app, c);
+    connect_library(app, c);
+    connect_search(app, c);
+    connect_opened(app, c);
+}
+
+/// Opening pages, and the way back.
+fn connect_ways(app: &App, c: &Rc<Controller>) {
+    let client = client(app);
+    on!(client.on_open, c, |c, app, entry| open_entry(
+        &c, &app, &entry
+    ));
+    on!(client.on_play, c, |c, app, entry| play_entry(
+        &c, &app, &entry
+    ));
+    on!(client.on_menu, c, |c, app, entry| crate::menu::entry_menu(
         &app, &entry
     ));
-    on!(on_back, |c, app| back(&c, &app));
-    on!(on_close_folder, |c, app| match app.get_wide() {
-        true => open_folder(&app, ""),
-        false => back(&c, &app),
-    });
-    on!(on_change_cover, |c, app, uri| crate::menu::change_cover(
-        &c, &uri
-    ));
-    on!(on_visit, |c, app, page| {
+    on!(client.on_back, c, |c, app| back(&c, &app));
+    on!(client.on_visit, c, |c, app, page| {
         let place = match page {
             Page::Recent => Place::Recent,
             Page::Listening => Place::Listening,
@@ -100,23 +97,19 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
         };
         go(&c, &app, place)
     });
-    on!(on_switch_tab, |c, app, tab| {
+    on!(client.on_switch_tab, c, |c, app, tab| {
         covers::retry();
         with(|pages| pages.way = vec![Place::Tab(tab)]);
         app.global::<Client>().set_tab(tab);
         show(&c, &app, &Place::Tab(tab))
     });
-    on!(on_show_home, |c, app| {
+    on!(client.on_show_home, c, |c, app| {
         show_home(&app);
         signed_in(&c, &app);
         load_home(&c, &app)
     });
-    on!(on_show_library, |c, app| {
-        show_library(&app);
-        refresh_account(&c, &app, false)
-    });
-    on!(on_show_recent, |c, app| show_recent());
-    on!(on_open_page, |c, app, uri| {
+    on!(client.on_show_recent, c, |c, app| show_recent());
+    on!(client.on_open_page, c, |c, app, uri| {
         let own = uri.is_empty().then(boards::own_profile);
         let uri = own.unwrap_or(uri.into());
         // Not known before the first look at the account.
@@ -124,60 +117,7 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
             open_uri(&c, &app, &uri, "")
         }
     });
-    on!(on_start_blend, |c, app| crate::sharing::blend(&c, &app));
-    on!(on_toggle_private, |c, app| crate::private::toggle(&app));
-    on!(on_show_drawer, |c, app| crate::private::show(&app));
-    on!(on_refresh, |c, app| {
-        if app.get_signed_in() {
-            refresh_account(&c, &app, true)
-        } else {
-            app.invoke_login()
-        }
-    });
-    on!(on_search, |c, app, text| search(&c, &app, &text));
-    on!(on_filter_search, |c, app, filter| {
-        app.global::<Client>().set_search_filter(filter);
-        show_hits(&app)
-    });
-    on!(on_forget_searches, |c, app| {
-        account::forget_searches();
-        show_searches()
-    });
-    on!(on_follow_artist, |c, app| {
-        let artist = shown_artist(&app);
-        let saved = account::is_saved(&artist.uri);
-        account::set_saved(&c, &app, &artist, !saved);
-        show_followed(&app)
-    });
-    on!(on_artist_menu, |c, app| crate::menu::artist_menu(&app));
-    on!(on_save_open, |c, app| {
-        let list = shown_list(&app);
-        let saved = account::is_saved(&list.uri);
-        account::set_saved(&c, &app, &list, !saved);
-        show_open(&app, app.get_open().id)
-    });
-    on!(on_share_open, |c, app| share(&app, &app.get_open().uri));
-    on!(on_open_artist_of, |c, app, id| {
-        let artist = library::first_track(id)
-            .and_then(|uri| library::links(&uri))
-            .and_then(|links| links.artists.into_iter().next());
-        if let Some(artist) = artist {
-            open_uri(&c, &app, &artist.uri, &artist.name)
-        }
-    });
-    on!(on_new_playlist, |c, app| create_playlist(
-        &c,
-        &app,
-        Vec::new()
-    ));
-    on!(on_new_folder, |c, app| create_folder(&c, &app, None));
-    on!(on_start_jam, |c, app| crate::jam::show(&c, &app));
-    crate::jam::connect(app, c);
-    on!(on_folder_menu, |c, app| {
-        let uri = app.global::<Client>().get_folder();
-        crate::menu::folder_menu(&app, &uri)
-    });
-    on!(on_paste_link, |c, app| {
+    on!(client.on_paste_link, c, |c, app| {
         let c2 = c.clone();
         ask_name(&app, "Add a Spotify link", "Add", "", move |app, text| {
             c2.add_links(app, &text)
@@ -185,13 +125,114 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
         app.global::<Prompt>()
             .set_placeholder("https://open.spotify.com/…".into())
     });
-    on!(on_sort_open, |c, app| crate::menu::sort_menu(
+    on!(client.on_enqueue, c, |c, app, uri| enqueue(&c, &app, &uri));
+}
+
+/// The account, and what the menu at the left opens.
+fn connect_account(app: &App, c: &Rc<Controller>) {
+    let client = client(app);
+    on!(client.on_start_blend, c, |c, app| crate::sharing::blend(
+        &c, &app
+    ));
+    on!(
+        client.on_toggle_private,
+        c,
+        |c, app| crate::private::toggle(&app)
+    );
+    on!(client.on_show_drawer, c, |c, app| crate::private::show(
+        &app
+    ));
+    on!(client.on_refresh, c, |c, app| {
+        if app.get_signed_in() {
+            refresh_account(&c, &app, true)
+        } else {
+            app.invoke_login()
+        }
+    });
+    on!(client.on_start_jam, c, |c, app| crate::jam::show(&c, &app));
+    crate::jam::connect(app, c);
+}
+
+/// Your Library and its folders.
+fn connect_library(app: &App, c: &Rc<Controller>) {
+    let client = client(app);
+    on!(client.on_close_folder, c, |c, app| match app.get_wide() {
+        true => open_folder(&app, ""),
+        false => back(&c, &app),
+    });
+    on!(client.on_show_library, c, |c, app| {
+        show_library(&app);
+        refresh_account(&c, &app, false)
+    });
+    on!(client.on_new_playlist, c, |c, app| create_playlist(
+        &c,
+        &app,
+        Vec::new()
+    ));
+    on!(client.on_new_folder, c, |c, app| create_folder(
+        &c, &app, None
+    ));
+    on!(client.on_folder_menu, c, |c, app| {
+        let uri = app.global::<Client>().get_folder();
+        crate::menu::folder_menu(&app, &uri)
+    });
+}
+
+/// Search.
+fn connect_search(app: &App, c: &Rc<Controller>) {
+    let client = client(app);
+    on!(client.on_search, c, |c, app, text| search(&c, &app, &text));
+    on!(client.on_filter_search, c, |c, app, filter| {
+        app.global::<Client>().set_search_filter(filter);
+        show_hits(&app)
+    });
+    on!(client.on_forget_searches, c, |c, app| {
+        account::forget_searches();
+        show_searches()
+    });
+}
+
+/// The opened artist or list.
+fn connect_opened(app: &App, c: &Rc<Controller>) {
+    let client = client(app);
+    on!(client.on_change_cover, c, |c, app, uri| {
+        crate::menu::change_cover(&c, &uri)
+    });
+    on!(client.on_follow_artist, c, |c, app| {
+        let artist = shown_artist(&app);
+        let saved = account::is_saved(&artist.uri);
+        account::set_saved(&c, &app, &artist, !saved);
+        show_followed(&app)
+    });
+    on!(client.on_artist_menu, c, |c, app| crate::menu::artist_menu(
+        &app
+    ));
+    on!(client.on_save_open, c, |c, app| {
+        let list = shown_list(&app);
+        let saved = account::is_saved(&list.uri);
+        account::set_saved(&c, &app, &list, !saved);
+        show_open(&app, app.get_open().id)
+    });
+    on!(client.on_share_open, c, |c, app| share(
+        &app,
+        &app.get_open().uri
+    ));
+    on!(client.on_open_artist_of, c, |c, app, id| {
+        let artist = library::first_track(id)
+            .and_then(|uri| library::links(&uri))
+            .and_then(|links| links.artists.into_iter().next());
+        if let Some(artist) = artist {
+            open_uri(&c, &app, &artist.uri, &artist.name)
+        }
+    });
+    on!(client.on_sort_open, c, |c, app| crate::menu::sort_menu(
         &app,
         app.get_open().id
     ));
-    on!(on_enqueue, |c, app, uri| enqueue(&c, &app, &uri));
-    on!(on_find_tracks, |c, app, text| library::filter(&app, &text));
-    on!(on_move_track, |c, app, from, to| {
+    on!(client.on_find_tracks, c, |c, app, text| library::filter(
+        &app, &text
+    ));
+    on!(client.on_move_track, c, |c, app, from, to| {
         let id = app.get_open().id;
         if let Some(uri) = library::move_track(id, from as usize, to as usize) {
             let (from, to) = (from as usize, to as usize);

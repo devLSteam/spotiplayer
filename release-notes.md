@@ -1,4 +1,11 @@
-The player now has a visualizer, and the app a choice of icons.
+Your settings, statistics and audio dramas on all your devices.
+
+## New in 2.5.0
+- spotiplayer account: create one in the app, and settings, statistics, places in audio dramas and episodes, mixes, tempos and what never plays are the same on all your devices. Without one, everything stays on the device
+- What you hear on several devices adds up in "Your listening"
+- Go back to any of the last 14 days, in Settings
+- The first start asks for Spotify, then for the account, which can be skipped
+- The source code has a license: MIT
 
 ## New in 2.4.0
 - Visualizer: colors and shapes that move with the music and fill the big player, while the cover goes next to the title, below the line that is sung. In the menu of the player and in Settings. A tap on it goes on to the next effect

@@ -116,6 +116,71 @@ impl Diary {
         *from.entry(context.uri.clone()).or_default() += ms;
     }
 
+    /// Adds what was heard on another device.
+    pub fn add_all(&mut self, other: &Self) {
+        // What both know the same about a day came from one of them.
+        let is_new = |day: &i64, songs: &HashMap<String, Heard>| self.days.get(day) != Some(songs);
+        let days = other.days.iter().filter(|(day, songs)| is_new(day, songs));
+        let new: HashSet<i64> = days.map(|(day, _)| *day).collect();
+        for (uri, song) in &other.songs {
+            self.songs
+                .entry(uri.clone())
+                .or_insert_with(|| song.clone());
+        }
+        for (uri, name) in &other.lists {
+            self.lists
+                .entry(uri.clone())
+                .or_insert_with(|| name.clone());
+        }
+        for day in new {
+            let known = self.days.entry(day).or_default();
+            for (uri, heard) in other.days.get(&day).into_iter().flatten() {
+                known.entry(uri.clone()).or_default().add(heard);
+            }
+            if let Some(hours) = other.hours.get(&day) {
+                let known = self.hours.entry(day).or_default();
+                known.iter_mut().zip(hours).for_each(|(all, ms)| *all += ms);
+            }
+            let known = self.from.entry(day).or_default();
+            for (uri, ms) in other.from.get(&day).into_iter().flatten() {
+                *known.entry(uri.clone()).or_default() += ms;
+            }
+        }
+    }
+
+    /// Some weeks each, with what one has to know about them.
+    pub fn parts(&self) -> BTreeMap<i64, Self> {
+        const PART: i64 = 56;
+        let mut parts: BTreeMap<i64, Self> = BTreeMap::new();
+        for (day, songs) in &self.days {
+            let part = parts.entry(day.div_euclid(PART)).or_default();
+            for uri in songs.keys() {
+                if let Some(song) = self.songs.get(uri) {
+                    part.songs
+                        .entry(uri.clone())
+                        .or_insert_with(|| song.clone());
+                }
+            }
+            part.days.insert(*day, songs.clone());
+        }
+        for (day, hours) in &self.hours {
+            let part = parts.entry(day.div_euclid(PART)).or_default();
+            part.hours.insert(*day, *hours);
+        }
+        for (day, from) in &self.from {
+            let part = parts.entry(day.div_euclid(PART)).or_default();
+            for uri in from.keys() {
+                if let Some(name) = self.lists.get(uri) {
+                    part.lists
+                        .entry(uri.clone())
+                        .or_insert_with(|| name.clone());
+                }
+            }
+            part.from.insert(*day, from.clone());
+        }
+        parts
+    }
+
     /// The same one twice changes nothing.
     pub fn merge(&mut self, other: Self) {
         for (uri, song) in other.songs {

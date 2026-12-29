@@ -25,8 +25,7 @@ const HEARD: f32 = 0.97;
 struct History {
     /// Lists that were played, the latest first, with the time.
     played: Vec<(Entry, i64)>,
-    /// Where the user is in episodes, and how long these are.
-    positions: HashMap<String, (u32, u32)>,
+    positions: Places,
     searches: Vec<Entry>,
     /// When there was a look for new songs to download.
     checked: i64,
@@ -60,6 +59,7 @@ pub fn load<T: DeserializeOwned + Default>(name: &str) -> T {
 }
 
 pub fn save(name: &str, value: &impl Serialize) {
+    crate::cloud::changed(name);
     let write = || -> std::io::Result<()> {
         let new = file(name).with_extension("new");
         std::fs::write(&new, serde_json::to_vec(value)?)?;
@@ -319,6 +319,30 @@ pub fn played(entry: Entry) {
 
 pub fn recent() -> Vec<(Entry, i64)> {
     STATE.with_borrow(|state| state.history.played.clone())
+}
+
+/// Where the user is in episodes, and how long these are.
+pub type Places = HashMap<String, (u32, u32)>;
+
+/// What was played, and the places in it.
+pub fn places() -> (Vec<(Entry, i64)>, Places) {
+    STATE.with_borrow(|state| {
+        let history = &state.history;
+        (history.played.clone(), history.positions.clone())
+    })
+}
+
+/// Takes over what the account says.
+pub fn replace_heard(mut played: Vec<(Entry, i64)>, positions: Places, searches: Vec<Entry>) {
+    played.sort_by_key(|(_, at)| -at);
+    played.truncate(MAX_PLAYED);
+    STATE.with_borrow_mut(|state| {
+        state.history.played = played;
+        state.history.positions = positions;
+        state.history.searches = searches;
+    });
+    save_history();
+    crate::car::publish();
 }
 
 pub fn set_position(uri: &str, position_ms: u32, duration_ms: u32) {

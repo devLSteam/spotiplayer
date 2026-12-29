@@ -343,6 +343,15 @@ pub fn kept() -> Kept {
     })
 }
 
+/// Takes over what the account says.
+pub fn replace(kept: Kept) {
+    STATE.with_borrow_mut(|state| {
+        (state.known, state.orders) = (kept.known, kept.orders);
+        save(ORDERS, &state.orders);
+    });
+    keep();
+}
+
 /// Adds what is not known here.
 pub fn merge(kept: Kept) {
     STATE.with_borrow_mut(|state| {

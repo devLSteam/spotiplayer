@@ -27,7 +27,15 @@ const SPEEDS: [(f32, &str); 6] = [
     (0.8, "0.8×"),
 ];
 
-pub(super) fn connect_callbacks(app: &App) {
+pub(super) fn connect(app: &App, c: &Rc<Controller>) {
+    connect_buttons(app, c);
+    connect_time(app, c);
+    connect_queue(app, c);
+    connect_song(app, c);
+}
+
+/// Play, pause, skip and the like.
+fn connect_buttons(app: &App, c: &Rc<Controller>) {
     let playback = app.global::<Playback>();
     playback.on_toggle(|| {
         // After the end of a drama, its beginning comes next and not its last part.
@@ -41,6 +49,58 @@ pub(super) fn connect_callbacks(app: &App) {
     playback.on_next(|| send(Command::Next));
     playback.on_previous(|| send(Command::Previous));
     playback.on_back(|| send(Command::Back));
+    playback.on_set_volume(|volume| {
+        // The ear hears steps in the quiet part better.
+        if let Some(engine) = with(|state| state.engine.clone()) {
+            engine.set_volume(volume.powi(3));
+        }
+    });
+    let weak = app.as_weak();
+    playback.on_toggle_shuffle(move || {
+        if let Some(app) = weak.upgrade() {
+            next_shuffle(&app);
+        }
+    });
+    playback.on_cycle_repeat(|| {
+        if let Some(repeat) = with(|state| state.now.repeat) {
+            send(Command::SetRepeat(match repeat {
+                Repeat::Off => Repeat::All,
+                Repeat::All => Repeat::One,
+                Repeat::One => Repeat::Off,
+            }));
+        }
+    });
+    playback.on_play_collection(|id| play_list(id, None));
+    playback.on_play_track(|track| {
+        if let Some(id) = library::owner_of(track) {
+            play_list(id, Some(track));
+        }
+    });
+    on!(playback.on_skip, c, |c, app, seconds| {
+        let by = seconds * 1000;
+        match whole() {
+            Some((context, before, total)) => {
+                let now = before + u64::from(with(|state| state.position_ms()).unwrap_or(0));
+                let to = now.saturating_add_signed(by.into()).min(total);
+                go_in_story(&app, &context, before, to);
+            }
+            None => send(Command::Skip(by)),
+        }
+    });
+    on!(playback.on_cycle_speed, c, |c, app| {
+        let speed = with(|state| {
+            state.speed = (state.speed + 1) % SPEEDS.len();
+            state.engine.set_speed(SPEEDS[state.speed].0);
+            SPEEDS[state.speed].1
+        });
+        app.global::<Playback>()
+            .set_speed(speed.unwrap_or_default().into())
+    });
+}
+
+/// The bar for the position, and what moves with it.
+fn connect_time(app: &App, c: &Rc<Controller>) {
+    let playback = app.global::<Playback>();
     let weak = app.as_weak();
     playback.on_seek(move |part| {
         let story = whole();
@@ -71,27 +131,6 @@ pub(super) fn connect_callbacks(app: &App) {
         let position = with(|state| at(part, duration_ms(&state.now)));
         crate::worker::duration(position.unwrap_or(0)).into()
     });
-    playback.on_set_volume(|volume| {
-        // The ear hears steps in the quiet part better.
-        if let Some(engine) = with(|state| state.engine.clone()) {
-            engine.set_volume(volume.powi(3));
-        }
-    });
-    let weak = app.as_weak();
-    playback.on_toggle_shuffle(move || {
-        if let Some(app) = weak.upgrade() {
-            next_shuffle(&app);
-        }
-    });
-    playback.on_cycle_repeat(|| {
-        if let Some(repeat) = with(|state| state.now.repeat) {
-            send(Command::SetRepeat(match repeat {
-                Repeat::Off => Repeat::All,
-                Repeat::All => Repeat::One,
-                Repeat::One => Repeat::Off,
-            }));
-        }
-    });
     let weak = app.as_weak();
     playback.on_tick(move || {
         if let Some(app) = weak.upgrade() {
@@ -103,52 +142,18 @@ pub(super) fn connect_callbacks(app: &App) {
             save();
         }
     });
-    playback.on_play_collection(|id| play_list(id, None));
-    playback.on_play_track(|track| {
-        if let Some(id) = library::owner_of(track) {
-            play_list(id, Some(track));
-        }
-    });
-
-    macro_rules! on {
-        ($setter:ident, |$c:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
-            let weak = app.as_weak();
-            playback.$setter(move |$($arg),*| {
-                let Some($app) = weak.upgrade() else { return };
-                let Some($c) = with(|state| state.controller.clone()) else { return };
-                let _ = (&$app, &$c);
-                $body;
-            });
-        }};
-    }
-    on!(on_opened, |c, app| load_extras(&c, &app));
-    on!(on_save_cover, |c, app| if let Some(item) = current() {
-        artwork::keep(
-            &c,
-            &app,
-            item.cover_url,
-            &format!("{} - {}", item.artist, item.title),
-        );
-    });
-    on!(on_toggle_liked, |c, app| toggle_liked(&c, &app));
-    on!(on_skip, |c, app, seconds| {
-        let by = seconds * 1000;
-        match whole() {
-            Some((context, before, total)) => {
-                let now = before + u64::from(with(|state| state.position_ms()).unwrap_or(0));
-                let to = now.saturating_add_signed(by.into()).min(total);
-                go_in_story(&app, &context, before, to);
-            }
-            None => send(Command::Skip(by)),
-        }
-    });
-    on!(on_lyrics_jump, |c, app, line| {
+    on!(playback.on_lyrics_jump, c, |c, app, line| {
         let start = with(|state| state.lyrics.get(line as usize)?.start_ms).flatten();
         if let Some(start) = start {
             send(Command::Seek(start))
         }
     });
-    on!(on_queue_jump, |c, app, index| {
+}
+
+/// The queue.
+fn connect_queue(app: &App, c: &Rc<Controller>) {
+    let playback = app.global::<Playback>();
+    on!(playback.on_queue_jump, c, |c, app, index| {
         save();
         let to = with(|state| state.next.get(index as usize).map(|item| item.uri.clone()));
         if let (Some(context), Some(Some(uri))) = (context_uri(), to) {
@@ -157,10 +162,10 @@ pub(super) fn connect_callbacks(app: &App) {
         send(Command::JumpTo(index as usize));
         app.global::<Playback>().set_show_queue(false)
     });
-    on!(on_queue_remove, |c, app, index| send(Command::RemoveNext(
-        index as usize
-    )));
-    on!(on_queue_move, |c, app, from, to| {
+    on!(playback.on_queue_remove, c, |c, app, index| send(
+        Command::RemoveNext(index as usize)
+    ));
+    on!(playback.on_queue_move, c, |c, app, from, to| {
         // At once, as the player answers a little later.
         with(|state| {
             let mut rows = state.queue.rows();
@@ -172,45 +177,57 @@ pub(super) fn connect_callbacks(app: &App) {
         });
         send(Command::MoveNext(from as usize, to as usize))
     });
-    on!(on_cycle_speed, |c, app| {
-        let speed = with(|state| {
-            state.speed = (state.speed + 1) % SPEEDS.len();
-            state.engine.set_speed(SPEEDS[state.speed].0);
-            SPEEDS[state.speed].1
-        });
-        app.global::<Playback>()
-            .set_speed(speed.unwrap_or_default().into())
-    });
-    on!(on_device_menu, |c, app| {
+}
+
+/// The song, its artist and where it is from.
+fn connect_song(app: &App, c: &Rc<Controller>) {
+    let playback = app.global::<Playback>();
+    on!(playback.on_opened, c, |c, app| load_extras(&c, &app));
+    on!(
+        playback.on_save_cover,
+        c,
+        |c, app| if let Some(item) = current() {
+            artwork::keep(
+                &c,
+                &app,
+                item.cover_url,
+                &format!("{} - {}", item.artist, item.title),
+            );
+        }
+    );
+    on!(playback.on_toggle_liked, c, |c, app| toggle_liked(&c, &app));
+    on!(playback.on_device_menu, c, |c, app| {
         let devices = with(|state| state.devices.clone());
         crate::menu::device_menu(&app, devices.unwrap_or_default())
     });
-    on!(on_sleep_menu, |c, app| crate::menu::sleep_menu(&app));
-    on!(on_menu, |c, app| {
+    on!(playback.on_sleep_menu, c, |c, app| crate::menu::sleep_menu(
+        &app
+    ));
+    on!(playback.on_menu, c, |c, app| {
         if let Some(item) = current() {
             crate::menu::playing_menu(&app, item)
         }
     });
-    on!(on_share, |c, app| {
+    on!(playback.on_share, c, |c, app| {
         if let Some(item) = current() {
             pages::share(&app, &item.uri)
         }
     });
-    on!(on_open_about, |c, app| {
+    on!(playback.on_open_about, c, |c, app| {
         let about = with(|state| state.about.clone()).flatten();
         match about {
             Some(artist) => pages::open_uri(&c, &app, &artist.uri, &artist.title),
             None => open_context(&c, &app),
         }
     });
-    on!(on_follow_about, |c, app| {
+    on!(playback.on_follow_about, c, |c, app| {
         if let Some(artist) = with(|state| state.about.clone()).flatten() {
             let saved = account::is_saved(&artist.uri);
             account::set_saved(&c, &app, &artist, !saved);
             app.global::<Playback>().set_about_followed(!saved)
         }
     });
-    on!(on_open_context, |c, app| open_context(&c, &app));
+    on!(playback.on_open_context, c, |c, app| open_context(&c, &app));
 }
 
 fn open_context(c: &Rc<Controller>, app: &App) {

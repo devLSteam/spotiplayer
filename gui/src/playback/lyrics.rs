@@ -125,7 +125,6 @@ pub(super) fn show_line(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::playback::at;
 
     #[test]
     fn follows_the_words() {

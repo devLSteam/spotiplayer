@@ -212,33 +212,23 @@ fn name_of(color: Color) -> String {
 
 pub fn connect(app: &App, controller: &Rc<Controller>) {
     let look = app.global::<Look>();
-    macro_rules! on {
-        ($setter:ident, |$c:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
-            let $c = controller.clone();
-            look.$setter(move |$($arg),*| {
-                let Some($app) = $c.app.upgrade() else { return };
-                let _ = &$app;
-                $body;
-            });
-        }};
-    }
-    on!(on_set_accent, |c, app, i| {
+    on!(look.on_set_accent, controller, |c, app, i| {
         let accent = app.global::<Look>().get_accents().row_data(i as usize);
         c.change_settings(|s| s.accent = accent.map(name_of).unwrap_or_default())
     });
-    on!(on_set_icon, |c, app, i| {
+    on!(look.on_set_icon, controller, |c, app, i| {
         let icon = app.global::<Look>().get_icon_names().row_data(i as usize);
         c.change_settings(|s| s.icon = icon.unwrap_or_default().into())
     });
-    on!(on_set_font, |c, app, i| {
+    on!(look.on_set_font, controller, |c, app, i| {
         let font = app.global::<Look>().get_fonts().row_data(i as usize);
         c.change_settings(|s| s.font = font.unwrap_or_default().into())
     });
-    on!(on_toggle_canvas, |c, app| c
+    on!(look.on_toggle_canvas, controller, |c, app| c
         .change_settings(|s| s.canvas = !s.canvas));
-    on!(on_toggle_lively, |c, app| c
+    on!(look.on_toggle_lively, controller, |c, app| c
         .change_settings(|s| s.lively_lyrics = !s.lively_lyrics));
-    on!(on_set_rate, |c, app, rate| c
+    on!(look.on_set_rate, controller, |c, app, rate| c
         .change_settings(|s| s.frame_rate = rate.max(0) as u32));
     let rates = platform::frame_rates();
     if !rates.is_empty() {
@@ -258,7 +248,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     });
     let c = controller.clone();
     haptics.on_toggle(move || c.change_settings(|s| s.haptics = !s.haptics));
-    on!(on_remove_font, |c, app, i| {
+    on!(look.on_remove_font, controller, |c, app, i| {
         let font = app.global::<Look>().get_fonts().row_data(i as usize);
         let Some(font) = font else { return };
         OWN.with_borrow_mut(|own| {
@@ -276,7 +266,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             }
         })
     });
-    on!(on_add_font, |c, app| {
+    on!(look.on_add_font, controller, |c, app| {
         let c = c.clone();
         platform::choose_font(move |file| match add(&file) {
             Ok(family) => c.change_settings(|s| s.font = family),

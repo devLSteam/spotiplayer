@@ -195,7 +195,6 @@ pub fn refresh(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{add, failed};
 
     fn status(states: &[TrackState]) -> String {
         let mut counts = Counts::default();

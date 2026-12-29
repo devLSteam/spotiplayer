@@ -13,8 +13,8 @@ use spotiplayer_player::{Command, Item};
 use crate::marks::Mark;
 use crate::tempo::Order;
 use crate::{
-    account, artwork, boards, covers, drama, jam, library, marks, mix, pages, platform, playback,
-    sharing, tempo, together, wishes, Action, App, Collection, Controller, Icons, Sheet,
+    account, artwork, boards, cloud, covers, drama, jam, library, marks, mix, pages, platform,
+    playback, sharing, tempo, together, wishes, Action, App, Collection, Controller, Icons, Sheet,
     TrackState,
 };
 
@@ -52,6 +52,10 @@ pub enum Target {
     Add(Vec<String>),
     /// How the first of these songs goes over into the second.
     Transition(String, String),
+    /// An earlier day of the account.
+    Day,
+    /// The account goes, once the user agreed twice.
+    DeleteAccount(bool),
 }
 
 thread_local! {
@@ -91,6 +95,10 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             Target::Entry(entry) => for_entry(&c, &app, &entry, &action),
             Target::Tidy(id) if action == "yes" => pages::tidy(&c, &app, id),
             Target::Tidy(_) => {}
+            Target::Day => cloud::go_back(&c, &app, &action),
+            Target::DeleteAccount(_) if action != "yes" => {}
+            Target::DeleteAccount(false) => delete_menu(&app, true),
+            Target::DeleteAccount(true) => cloud::delete_account(&c, &app),
             Target::Devices(_) if action == "jam" => jam::show(&c, &app),
             Target::Devices(_) if action == together::HOST => together::open(&c, &app),
             Target::Devices(devices) => playback::pick_device(&app, &devices, &action),
@@ -133,6 +141,7 @@ impl Menu {
     pub fn add(&mut self, id: &str, icon: slint::Image, text: &str) {
         self.0.push(Action {
             active: false,
+            danger: false,
             id: id.into(),
             icon,
             text: text.into(),
@@ -788,6 +797,40 @@ pub fn sort_menu(app: &App, id: i32) {
     sheet.set_title(list.title);
     sheet.set_subtitle("Sort by".into());
     menu.show(app, Target::Sort(id));
+}
+
+/// Days that everything can go back to, like 2027-01-31.
+pub fn day_menu(app: &App, days: &[String]) {
+    let icons = app.global::<Icons>();
+    let mut menu = Menu(Vec::new());
+    for day in days {
+        menu.add(day, icons.get_history(), &cloud::day_name(day));
+    }
+    let sheet = app.global::<Sheet>();
+    sheet.set_cover(icons.get_logo());
+    sheet.set_title("Restore an earlier day".into());
+    sheet.set_subtitle("As it was in the morning".into());
+    menu.show(app, Target::Day);
+}
+
+/// Asks twice. `sure` if it was agreed to once.
+pub fn delete_menu(app: &App, sure: bool) {
+    let icons = app.global::<Icons>();
+    let mut menu = Menu(Vec::new());
+    let (title, text) = match sure {
+        false => ("Delete account?", "Delete account"),
+        true => ("Really delete it?", "Delete for good"),
+    };
+    menu.add("yes", icons.get_remove(), text);
+    if let Some(action) = menu.0.last_mut() {
+        action.danger = true;
+    }
+    menu.add("no", icons.get_close(), "Cancel");
+    let sheet = app.global::<Sheet>();
+    sheet.set_cover(icons.get_logo());
+    sheet.set_title(title.into());
+    sheet.set_subtitle("What is on this device stays".into());
+    menu.show(app, Target::DeleteAccount(sure));
 }
 
 /// Asks before anything goes.

@@ -2,6 +2,7 @@
 name = "spotiplayer-app"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Graphical front end for spotiplayer"
 build = "build.rs"
 

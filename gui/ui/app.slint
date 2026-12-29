@@ -2,6 +2,7 @@ import { ArtistPage } from "artist.slint";
 import { MiniPlayer, MiniWindow, PlayBar } from "bars.slint";
 import { BoardPage } from "board.slint";
 import { Backup, Board, Client, Page, Sound, Wishes } from "client.slint";
+import { Cloud, WelcomePage } from "cloud.slint";
 import { CollectionPage } from "collection.slint";
 import { Choices } from "rows.slint";
 import { DownloadList, DownloadsPage } from "downloads.slint";
@@ -22,7 +23,7 @@ import { Studio } from "studio.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 
-export { Action, Backup, Board, Client, Collection, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Visualizer, Wishes }
+export { Action, Backup, Board, Client, Cloud, Collection, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Visualizer, Wishes }
 
 enum Menu { none, format, quality }
 
@@ -179,7 +180,7 @@ export component App inherits Window {
         if (!root.compact && root.page == Page.library) { Client.switch-tab(0); }
     }
     callback account-changed();
-    changed signed-in => { Client.signed-in = root.signed-in; root.account-changed(); }
+    changed signed-in => { Client.signed-in = root.signed-in; root.account-changed(); Cloud.spotify-changed(root.signed-in); }
     changed profile-picture => { Client.picture = root.profile-picture; }
     init => { Client.signed-in = root.signed-in; Client.picture = root.profile-picture; Theme.wide = !root.compact; }
     in property <[Collection]> collections;
@@ -860,6 +861,17 @@ export component App inherits Window {
         }
         if Recap.story: StoryPage { x: 0; y: 0; width: 100%; height: 100%; inset-top: root.safe-area-insets.top; inset-bottom: root.safe-area-insets.bottom; }
         if root.prompt-shown > 0: PromptPage { x: 0; y: 0; width: 100%; height: 100%; shown: root.prompt-shown; keyboard: root.virtual-keyboard-size.height; }
+    }
+    if Cloud.step > 0: WelcomePage {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        signing-in: root.signing-in;
+        message: root.message;
+        keyboard: root.virtual-keyboard-size.height;
+        login => { root.message = ""; root.login(); }
+        stop => { root.stop(); }
     }
     if Playback.mini: MiniWindow { x: 0; y: 0; width: root.width; height: root.height; }
 }

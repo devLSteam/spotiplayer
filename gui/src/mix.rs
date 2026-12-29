@@ -210,6 +210,12 @@ pub fn kept() -> Kept {
     STATE.with_borrow(|state| state.kept.clone())
 }
 
+/// Takes over what the account says.
+pub fn replace(app: &App, kept: Kept) {
+    STATE.with_borrow_mut(|state| state.kept = kept);
+    changed(app);
+}
+
 pub fn merge(app: &App, kept: Kept) {
     STATE.with_borrow_mut(|state| state.kept.merge(kept));
     changed(app);

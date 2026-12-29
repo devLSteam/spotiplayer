@@ -584,14 +584,12 @@ pub fn signed_in(c: &Rc<Controller>, app: &App) {
 
 #[cfg(test)]
 mod tests {
-    use slint::Model;
-
     use super::*;
 
     #[test]
     fn keeps_the_models_of_shelves_that_stay() {
         let mut old = Vec::new();
-        let shelf = |title: &str| (title.to_string(), "cards", vec![row("x", "", 0)]);
+        let shelf = |title: &str| (title.to_string(), "cards", vec![Row::default()]);
         assert!(show_shelves(&mut old, vec![shelf("A"), shelf("B")]).is_some());
         let first = old[1].1.clone();
         assert!(show_shelves(&mut old, vec![shelf("A"), shelf("B")]).is_none());

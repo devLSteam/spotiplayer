@@ -4,6 +4,8 @@ import { Action } from "types.slint";
 
 // Icons for menus that Rust puts together.
 export global Icons {
+    out property <image> logo: @image-url("icons/app.svg");
+    out property <image> history: @image-url("icons/history.svg");
     out property <image> download: @image-url("icons/circle-arrow-down.svg");
     out property <image> retry: @image-url("icons/rotate-ccw.svg");
     out property <image> queue: @image-url("icons/list-end.svg");
@@ -149,8 +151,8 @@ export component ActionSheet inherits Rectangle {
                     accessible-role: button;
                     accessible-label: action.text;
                     accessible-action-default => { Sheet.chosen(action.id); }
-                    Icon { x: 16px; source: action.icon; tint: action.active ? Theme.accent : Theme.muted; width: root.phone ? 24px : 16px; height: self.width; }
-                    Label { x: root.phone ? 56px : 44px; width: parent.width - self.x - 12px; text: action.text; font-size: root.phone ? 16px : 14px; color: action.active ? Theme.accent : Theme.text; }
+                    Icon { x: 16px; source: action.icon; tint: action.danger ? Theme.danger : action.active ? Theme.accent : Theme.muted; width: root.phone ? 24px : 16px; height: self.width; }
+                    Label { x: root.phone ? 56px : 44px; width: parent.width - self.x - 12px; text: action.text; font-size: root.phone ? 16px : 14px; color: action.danger ? Theme.danger : action.active ? Theme.accent : Theme.text; }
                     touch := TouchArea { enabled: Sheet.open; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Sheet.chosen(action.id); } }
                 }
             }

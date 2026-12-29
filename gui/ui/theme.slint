@@ -4,6 +4,8 @@ import "fonts/Figtree_900Black.ttf";
 import { Feel, Haptics, Look, ScrollFeel } from "look.slint";
 
 export global Theme {
+    // What went wrong, and what cannot be undone.
+    out property <color> danger: #f15e6c;
     out property <color> background: #121212;
     out property <color> bar: #000000;
     out property <color> card: #1f1f1f;
@@ -84,6 +86,8 @@ export component Pill inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> has-icon: false;
+    // The icon keeps its own colors.
+    in property <bool> colored: false;
     // White, like the original's main text buttons.
     in property <bool> primary: false;
     in property <bool> selected: false;
@@ -123,7 +127,8 @@ export component Pill inherits Rectangle {
             alignment: center;
             if root.has-icon: VerticalLayout {
                 alignment: center;
-                Icon { source: root.icon; tint: root.foreground; width: 16px; height: 16px; }
+                if !root.colored: Icon { source: root.icon; tint: root.foreground; width: 16px; height: 16px; }
+                if root.colored: Image { source: root.icon; width: 16px; height: 16px; }
             }
             Label {
                 text: root.text;
@@ -264,6 +269,7 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <InputType> input-type: InputType.text;
     callback edited(string);
+    callback accepted();
     height: Theme.touch;
     border-radius: 6px;
     background: Theme.field;
@@ -288,6 +294,7 @@ export component Field inherits Rectangle {
         selection-background-color: Theme.accent;
         selection-foreground-color: #000000;
         edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
     }
 }
 

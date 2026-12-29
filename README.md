@@ -54,6 +54,8 @@ cargo build --release                          # command line
 | `cli/` | The command line program |
 | `android/`, `linux/` | Packaging |
 | `docs/` | The website |
+| `supabase/` | Tables and functions behind the account |
+| `tools/` | `metrics.html`: numbers for the developers |
 | `notes/` | How things work |
 | `vendor/` | Changed copies of librespot and Slint's core |
 
@@ -64,3 +66,7 @@ downloads in a short time can get an account limited or blocked.
 
 Built on [librespot](https://github.com/librespot-org/librespot) (MIT),
 [Slint](https://slint.dev) (royalty-free license), Figtree (OFL) and Lucide (ISC).
+
+## License
+
+[MIT](LICENSE). What it is built on keeps its own licenses.

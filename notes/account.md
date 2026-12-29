@@ -1,0 +1,52 @@
+# The account
+
+An account of spotiplayer has nothing to do with the one at Spotify. It keeps what the
+app knows the same on all devices of a user. It is optional, and nothing is sent before
+somebody signs in.
+
+Supabase stores it. `supabase/migrations/` has the tables. Users can only read their own
+rows, and all changes go through functions. `core/src/cloud.rs` is the client,
+`gui/src/cloud/` decides what is synced.
+
+## What is synced
+
+| Save | |
+|---|---|
+| `settings` | Without what belongs to the device: folder, volume, frame rate, cache, delay, Wi-Fi only |
+| `blocked`, `mix`, `tempo`, `dramas`, `history` | Never played, mixes, tempos and orders, places in audio dramas, recently played, episodes and searches |
+| `diary/<device>/<n>` | What was heard on one device, 56 days each. Only that device writes it |
+| `diary/before/<n>` | The history from Spotify and restored backups |
+
+Not synced: sign-ins, music, downloads, the cache and the queue.
+
+## How
+
+Each device remembers the last state it had in common with the account. From that, its
+own state and the one of the account it makes the new one, so changes of both count and
+nothing that was removed comes back (`merge.rs`). Every save has a version. A device that
+is not up to date gets no new version and tries again with the newer data (`sync.rs`).
+Diaries are added up.
+
+It syncs at the start, 15 seconds after a change (statistics: 10 minutes), every 10
+minutes and when the app is closed. The first change of a day keeps a copy of how it was
+before, for 14 days.
+
+## Setting up the server
+
+- Sign-in with Google, GitHub and others: turn them on under *Authentication > Sign In /
+  Providers*. The app shows those that are on. Their callback is
+  `https://<project>.supabase.co/auth/v1/callback`.
+- *Authentication > URL Configuration*: allow `http://127.0.0.1:8899/**` for the app, and
+  the address of `tools/metrics.html` if it is used with these providers.
+- *Authentication > Email Templates*: the app asks for a code, so *Magic Link* and *Confirm
+  signup* need `{{ .Token }}`. The mailer of Supabase only writes to members of the
+  project; others need an SMTP server.
+
+## Numbers
+
+`tools/metrics.html` shows sums: accounts, devices, systems, versions. It works for users
+in the table `developers`:
+
+```sql
+insert into developers select id from auth.users where email = '...';
+```

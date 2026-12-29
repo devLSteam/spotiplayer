@@ -188,6 +188,15 @@ pub fn kept() -> Kept {
     STATE.with_borrow(|state| state.kept.clone())
 }
 
+/// Takes over what the account says.
+pub fn replace(app: &App, other: Kept) {
+    change(|kept| {
+        let music = kept.music.take();
+        *kept = Kept { music, ..other };
+    });
+    show(app);
+}
+
 /// Adds what is not known here, and what was heard later.
 pub fn merge(other: Kept) {
     change(|kept| {

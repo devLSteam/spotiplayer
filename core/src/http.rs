@@ -9,6 +9,8 @@ use crate::Result;
 
 /// Covers are a few hundred KiB; refuse anything absurd.
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+/// More than a few saves at once.
+const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 
 fn agent() -> Agent {
     let tls = if cfg!(feature = "native-tls") {
@@ -36,6 +38,33 @@ pub(crate) fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String
     let mut response = agent().post(url).send_form(form.iter().copied())?;
     let status = response.status().as_u16();
     Ok((status, response.body_mut().read_to_string()?))
+}
+
+/// Asks an API that speaks JSON. Without a body it is a GET, else a POST.
+pub(crate) fn json(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, String)> {
+    let mut response = match body {
+        None => {
+            let mut request = agent().get(url);
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            request.call()?
+        }
+        Some(body) => {
+            let mut request = agent().post(url).content_type("application/json");
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            request.send(body.to_string())?
+        }
+    };
+    let status = response.status().as_u16();
+    let body = response.body_mut().with_config().limit(MAX_JSON_BYTES);
+    Ok((status, body.read_to_string()?))
 }
 
 /// Follows redirects and returns the final address and page.

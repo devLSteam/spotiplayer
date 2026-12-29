@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>spotiplayer numbers</title>
+<style>
+:root { color-scheme: light dark; --plane: #f9f9f9; --card: #fff; --ink: #191919; --soft: #666; --line: #e7e7e7; --axis: #c2c2c2; --bar: #257de0; --bad: #dc3c3d }
+@media (prefers-color-scheme: dark) { :root { --plane: #0b0b0b; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --axis: #474747; --bar: #338ced } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 15px/1.45 system-ui, sans-serif }
+main { max-width: 1080px; margin: auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px }
+h1 { font-size: 22px; margin: 0; flex: 1 }
+h2 { font-size: 15px; margin: 0 0 12px }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0 }
+button, input { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 14px }
+button { cursor: pointer }
+button:focus-visible, input:focus-visible, .hit:focus-visible { outline: 2px solid var(--bar); outline-offset: 1px }
+form { display: grid; gap: 10px; max-width: 340px }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 20px 12px; margin: 0 0 20px }
+dt { color: var(--soft); font-size: 13px }
+dd { margin: 0; font-size: 28px; font-weight: 650 }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px }
+.wide { grid-column: 1 / -1 }
+.rows { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 8px 10px; align-items: center }
+.rows i { height: 12px; min-width: 2px; background: var(--bar); border-radius: 0 4px 4px 0 }
+.rows b { font-weight: 500; font-variant-numeric: tabular-nums }
+svg { display: block; width: 100%; height: 170px; overflow: visible }
+text { fill: var(--soft); font-size: 12px }
+.hit { fill: transparent } .hit:hover { fill: var(--ink); fill-opacity: .06 }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--card); padding: 4px 8px; border-radius: 6px; font-size: 13px }
+#problem { color: var(--bad) }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 400 }
+summary { cursor: pointer } details table { margin-top: 12px }
+#ways:empty { display: none }
+#ways { display: grid; gap: 8px }
+[hidden] { display: none !important }
+</style>
+<main>
+<header>
+  <h1>spotiplayer</h1>
+  <button id="again" hidden>Refresh</button>
+  <button id="out" hidden>Sign out</button>
+</header>
+<p id="problem" role="alert" hidden></p>
+<section id="in" hidden>
+  <form id="form">
+    <div id="ways"></div>
+    <input id="email" type="email" placeholder="E-mail address" aria-label="E-mail address" autocomplete="email" hidden>
+    <input id="code" inputmode="numeric" placeholder="Code from the e-mail" aria-label="Code from the e-mail" autocomplete="one-time-code" hidden>
+    <button id="go" hidden>Send code</button>
+  </form>
+</section>
+<div id="numbers" hidden>
+  <dl id="tiles"></dl>
+  <div class="grid">
+    <section class="wide"><h2>New accounts per day</h2><div id="accounts"></div></section>
+    <section class="wide"><h2>New devices per day</h2><div id="devices"></div></section>
+    <section><h2>Devices by system</h2><div id="systems" class="rows"></div></section>
+    <section><h2>Devices by version</h2><div id="versions" class="rows"></div></section>
+    <section><h2>Accounts by sign-in</h2><div id="providers" class="rows"></div></section>
+    <section><h2>Accounts by number of devices</h2><div id="per_account" class="rows"></div></section>
+    <section class="wide"><details><summary>All days as a table</summary><table id="table"></table></details></section>
+  </div>
+</div>
+<div id="tip" hidden></div>
+</main>
+<script type="module">
+// Shows what the function `metrics` in supabase/ counts: devices with an
+// account. The key only names the project; the server decides who sees this.
+const SERVER = 'https://cmckphcavujmjuazsbjq.supabase.co'
+const KEY = 'sb_publishable_dlmCA0cn4K230WEiJJliAQ_-VShvSF2'
+const NAMES = { google: 'Google', github: 'GitHub', gitlab: 'GitLab', discord: 'Discord', apple: 'Apple', email: 'E-mail', android: 'Android', windows: 'Windows', linux: 'Linux', other: 'Other' }
+const $ = id => document.getElementById(id)
+const store = sessionStorage
+
+async function ask(path, body, token) {
+  const headers = { apikey: KEY, 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+  const answer = await fetch(SERVER + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) })
+  const json = await answer.json().catch(() => null)
+  if (!answer.ok) {
+    const error = new Error(json?.msg ?? json?.message ?? json?.error_description ?? `The server answered with ${answer.status}`)
+    error.status = answer.status
+    throw error
+  }
+  return json
+}
+
+const problem = text => { $('problem').textContent = text; $('problem').hidden = !text }
+const tried = act => async event => {
+  event?.preventDefault?.()
+  problem('')
+  try { await act(event) } catch (error) { problem(error.message) }
+}
+
+function el(name, text, attributes = {}) {
+  const made = document.createElement(name)
+  made.textContent = text ?? ''
+  Object.assign(made, attributes)
+  return made
+}
+function svg(name, attributes, text) {
+  const made = document.createElementNS('http://www.w3.org/2000/svg', name)
+  for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value)
+  if (text != null) made.textContent = text
+  return made
+}
+
+const dayName = day => new Date(day + 'T00:00').toLocaleDateString('en', { day: 'numeric', month: 'short' })
+const size = bytes => bytes < 1e6 ? `${Math.round(bytes / 1e3)} kB` : `${(bytes / 1e6).toFixed(1)} MB`
+
+function tip(event, text) {
+  $('tip').hidden = !text
+  if (!text) return
+  $('tip').textContent = text
+  const place = event.target.getBoundingClientRect()
+  const x = place.x + place.width / 2 - $('tip').offsetWidth / 2
+  $('tip').style.left = `${Math.min(Math.max(4, x), innerWidth - $('tip').offsetWidth - 4)}px`
+  $('tip').style.top = `${place.y - 30}px`
+}
+
+function perDay(place, days, key) {
+  const width = Math.max(280, place.clientWidth), height = 170, left = 30, bottom = 22, top = 8
+  const most = Math.max(1, ...days.map(day => day[key]))
+  const step = Math.max(1, Math.ceil(most / 3)), high = Math.ceil(most / step) * step
+  const y = value => top + (height - top - bottom) * (1 - value / high)
+  const slot = (width - left) / days.length
+  const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': place.previousElementSibling.textContent })
+  for (let value = 0; value <= high; value += step) {
+    chart.append(svg('line', { x1: left, x2: width, y1: y(value), y2: y(value), stroke: value ? 'var(--line)' : 'var(--axis)' }))
+    chart.append(svg('text', { x: left - 8, y: y(value) + 4, 'text-anchor': 'end' }, value))
+  }
+  days.forEach((day, index) => {
+    const x = left + index * slot, w = Math.max(1, Math.min(24, slot - 2))
+    const h = y(0) - y(day[key]), r = Math.min(4, w / 2, h)
+    if (h > 0) chart.append(svg('path', { fill: 'var(--bar)', d: `M${x + (slot - w) / 2} ${y(0)}v${r - h}q0 ${-r} ${r} ${-r}h${w - 2 * r}q${r} 0 ${r} ${r}v${h - r}z` }))
+    if (index % (width < 600 ? 20 : 10) === 0) chart.append(svg('text', { x, y: height - 4 }, dayName(day.day)))
+    const text = `${dayName(day.day)}: ${day[key]}`
+    const hit = svg('rect', { class: 'hit', x, y: top, width: slot, height: height - top - bottom, tabindex: day[key] ? 0 : -1, role: 'img', 'aria-label': text })
+    for (const on of ['pointerenter', 'focus']) hit.addEventListener(on, event => tip(event, text))
+    for (const off of ['pointerleave', 'blur']) hit.addEventListener(off, event => tip(event))
+    chart.append(hit)
+  })
+  place.replaceChildren(chart)
+}
+
+function rows(place, counts, name = key => NAMES[key] ?? key, order = (a, b) => b[1] - a[1]) {
+  const all = Object.entries(counts).sort(order), most = Math.max(1, ...all.map(entry => entry[1]))
+  place.replaceChildren(...all.flatMap(([key, count]) => {
+    const bar = el('i')
+    bar.style.width = `${count / most * 100}%`
+    return [el('span', name(key)), bar, el('b', count.toLocaleString('en'))]
+  }))
+  if (!all.length) place.append(el('span', 'None yet'))
+}
+
+let shown
+function draw(numbers = shown) {
+  if (!numbers) return
+  shown = numbers
+  $('numbers').hidden = false
+  const tiles = {
+    Accounts: numbers.accounts, Devices: numbers.devices, 'Active today': numbers.active_day,
+    'Active in 7 days': numbers.active_week, 'Active in 30 days': numbers.active_month,
+    'Synced data': size(numbers.bytes), Database: size(numbers.database_bytes),
+  }
+  $('tiles').replaceChildren(...Object.entries(tiles).map(([name, value]) => {
+    const tile = el('div')
+    tile.append(el('dt', name), el('dd', value.toLocaleString('en')))
+    return tile
+  }))
+  perDay($('accounts'), numbers.days, 'accounts')
+  perDay($('devices'), numbers.days, 'devices')
+  rows($('systems'), numbers.systems)
+  rows($('versions'), numbers.versions, undefined, (a, b) => b[0].localeCompare(a[0], 'en', { numeric: true }))
+  rows($('providers'), numbers.providers)
+  rows($('per_account'), numbers.per_account, key => key === '1' ? '1 device' : `${key} devices`, (a, b) => a[0] - b[0])
+  const line = (cells, kind) => { const row = el('tr'); row.append(...cells.map(cell => el(kind, cell))); return row }
+  $('table').replaceChildren(line(['Day', 'New accounts', 'New devices'], 'th'), ...[...numbers.days].reverse().map(day => line([day.day, day.accounts, day.devices], 'td')))
+}
+
+async function show() {
+  const token = store.getItem('token')
+  if (token) {
+    try {
+      const numbers = await ask('/rest/v1/rpc/metrics', {}, token)
+      $('in').hidden = true
+      $('again').hidden = $('out').hidden = false
+      return draw(numbers)
+    } catch (error) {
+      if (error.status !== 401) { $('out').hidden = false; throw error }
+      store.removeItem('token')
+    }
+  }
+  $('numbers').hidden = $('again').hidden = $('out').hidden = true
+  $('in').hidden = false
+  const { external } = await ask('/auth/v1/settings')
+  $('email').hidden = $('go').hidden = !external.email
+  // The browser can only come back to a page with an address.
+  const web = location.protocol.startsWith('http')
+  $('ways').replaceChildren(...Object.keys(NAMES).filter(way => web && way !== 'email' && external[way]).map(way =>
+    el('button', `Continue with ${NAMES[way]}`, { type: 'button', onclick: tried(() => leave(way)) })))
+}
+
+const base64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+async function leave(way) {
+  const verifier = base64(crypto.getRandomValues(new Uint8Array(32)))
+  store.setItem('verifier', verifier)
+  const challenge = base64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  const back = encodeURIComponent(location.origin + location.pathname)
+  location.href = `${SERVER}/auth/v1/authorize?provider=${way}&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`
+}
+
+$('form').addEventListener('submit', tried(async () => {
+  const email = $('email').value.trim()
+  if ($('code').hidden) {
+    await ask('/auth/v1/otp', { email, create_user: false })
+    $('code').hidden = false
+    $('go').textContent = 'Sign in'
+    return $('code').focus()
+  }
+  const answer = await ask('/auth/v1/verify', { type: 'email', email, token: $('code').value.trim() })
+  store.setItem('token', answer.access_token)
+  await show()
+}))
+$('again').addEventListener('click', tried(show))
+$('out').addEventListener('click', tried(() => { store.removeItem('token'); return show() }))
+addEventListener('resize', () => draw())
+
+tried(async () => {
+  const code = new URLSearchParams(location.search).get('code')
+  if (code && store.getItem('verifier')) {
+    history.replaceState(null, '', location.pathname)
+    const answer = await ask('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: store.getItem('verifier') })
+    store.removeItem('verifier')
+    store.setItem('token', answer.access_token)
+  }
+  await show()
+})()
+</script>
+</html>

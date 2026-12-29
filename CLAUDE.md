@@ -15,7 +15,14 @@
 
 `core/` sign-in, metadata, downloads, Connect; `player/` queue and playback; `gui/` the
 Slint app for all systems (`src/platform/` has what differs); `cli/`; `android/`;
-`docs/` the website; `notes/` how things work.
+`docs/` the website; `notes/` how things work; `supabase/` the tables behind the
+account, `tools/metrics.html` numbers for the developers.
+
+In `gui/src`, `lib.rs` starts everything, `controller.rs` holds what all share,
+`callbacks.rs` ties settings and downloads to the window. Folders are topics:
+`pages/`, `library/`, `playback/`, `worker/` (background tasks), `cloud/` (account and
+syncing, see `notes/account.md`). New data that the user would miss on another device
+gets a slot in `cloud/slots.rs`.
 `vendor/` holds changed copies of librespot and Slint's core.
 
 Phones and desktops share the same pages. Nothing is built twice.

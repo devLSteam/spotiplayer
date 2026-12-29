@@ -1,5 +1,6 @@
 // All settings.
 
+import { AccountRows, Cloud, SignIn } from "cloud.slint";
 import { Backup, Client, Sound, Wishes } from "client.slint";
 import { FormatChips, QualityChips } from "rows.slint";
 import { Feel, Haptics, Look } from "look.slint";
@@ -113,7 +114,7 @@ export component SettingsPage inherits PageScroll {
         alignment: start;
         Heading { text: "Settings"; }
         Section {
-            title: "Account";
+            title: "Spotify";
             Label {
                 text: root.signing-in ? "Continue in your browser…"
                     : root.signed-in ? "Signed in"
@@ -142,6 +143,11 @@ export component SettingsPage inherits PageScroll {
                     clicked => { root.login(); }
                 }
             }
+        }
+        Section {
+            title: "spotiplayer account";
+            if Cloud.signed-in: AccountRows { }
+            if !Cloud.signed-in: SignIn { }
         }
         Section {
             title: "Playback";

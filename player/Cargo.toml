@@ -2,6 +2,7 @@
 name = "spotiplayer-player"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Plays Spotify audio and downloads: queue, shuffle, repeat and output"
 
 [features]

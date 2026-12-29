@@ -40,6 +40,8 @@ pub struct Settings {
     pub cache_mb: u32,
     /// From 0 to 1; phones have their own.
     pub volume: f32,
+    /// The user knows about the account.
+    pub welcomed: bool,
     /// The family of the font; empty for the usual one.
     pub font: String,
     /// The color of buttons, like #1ed760; empty for the usual one.
@@ -96,6 +98,7 @@ impl Default for Settings {
             normalise: true,
             cache_mb: 500,
             volume: 1.0,
+            welcomed: false,
             font: String::new(),
             accent: String::new(),
             icon: String::new(),
@@ -163,6 +166,7 @@ mod tests {
             normalise: false,
             cache_mb: 0,
             volume: 0.5,
+            welcomed: true,
             font: "Some Font".into(),
             accent: "#4c9dff".into(),
             icon: "night".into(),

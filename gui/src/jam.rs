@@ -89,30 +89,20 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
     state.set_members(ModelRc::from(members.clone()));
     state.set_can_share(!platform::FOLDER_IS_PATH);
     MEMBERS.set(Some(members));
-    macro_rules! on {
-        ($on:expr, $setter:ident, |$c:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
-            let ($c, weak) = (c.clone(), app.as_weak());
-            $on.$setter(move |$($arg),*| {
-                let Some($app) = weak.upgrade() else { return };
-                let _ = (&$c, &$app);
-                $body;
-            });
-        }};
-    }
     look_at_links(app);
     let client = app.global::<crate::Client>();
-    on!(client, on_choose_links, |_c, app| {
+    on!(client.on_choose_links, c, |_c, app| {
         platform::choose_links();
         look_at_links(&app)
     });
-    on!(client, on_look_at_links, |_c, app| look_at_links(&app));
+    on!(client.on_look_at_links, c, |_c, app| look_at_links(&app));
     let playing = app.global::<Playback>();
-    on!(playing, on_open_jam, |c, app| show(&c, &app));
-    on!(state, on_start, |c, app| {
+    on!(playing.on_open_jam, c, |c, app| show(&c, &app));
+    on!(state.on_start, c, |c, app| {
         let start = |source: Source| async move { source.start_jam().await };
         begin(&c, &app, "Cannot start a Jam", start)
     });
-    on!(state, on_join, |c, app| {
+    on!(state.on_join, c, |c, app| {
         let c = c.clone();
         let hint = "Link of the invite";
         pages::ask_text(&app, "Join a Jam", "Join", hint, move |app, link| {
@@ -121,11 +111,11 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
             }
         })
     });
-    on!(state, on_end, |c, app| end(&c, &app));
-    on!(state, on_invite, |_c, app| {
+    on!(state.on_end, c, |c, app| end(&c, &app));
+    on!(state.on_invite, c, |_c, app| {
         sharing::pass_on(&app, app.global::<JamState>().get_link().into())
     });
-    on!(state, on_remove, |c, app, index| {
+    on!(state.on_remove, c, |c, app, index| {
         let jam = lock(&CURRENT).clone();
         let member = jam.and_then(|jam| Some((jam.members.get(index as usize)?.clone(), jam)));
         if let Some((member, jam)) = member {
@@ -137,26 +127,26 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
             })
         }
     });
-    on!(state, on_toggle_queue_only, |c, app| {
+    on!(state.on_toggle_queue_only, c, |c, app| {
         let on = !app.global::<JamState>().get_queue_only();
         let set = move |source: Source| async move { source.set_jam_queue_only(on).await };
         change(&c, &app, set, move |jam| jam.queue_only = on)
     });
-    on!(state, on_toggle_volume, |c, app| {
+    on!(state.on_toggle_volume, c, |c, app| {
         let on = !app.global::<JamState>().get_guests_volume();
         let set = move |source: Source| async move { source.set_jam_volume(on).await };
         change(&c, &app, set, move |jam| jam.volume = on)
     });
-    on!(state, on_add_songs, |_c, app| {
+    on!(state.on_add_songs, c, |_c, app| {
         app.global::<JamState>().set_open(false);
         app.global::<Playback>().set_open(false);
         app.global::<crate::Client>().invoke_switch_tab(1)
     });
-    on!(state, on_in_time, |c, app| {
+    on!(state.on_in_time, c, |c, app| {
         app.global::<JamState>().set_open(false);
         together::open(&c, &app)
     });
-    on!(state, on_open_links, |_c, app, yes| {
+    on!(state.on_open_links, c, |_c, app, yes| {
         app.global::<JamState>().set_offer_links(false);
         account::save(OFFERED, &true);
         if yes {

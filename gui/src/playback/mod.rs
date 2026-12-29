@@ -48,7 +48,6 @@ pub use shuffle::{is_smart, modes};
 pub use sleep::{sleep, sleep_at_end, tells_story};
 
 use about::load_extras;
-use callbacks::connect_callbacks;
 use cover::prepare_covers;
 use devices::send_on;
 use lyrics::show_line;
@@ -228,7 +227,7 @@ pub fn start(app: &App, controller: &Rc<Controller>) {
         far: None,
         mixing: String::new(),
     }));
-    connect_callbacks(app);
+    callbacks::connect(app, controller);
     platform::on_player_command(remote);
     // Commands from outside must not wait for the window.
     let _ = REMOTE.set(with(|state| state.engine.clone()).expect("just set"));

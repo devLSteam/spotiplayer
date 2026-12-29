@@ -1,5 +1,5 @@
 //! What listeners have long asked Spotify for: songs and artists that never
-//! play. Stays on this device. UI thread only.
+//! play. UI thread only.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -48,6 +48,15 @@ pub fn kept() -> Kept {
         blocked: state.blocked.clone(),
         ..Default::default()
     })
+}
+
+/// Takes over what the account says.
+pub fn replace(app: &App, kept: Kept) {
+    STATE.with_borrow_mut(|state| {
+        state.blocked = kept.blocked;
+        save("blocked.json", &state.blocked);
+    });
+    show_blocked(app);
 }
 
 /// Adds a backup to what is here. The same one twice changes nothing.

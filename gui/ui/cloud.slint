@@ -1,0 +1,183 @@
+// The account of spotiplayer, and the first start.
+
+import { DrawerRow } from "drawer.slint";
+import { Sheet } from "sheet.slint";
+import { Field, Label, Pill, RoundButton, Theme } from "theme.slint";
+
+export global Cloud {
+    // 1 asks for Spotify, 2 for the account, 0 is over.
+    in-out property <int> step;
+    in property <bool> signed-in;
+    in property <string> name;
+    // The first one of the name.
+    in property <string> letter;
+    in property <string> synced;
+    in property <bool> syncing;
+    in property <bool> busy;
+    // For the browser.
+    in property <bool> waiting;
+    in property <string> problem;
+    in property <[string]> providers;
+    in property <bool> email-on;
+    in-out property <bool> code-sent;
+
+    pure callback is-address(string) -> bool;
+    callback show-ways();
+    callback sign-in(int);
+    callback cancel();
+    callback send-code(string);
+    callback enter-code(string, string);
+    callback skip();
+    callback spotify-changed(bool);
+    callback sync();
+    callback sign-out();
+    callback delete();
+    callback ask-days();
+}
+
+component Problem inherits Label {
+    text: Cloud.problem;
+    color: Theme.danger;
+    font-size: 13px;
+    wrap: word-wrap;
+}
+
+export component SignIn inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    init => { Cloud.show-ways(); }
+    property <string> address;
+    property <bool> ready: !Cloud.busy && Cloud.is-address(root.address);
+    if Cloud.waiting: HorizontalLayout {
+        spacing: 12px;
+        Label { text: "Continue in your browser…"; color: Theme.muted; horizontal-stretch: 1; }
+        Pill { text: "Cancel"; clicked => { Cloud.cancel(); } }
+    }
+    if !Cloud.waiting && !Cloud.code-sent: VerticalLayout {
+        spacing: 4px;
+        for provider[i] in Cloud.providers: Pill {
+            text: "Continue with " + provider;
+            has-icon: true;
+            colored: true;
+            icon: provider == "Google" ? @image-url("icons/brand-google.svg")
+                : provider == "GitHub" ? @image-url("icons/brand-github.svg")
+                : provider == "GitLab" ? @image-url("icons/brand-gitlab.svg")
+                : provider == "Discord" ? @image-url("icons/brand-discord.svg")
+                : @image-url("icons/brand-apple.svg");
+            primary: true;
+            enabled: !Cloud.busy;
+            clicked => { Cloud.sign-in(i); }
+        }
+    }
+    if !Cloud.waiting && Cloud.email-on && !Cloud.code-sent: HorizontalLayout {
+        spacing: 8px;
+        Field {
+            horizontal-stretch: 1;
+            placeholder: "E-mail address";
+            text: root.address;
+            edited(text) => { root.address = text; }
+            accepted => { if (root.ready) { Cloud.send-code(root.address); } }
+        }
+        if Cloud.is-address(root.address): Pill {
+            text: "Send code";
+            enabled: root.ready;
+            clicked => { Cloud.send-code(root.address); }
+        }
+    }
+    if Cloud.code-sent: Label { text: "Code sent to " + root.address; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    if Cloud.code-sent: HorizontalLayout {
+        spacing: 8px;
+        code := Field {
+            horizontal-stretch: 1;
+            placeholder: "Code";
+            input-type: number;
+            accepted => { if (enter.enabled) { enter.clicked(); } }
+        }
+        enter := Pill {
+            text: "Continue";
+            primary: true;
+            enabled: !Cloud.busy && code.text != "";
+            clicked => { Cloud.enter-code(root.address, code.text); }
+        }
+        Pill { text: "Back"; clicked => { Cloud.code-sent = false; } }
+    }
+    if Cloud.problem != "": Problem { }
+}
+
+component AccountRow inherits DrawerRow {
+    // The icon is below the middle of the letter and the text below the name.
+    inset: Theme.wide ? 10px : 8px;
+    gap: Theme.wide ? 22px : 20px;
+    // Menus open below it.
+    public function place() { Sheet.open-at(root.absolute-position.x, root.absolute-position.y + root.height); }
+}
+
+// What one can do once signed in.
+export component AccountRows inherits VerticalLayout {
+    HorizontalLayout {
+        height: 56px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 20px;
+                background: Theme.accent;
+                Label { text: Cloud.letter; color: #000000; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: Cloud.name; font-weight: 700; }
+            Label { text: Cloud.syncing ? "Syncing…" : Cloud.synced; color: Theme.muted; font-size: 13px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            RoundButton {
+                icon: @image-url("icons/refresh-cw.svg");
+                label: "Sync now";
+                enabled: !Cloud.syncing;
+                clicked => { Cloud.sync(); }
+            }
+        }
+    }
+    if Cloud.problem != "": Problem { }
+    AccountRow { icon: @image-url("icons/history.svg"); text: "Restore an earlier day"; clicked => { self.place(); Cloud.ask-days(); } }
+    AccountRow { icon: @image-url("icons/log-out.svg"); text: "Sign out"; clicked => { Cloud.sign-out(); } }
+    AccountRow { icon: @image-url("icons/trash-2.svg"); text: "Delete account"; danger: true; clicked => { self.place(); Cloud.delete(); } }
+}
+
+export component WelcomePage inherits Rectangle {
+    in property <bool> signing-in;
+    in property <string> message;
+    in property <length> keyboard;
+    callback login();
+    callback stop();
+    background: #121212;
+    TouchArea { }
+    VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        width: min(parent.width - 48px, 360px);
+        height: parent.height - root.keyboard;
+        alignment: center;
+        spacing: 16px;
+        HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
+        Label {
+            text: Cloud.step == 2 ? "Your spotiplayer account" : "Your music in one place";
+            font-size: 24px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 8px; }
+        if Cloud.step == 1 && root.signing-in: Label { text: "Continue in your browser…"; color: Theme.muted; horizontal-alignment: center; }
+        if Cloud.step == 1 && root.signing-in: Pill { text: "Cancel"; clicked => { root.stop(); } }
+        if Cloud.step == 1 && !root.signing-in: Pill { text: "Log in with Spotify"; primary: true; clicked => { root.login(); } }
+        if Cloud.step == 1 && root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        if Cloud.step == 2: SignIn { }
+        if Cloud.step == 2: Pill { text: "Skip"; enabled: !Cloud.waiting; clicked => { Cloud.skip(); } }
+    }
+}

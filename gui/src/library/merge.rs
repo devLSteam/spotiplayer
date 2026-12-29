@@ -158,7 +158,6 @@ pub fn merge(app: &App, id: i32, info: &str, jobs: Vec<(i32, Job)>) -> Vec<i32> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::uris;
 
     #[test]
     fn merges_new_tracks() {

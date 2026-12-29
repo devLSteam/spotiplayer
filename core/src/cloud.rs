@@ -1,0 +1,453 @@
+//! The account of spotiplayer, which has nothing to do with the one at
+//! Spotify: signing in, and what all devices of the user share. It lives at
+//! Supabase; `supabase/` has the other end. All blocking.
+
+use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
+
+use crate::auth::{unix_now, write_secret};
+use crate::redirect::{random_text, Challenge, Redirect};
+use crate::{http, Error, Result};
+
+const SERVER: &str = "https://cmckphcavujmjuazsbjq.supabase.co";
+/// Not a secret: it only says which project is meant. What somebody may see
+/// is decided by the server.
+const KEY: &str = "sb_publishable_dlmCA0cn4K230WEiJJliAQ_-VShvSF2";
+const REDIRECT_PORT: u16 = 8899;
+const REDIRECT_PATH: &str = "/account";
+/// How many saves are fetched with one request.
+const AT_ONCE: usize = 10;
+
+/// Ways to sign in with the browser, and their names.
+pub const PROVIDERS: [(&str, &str); 5] = [
+    ("google", "Google"),
+    ("github", "GitHub"),
+    ("gitlab", "GitLab"),
+    ("discord", "Discord"),
+    ("apple", "Apple"),
+];
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct User {
+    pub id: String,
+    pub email: String,
+    pub name: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Session {
+    access_token: String,
+    refresh_token: String,
+    /// Unix seconds.
+    expires_at: u64,
+    user: User,
+}
+
+/// Which ways to sign in the server offers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ways {
+    /// Places in [`PROVIDERS`].
+    pub providers: Vec<usize>,
+    /// With a code sent by e-mail.
+    pub email: bool,
+}
+
+/// Something that is kept, and how often it was changed.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Save {
+    pub name: String,
+    pub version: i64,
+    pub data: Value,
+}
+
+pub struct Cloud {
+    path: PathBuf,
+    server: String,
+    session: Mutex<Option<Session>>,
+}
+
+/// A name for this device that says nothing about it.
+pub fn new_device() -> String {
+    format!("{:032x}", rand::random::<u128>())
+}
+
+/// What the server says went wrong. Never the whole answer, as it may have
+/// tokens in it.
+fn refusal(status: u16, body: &str) -> String {
+    let json: Value = serde_json::from_str(body).unwrap_or_default();
+    ["msg", "error_description", "message"]
+        .iter()
+        .find_map(|key| json[key].as_str())
+        .map_or_else(
+            || format!("the server answered with {status}"),
+            str::to_string,
+        )
+}
+
+fn parse(status: u16, body: &str) -> Result<Value> {
+    if status >= 400 {
+        return Err(Error::Other(refusal(status, body)));
+    }
+    if body.is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(body).map_err(|_| Error::Other("unreadable answer of the server".into()))
+}
+
+impl Session {
+    fn read(answer: &Value) -> Result<Self> {
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+        let user = &answer["user"];
+        let details = &user["user_metadata"];
+        let name = ["full_name", "name", "user_name"]
+            .iter()
+            .map(|key| text(&details[key]))
+            .find(|name| !name.is_empty());
+        let session = Self {
+            access_token: text(&answer["access_token"]),
+            refresh_token: text(&answer["refresh_token"]),
+            expires_at: unix_now() + answer["expires_in"].as_u64().unwrap_or(3600),
+            user: User {
+                id: text(&user["id"]),
+                email: text(&user["email"]),
+                name: name.unwrap_or_default(),
+            },
+        };
+        let empty = |text: &String| text.is_empty();
+        if [
+            &session.access_token,
+            &session.refresh_token,
+            &session.user.id,
+        ]
+        .into_iter()
+        .any(empty)
+        {
+            return Err(Error::SignIn("the sign-in was not completed".into()));
+        }
+        Ok(session)
+    }
+}
+
+impl Cloud {
+    /// The sign-in is kept in the file at `path`.
+    pub fn new(path: PathBuf) -> Self {
+        Self::at(path, SERVER)
+    }
+
+    fn at(path: PathBuf, server: &str) -> Self {
+        let kept = std::fs::read_to_string(&path).ok();
+        Self {
+            session: Mutex::new(kept.and_then(|text| serde_json::from_str(&text).ok())),
+            server: server.into(),
+            path,
+        }
+    }
+
+    fn session(&self) -> MutexGuard<'_, Option<Session>> {
+        self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn user(&self) -> Option<User> {
+        self.session().as_ref().map(|session| session.user.clone())
+    }
+
+    fn set(&self, kept: &mut Option<Session>, session: Session) -> Result<User> {
+        write_secret(&self.path, &session)?;
+        let user = session.user.clone();
+        *kept = Some(session);
+        Ok(user)
+    }
+
+    fn forget(&self, kept: &mut Option<Session>) {
+        *kept = None;
+        if let Err(e) = std::fs::remove_file(&self.path) {
+            if e.kind() != ErrorKind::NotFound {
+                log::warn!("cannot remove the sign-in: {e}");
+            }
+        }
+    }
+
+    /// Without a user.
+    fn ask(&self, path: &str, body: Option<&Value>) -> Result<Value> {
+        let url = format!("{}{path}", self.server);
+        let (status, body) = http::json(&url, &[("apikey", KEY)], body)?;
+        parse(status, &body)
+    }
+
+    pub fn ways(&self) -> Result<Ways> {
+        let answer = self.ask("/auth/v1/settings", None)?;
+        let on = |name: &str| answer["external"][name].as_bool() == Some(true);
+        let providers = PROVIDERS.iter().enumerate();
+        Ok(Ways {
+            providers: providers
+                .filter(|(_, provider)| on(provider.0))
+                .map(|(index, _)| index)
+                .collect(),
+            email: on("email"),
+        })
+    }
+
+    /// Signs in with the browser, which `open` shows. New users get an account.
+    pub fn sign_in(
+        &self,
+        provider: &str,
+        cancel: &CancellationToken,
+        open: &dyn Fn(&str),
+    ) -> Result<User> {
+        let proof = Challenge::new();
+        let state = random_text(16);
+        let back = format!("http://127.0.0.1:{REDIRECT_PORT}{REDIRECT_PATH}?state={state}");
+        let url = format!(
+            "{}/auth/v1/authorize?provider={provider}&redirect_to={}\
+             &code_challenge={}&code_challenge_method=s256",
+            self.server,
+            urlencoding::encode(&back),
+            proof.challenge,
+        );
+        let waiting = Redirect::listen("spotiplayer", REDIRECT_PORT, REDIRECT_PATH, &state)?;
+        open(&url);
+        let code = waiting.code(cancel)?;
+        let body = json!({"auth_code": code, "code_verifier": proof.verifier});
+        let answer = self.ask("/auth/v1/token?grant_type=pkce", Some(&body))?;
+        self.set(&mut self.session(), Session::read(&answer)?)
+    }
+
+    /// Sends a code to this address. New users get an account.
+    pub fn send_code(&self, email: &str) -> Result<()> {
+        let body = json!({"email": email, "create_user": true});
+        self.ask("/auth/v1/otp", Some(&body)).map(drop)
+    }
+
+    pub fn enter_code(&self, email: &str, code: &str) -> Result<User> {
+        let body = json!({"type": "email", "email": email, "token": code});
+        let answer = self.ask("/auth/v1/verify", Some(&body))?;
+        self.set(&mut self.session(), Session::read(&answer)?)
+    }
+
+    /// A token that is still valid for a while. `old` was refused.
+    fn token(&self, old: Option<&str>) -> Result<String> {
+        // Held while it is renewed, as each one can only be used once.
+        let mut kept = self.session();
+        let session = kept
+            .as_ref()
+            .ok_or_else(|| Error::SignIn("not signed in".into()))?;
+        let refused = old == Some(session.access_token.as_str());
+        if !refused && session.expires_at > unix_now() + 60 {
+            return Ok(session.access_token.clone());
+        }
+        let url = format!("{}/auth/v1/token?grant_type=refresh_token", self.server);
+        let body = json!({"refresh_token": session.refresh_token});
+        let (status, answer) = http::json(&url, &[("apikey", KEY)], Some(&body))?;
+        // The account is gone, or the user signed out everywhere.
+        if matches!(status, 400 | 401 | 403 | 404) {
+            log::warn!("signed out: {}", refusal(status, &answer));
+            self.forget(&mut kept);
+            return Err(Error::SignIn("sign in again to go on syncing".into()));
+        }
+        let session = Session::read(&parse(status, &answer)?)?;
+        let token = session.access_token.clone();
+        self.set(&mut kept, session)?;
+        Ok(token)
+    }
+
+    /// As the user who is signed in.
+    fn call(&self, path: &str, body: Option<&Value>) -> Result<Value> {
+        let url = format!("{}{path}", self.server);
+        let send = |token: &str| {
+            let bearer = format!("Bearer {token}");
+            http::json(&url, &[("apikey", KEY), ("Authorization", &bearer)], body)
+        };
+        let token = self.token(None)?;
+        let (status, answer) = send(&token)?;
+        if status != 401 {
+            return parse(status, &answer);
+        }
+        let (status, answer) = send(&self.token(Some(&token))?)?;
+        parse(status, &answer)
+    }
+
+    /// Only this device. Works without a connection, too.
+    pub fn sign_out(&self) {
+        if let Err(e) = self.call("/auth/v1/logout?scope=local", Some(&json!({}))) {
+            log::warn!("the server does not know about signing out: {e}");
+        }
+        self.forget(&mut self.session());
+    }
+
+    /// Removes the account and everything the server has of it.
+    pub fn delete_account(&self) -> Result<()> {
+        self.call("/rest/v1/rpc/delete_account", Some(&json!({})))?;
+        self.forget(&mut self.session());
+        Ok(())
+    }
+
+    /// Tells about this device, and learns the versions of all saves.
+    pub fn look(&self, device: &str, app: &str) -> Result<HashMap<String, i64>> {
+        #[derive(Deserialize)]
+        struct Row {
+            name: String,
+            version: i64,
+        }
+        let system = match std::env::consts::OS {
+            system @ ("android" | "windows" | "linux") => system,
+            _ => "other",
+        };
+        let body = json!({"device": device, "system": system, "app": app});
+        let rows = self.call("/rest/v1/rpc/look", Some(&body))?;
+        let rows: Vec<Row> = serde_json::from_value(rows)
+            .map_err(|_| Error::Other("unreadable answer of the server".into()))?;
+        Ok(rows.into_iter().map(|r| (r.name, r.version)).collect())
+    }
+
+    pub fn fetch(&self, names: &[String]) -> Result<Vec<Save>> {
+        let mut found = Vec::new();
+        for names in names.chunks(AT_ONCE) {
+            let names: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+            let names = format!("in.({})", names.join(","));
+            let path = format!(
+                "/rest/v1/saves?select=name,version,data&name={}",
+                urlencoding::encode(&names)
+            );
+            let saves: Vec<Save> = serde_json::from_value(self.call(&path, None)?)
+                .map_err(|_| Error::Other("unreadable answer of the server".into()))?;
+            found.extend(saves);
+        }
+        Ok(found)
+    }
+
+    /// Stores what was made from the version `base`, or 0 for something new.
+    /// `None` if another device was faster.
+    pub fn keep(&self, name: &str, data: &Value, base: i64) -> Result<Option<i64>> {
+        let body = json!({"name": name, "data": data, "base": base});
+        Ok(self.call("/rest/v1/rpc/keep", Some(&body))?.as_i64())
+    }
+
+    /// Days whose beginning one can go back to, like 2027-01-31, latest first.
+    pub fn days(&self) -> Result<Vec<String>> {
+        let days = self.call("/rest/v1/rpc/copied_days", Some(&json!({})))?;
+        serde_json::from_value(days)
+            .map_err(|_| Error::Other("unreadable answer of the server".into()))
+    }
+
+    pub fn go_back(&self, day: &str) -> Result<()> {
+        let body = json!({"day": day});
+        self.call("/rest/v1/rpc/go_back", Some(&body)).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc::{channel, Receiver};
+
+    use super::*;
+
+    /// Gives these answers one after the other and tells what was asked.
+    fn server(answers: Vec<(u16, Value)>) -> (String, Receiver<(String, Value)>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, questions) = channel();
+        std::thread::spawn(move || {
+            for (status, answer) in answers {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let (mut head, mut length) = (String::new(), 0);
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    let lower = line.to_lowercase();
+                    if let Some(size) = lower.strip_prefix("content-length:") {
+                        length = size.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    head += &line;
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let body = serde_json::from_slice(&body).unwrap_or_default();
+                asked.send((head, body)).unwrap();
+                let answer = answer.to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                )
+                .unwrap();
+            }
+        });
+        (address, questions)
+    }
+
+    fn session(access: &str, refresh: &str) -> Value {
+        json!({
+            "access_token": access, "refresh_token": refresh, "expires_in": 3600,
+            "user": {"id": "u1", "email": "a@example.invalid",
+                "user_metadata": {"full_name": "Ada"}},
+        })
+    }
+
+    #[test]
+    fn signs_in_with_a_code_and_renews_the_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        let (address, asked) = server(vec![
+            (200, json!({})),
+            (200, session("one", "r1")),
+            (401, json!({"message": "JWT expired"})),
+            (200, session("two", "r2")),
+            (200, json!([{"name": "settings", "version": 3}])),
+            (200, json!(null)),
+        ]);
+        let cloud = Cloud::at(path.clone(), &address);
+        assert_eq!(cloud.user(), None);
+        cloud.send_code("a@example.invalid").unwrap();
+        let user = cloud.enter_code("a@example.invalid", "123456").unwrap();
+        assert_eq!((user.name.as_str(), user.id.as_str()), ("Ada", "u1"));
+        assert_eq!(cloud.look("dev", "1").unwrap()["settings"], 3);
+        assert_eq!(cloud.keep("settings", &json!({}), 2).unwrap(), None);
+
+        let asked: Vec<_> = asked.iter().collect();
+        assert_eq!(asked[1].1["token"], "123456");
+        assert_eq!(asked[3].1["refresh_token"], "r1");
+        assert!(asked[4].0.to_lowercase().contains("bearer two"));
+        // It is still there after a restart.
+        assert_eq!(Cloud::at(path, &address).user(), Some(user));
+    }
+
+    #[test]
+    fn forgets_an_account_that_is_gone_but_not_without_a_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        let mut old = Session::read(&session("old", "r")).unwrap();
+        old.expires_at = 0;
+        write_secret(&path, &old).unwrap();
+        let cloud = Cloud::at(path.clone(), "http://127.0.0.1:1");
+        assert!(cloud.look("dev", "1").is_err());
+        assert!(cloud.user().is_some() && path.exists());
+
+        let gone = json!({"error_description": "Invalid Refresh Token"});
+        let (address, _asked) = server(vec![(400, gone)]);
+        let cloud = Cloud::at(path.clone(), &address);
+        assert!(matches!(cloud.look("dev", "1"), Err(Error::SignIn(_))));
+        assert!(cloud.user().is_none() && !path.exists());
+    }
+
+    #[test]
+    fn shows_only_ways_that_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let on = json!({"external": {"github": true, "google": false, "email": true}});
+        let (address, _asked) = server(vec![(200, on)]);
+        let ways = Cloud::at(dir.path().join("x"), &address).ways().unwrap();
+        assert_eq!((ways.providers, ways.email), (vec![1], true));
+    }
+}

@@ -213,7 +213,6 @@ pub fn library_changed(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::{played, rows};
 
     fn row(title: &str, by: &str, added_at: i64) -> Row {
         Row {

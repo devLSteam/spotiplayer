@@ -5,10 +5,15 @@ import { Feel, Haptics, PullDown } from "look.slint";
 import { Sheet } from "sheet.slint";
 import { Floating, Icon, Label, Pill, Theme } from "theme.slint";
 
-component DrawerRow inherits Rectangle {
+export component DrawerRow inherits Rectangle {
     in property <image> icon;
     in property <string> text;
     in property <bool> on;
+    in property <bool> danger;
+    property <color> ink: root.danger ? Theme.danger : root.on ? Theme.accent : Theme.text;
+    // Before the icon and after it.
+    in property <length> inset: 20px;
+    in property <length> gap: 18px;
     callback clicked();
     height: Theme.wide ? 44px : 56px;
     background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
@@ -16,10 +21,10 @@ component DrawerRow inherits Rectangle {
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
-        padding-left: 20px;
-        spacing: 18px;
-        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.on ? Theme.accent : Theme.text; width: Theme.wide ? 20px : 24px; height: self.width; } }
-        Label { text: root.text; color: root.on ? Theme.accent : Theme.text; font-size: Theme.wide ? 14px : 16px; horizontal-stretch: 1; }
+        padding-left: root.inset;
+        spacing: root.gap;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.ink; width: Theme.wide ? 20px : 24px; height: self.width; } }
+        Label { text: root.text; color: root.ink; font-size: Theme.wide ? 14px : 16px; horizontal-stretch: 1; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }

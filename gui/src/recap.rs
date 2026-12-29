@@ -1,11 +1,12 @@
 //! Shows what was listened to: as diagrams, and as cards one after the other.
-//! All of it stays on this device. UI thread only.
+//! It stays on this device, unless the user has an account.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -37,6 +38,8 @@ type Models = [Rc<EntryModel>; 4];
 #[derive(Default)]
 struct State {
     diary: Diary,
+    /// Of the other devices with the same account.
+    others: Vec<Diary>,
     /// What plays, and for how long it was heard already.
     current: (String, u64),
     kept: Option<Instant>,
@@ -51,19 +54,42 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
-/// What goes into a backup.
+/// Everything that is known, also from other devices. Goes into a backup.
 pub fn kept() -> Diary {
-    let mut all: Diary = load(ARCHIVE);
-    all.merge(STATE.with_borrow(|state| state.diary.clone()));
+    let mut all = STATE.with_borrow(|state| {
+        let mut all = state.diary.clone();
+        state.others.iter().for_each(|other| all.add_all(other));
+        all
+    });
+    all.merge(load(ARCHIVE));
     all
+}
+
+/// What was heard on this device.
+pub fn own() -> Diary {
+    STATE.with_borrow(|state| state.diary.clone())
+}
+
+pub fn set_others(others: Vec<Diary>) {
+    STATE.with_borrow_mut(|state| state.others = others);
+}
+
+/// Adds to what is not from here, and returns all of that.
+pub fn add_to_archive(new: Diary) -> Diary {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut archive: Diary = load(ARCHIVE);
+    if new != Diary::default() {
+        archive.merge(new);
+        save(ARCHIVE, &archive);
+    }
+    archive
 }
 
 /// Adds a backup to what is here. The same one twice changes nothing.
 pub fn merge(other: Diary) {
-    STATE.with_borrow_mut(|state| {
-        state.diary.merge(other);
-        save(FILE, &state.diary);
-    });
+    // Not to the diary of this device, as it may be from several ones.
+    add_to_archive(other);
 }
 
 /// This was heard for `ms` more. `over` if something else plays now.
@@ -108,11 +134,14 @@ pub fn heard(item: &Item, context: &Context, ms: u64, over: bool) {
 pub fn last_days() -> Vec<(i64, u64)> {
     let (today, _) = moment(now());
     STATE.with_borrow(|state| {
-        let days = state.diary.days.range(today - 6..=today);
-        let minutes = |heard: &HashMap<String, Heard>| {
-            heard.values().map(|heard| heard.ms).sum::<u64>() / 60_000
-        };
-        days.map(|(day, heard)| (*day, minutes(heard))).collect()
+        let mut days: BTreeMap<i64, u64> = BTreeMap::new();
+        for diary in std::iter::once(&state.diary).chain(&state.others) {
+            for (day, heard) in diary.days.range(today - 6..=today) {
+                *days.entry(*day).or_default() += heard.values().map(|heard| heard.ms).sum::<u64>();
+            }
+        }
+        let days = days.into_iter();
+        days.map(|(day, ms)| (day, ms / 60_000)).collect()
     })
 }
 
@@ -567,9 +596,7 @@ fn load_history(c: &Rc<Controller>) {
         }
         let read = move || {
             let result = read_history(&own).map(|(new, count)| {
-                let mut archive: Diary = load(ARCHIVE);
-                archive.merge(new);
-                save(ARCHIVE, &archive);
+                add_to_archive(new);
                 count
             });
             let _ = std::fs::remove_file(own);

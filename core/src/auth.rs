@@ -1,18 +1,13 @@
 //! OAuth (Authorization Code + PKCE), token cache and refresh. All blocking.
 
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
-use rand::Rng;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use crate::redirect::{random_text, Challenge, Redirect};
 use crate::{http, Error, Result};
 
 /// spotifast's playback application — a Spotify "playback" client, which
@@ -23,15 +18,6 @@ const REDIRECT_PORT: u16 = 8898;
 const REDIRECT_PATH: &str = "/login";
 const SCOPES: &str = "streaming";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
-
-#[cfg(not(target_os = "android"))]
-const SIGNED_IN_PAGE: &str = "<html><body><h1>Signed in to Spotify.</h1>\
-     <p>You can close this tab and return to spotiplayer.</p></body></html>";
-/// The link opens the app, see its manifest.
-#[cfg(target_os = "android")]
-const SIGNED_IN_PAGE: &str = "<html><head><meta name=\"viewport\" \
-     content=\"width=device-width\"></head><body><h1>Signed in to Spotify.</h1>\
-     <p><a href=\"spotiplayer://open\">Return to spotiplayer</a></p></body></html>";
 
 #[derive(Serialize, Deserialize, Clone)]
 struct StoredToken {
@@ -120,39 +106,40 @@ impl Auth {
     }
 
     fn save(&self, token: &StoredToken) -> Result<()> {
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let text = serde_json::to_string_pretty(token).map_err(|e| Error::Other(e.to_string()))?;
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&self.path)?;
-        // `mode` only applies to new files; tighten existing ones too.
-        #[cfg(unix)]
-        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-        Ok(file.write_all(text.as_bytes())?)
+        write_secret(&self.path, token)
     }
 }
 
-fn unix_now() -> u64 {
+/// Writes a file that only the user may read.
+pub(crate) fn write_secret(path: &Path, secret: &impl Serialize) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string_pretty(secret).map_err(|e| Error::Other(e.to_string()))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // `mode` only applies to new files; tighten existing ones too.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    Ok(file.write_all(text.as_bytes())?)
+}
+
+pub(crate) fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
 }
 
-fn random_b64url(len: usize) -> String {
-    let mut buf = vec![0u8; len];
-    rand::rng().fill(&mut buf[..]);
-    URL_SAFE_NO_PAD.encode(buf)
-}
-
 fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<StoredToken> {
-    let verifier = random_b64url(32);
-    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let state = random_b64url(16);
+    let Challenge {
+        verifier,
+        challenge,
+    } = Challenge::new();
+    let state = random_text(16);
 
     let redirect = format!("http://127.0.0.1:{REDIRECT_PORT}{REDIRECT_PATH}");
     let url = format!(
@@ -168,16 +155,11 @@ fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<
     );
 
     // Listen before opening the browser, so a fast redirect is not lost.
-    let listener = TcpListener::bind(("127.0.0.1", REDIRECT_PORT)).map_err(|e| {
-        Error::SignIn(format!(
-            "cannot wait for the sign-in on port {REDIRECT_PORT} ({e}); \
-             is another sign-in still running?"
-        ))
-    })?;
+    let waiting = Redirect::listen("Spotify", REDIRECT_PORT, REDIRECT_PATH, &state)?;
     prompt(Prompt::OpenUrl(&url));
     prompt(Prompt::Waiting(&redirect));
 
-    let code = wait_for_code(&listener, &state, cancel)?;
+    let code = waiting.code(cancel)?;
     let json = token_request(&[
         ("client_id", CLIENT_ID),
         ("grant_type", "authorization_code"),
@@ -186,99 +168,6 @@ fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<
         ("code_verifier", &verifier),
     ])?;
     stored_token_from_json(&json, None)
-}
-
-/// Serves the redirect address until the browser delivers the code.
-fn wait_for_code(
-    listener: &TcpListener,
-    state: &str,
-    cancel: &CancellationToken,
-) -> Result<String> {
-    listener.set_nonblocking(true)?;
-    loop {
-        if cancel.is_cancelled() {
-            return Err(Error::Cancelled);
-        }
-        let mut stream = match listener.accept() {
-            Ok((stream, _)) => stream,
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
-            }
-            Err(e) => return Err(e.into()),
-        };
-        // Browsers open spare connections without sending anything; one bad
-        // connection must not end the sign-in.
-        let Ok(target) = read_request_target(&mut stream) else {
-            continue;
-        };
-        let (path, query) = target.split_once('?').unwrap_or((&target, ""));
-        if path != REDIRECT_PATH {
-            write_http_response(&mut stream, "404 Not Found", "Not found");
-            continue;
-        }
-
-        let params = parse_query(query);
-        if params.get("state").map(String::as_str) != Some(state) {
-            log::warn!("state mismatch; ignoring this redirect");
-            write_http_response(&mut stream, "400 Bad Request", "state mismatch");
-            continue;
-        }
-        if let Some(error) = params.get("error") {
-            write_http_response(
-                &mut stream,
-                "400 Bad Request",
-                "Spotify refused the sign-in",
-            );
-            return Err(Error::SignIn(format!(
-                "Spotify refused the sign-in: {error}"
-            )));
-        }
-        if let Some(code) = params.get("code") {
-            write_http_response(&mut stream, "200 OK", SIGNED_IN_PAGE);
-            return Ok(code.clone());
-        }
-        write_http_response(&mut stream, "400 Bad Request", "No authorization code");
-    }
-}
-
-/// Reads a GET request including its headers and returns the target.
-fn read_request_target(stream: &mut TcpStream) -> std::io::Result<String> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let mut reader = BufReader::new(stream.take(64 * 1024));
-    let mut first = String::new();
-    reader.read_line(&mut first)?;
-    let mut line = String::new();
-    while reader.read_line(&mut line)? > 0 && !line.trim_end().is_empty() {
-        line.clear();
-    }
-    let mut words = first.split_whitespace();
-    match (words.next(), words.next()) {
-        (Some("GET"), Some(target)) => Ok(target.to_string()),
-        _ => Err(ErrorKind::InvalidData.into()),
-    }
-}
-
-fn parse_query(query: &str) -> HashMap<String, String> {
-    let decode = |s: &str| match urlencoding::decode(s) {
-        Ok(decoded) => decoded.into_owned(),
-        Err(_) => s.to_string(),
-    };
-    query
-        .split('&')
-        .filter_map(|pair| pair.split_once('='))
-        .map(|(k, v)| (decode(k), decode(v)))
-        .collect()
-}
-
-fn write_http_response(stream: &mut TcpStream, status: &str, html: &str) {
-    let _ = write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\
-         Content-Length: {}\r\nConnection: close\r\n\r\n{html}",
-        html.len()
-    );
 }
 
 fn refresh_tokens(refresh_token: &str) -> Result<StoredToken> {
@@ -331,37 +220,6 @@ fn token_request(form: &[(&str, &str)]) -> Result<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn request(port: u16, target: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        write!(stream, "GET {target} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-        let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
-        response
-    }
-
-    #[test]
-    fn accepts_only_the_matching_redirect() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let server =
-            std::thread::spawn(move || wait_for_code(&listener, "good", &CancellationToken::new()));
-        assert!(request(port, "/favicon.ico").contains("404"));
-        assert!(request(port, "/login?code=evil&state=bad").contains("400"));
-        assert!(request(port, "/login?code=a%2Fb&state=good").contains("200 OK"));
-        assert_eq!(server.join().unwrap().unwrap(), "a/b");
-    }
-
-    #[test]
-    fn waiting_can_be_cancelled() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let cancel = CancellationToken::new();
-        cancel.cancel();
-        assert!(matches!(
-            wait_for_code(&listener, "s", &cancel),
-            Err(Error::Cancelled)
-        ));
-    }
 
     #[test]
     fn stores_and_removes_tokens() {
