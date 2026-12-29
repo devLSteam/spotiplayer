@@ -98,6 +98,16 @@ fn change(c: &Rc<Controller>, change: impl FnOnce(&mut Studio)) {
     });
 }
 
+/// For the desk of a DJ.
+pub fn turn(c: &Rc<Controller>, tempo: Option<f32>, reverb: Option<f32>) {
+    change(c, |studio| {
+        if let Some(tempo) = tempo {
+            studio.tempo = tempo;
+        }
+        studio.reverb = reverb.unwrap_or(studio.reverb);
+    });
+}
+
 /// After the settings were read or restored.
 pub fn pass(app: &App, studio: &Studio) {
     let studio = studio.clone().sane();

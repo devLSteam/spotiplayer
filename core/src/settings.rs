@@ -42,6 +42,8 @@ pub struct Settings {
     pub volume: f32,
     /// The user knows about the account.
     pub welcomed: bool,
+    /// Other devices of the user may work this one.
+    pub remote: bool,
     /// The family of the font; empty for the usual one.
     pub font: String,
     /// The color of buttons, like #1ed760; empty for the usual one.
@@ -99,6 +101,7 @@ impl Default for Settings {
             cache_mb: 500,
             volume: 1.0,
             welcomed: false,
+            remote: false,
             font: String::new(),
             accent: String::new(),
             icon: String::new(),
@@ -167,6 +170,7 @@ mod tests {
             cache_mb: 0,
             volume: 0.5,
             welcomed: true,
+            remote: true,
             font: "Some Font".into(),
             accent: "#4c9dff".into(),
             icon: "night".into(),

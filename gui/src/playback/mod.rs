@@ -176,6 +176,21 @@ pub fn show_tempo(app: &App) {
     tempo::show(app, app.global::<Playback>().get_uri().as_str());
 }
 
+/// The address of the cover of the song.
+pub fn cover_url() -> String {
+    let url = with(|state| state.now.item.as_ref()?.cover_url.clone());
+    url.flatten().unwrap_or_default()
+}
+
+/// Where the song is.
+pub fn position_ms() -> u32 {
+    with(|state| state.position_ms()).unwrap_or_default()
+}
+
+pub fn set_desk(desk: spotiplayer_core::desk::Desk) {
+    with(|state| state.engine.set_desk(desk));
+}
+
 pub fn set_studio(studio: Studio) {
     with(|state| state.engine.set_studio(studio));
 }

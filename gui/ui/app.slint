@@ -5,7 +5,8 @@ import { Backup, Board, Client, Page, Sound, Wishes } from "client.slint";
 import { Cloud, WelcomePage } from "cloud.slint";
 import { CollectionPage } from "collection.slint";
 import { Choices } from "rows.slint";
-import { DownloadList, DownloadsPage } from "downloads.slint";
+import { Desk, DeskPage, PairPage } from "desk.slint";
+import { Away, DownloadList, DownloadsPage } from "downloads.slint";
 import { CreateSheet, Drawer, Prompt, PromptPage } from "drawer.slint";
 import { Avatar, RecentPage } from "entries.slint";
 import { HomePage } from "home.slint";
@@ -20,10 +21,11 @@ import { SearchInput, SearchPage } from "search.slint";
 import { SettingsPage } from "settings.slint";
 import { ActionSheet, Icons, Sheet } from "sheet.slint";
 import { Studio } from "studio.slint";
+import { Update, UpdatePage } from "update.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 
-export { Action, Backup, Board, Client, Cloud, Collection, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Visualizer, Wishes }
+export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Update, Visualizer, Wishes }
 
 enum Menu { none, format, quality }
 
@@ -348,6 +350,15 @@ export component App inherits Window {
             }
             if (back && Sheet.open) {
                 Sheet.close();
+                return accept;
+            }
+            if (back && Cloud.step == 3 && Cloud.back()) { return accept; }
+            if (back && Update.open) {
+                Update.later();
+                return accept;
+            }
+            if (back && Desk.open) {
+                Desk.close();
                 return accept;
             }
             if (back && JamState.open && !Prompt.open) {
@@ -862,6 +873,8 @@ export component App inherits Window {
         if Recap.story: StoryPage { x: 0; y: 0; width: 100%; height: 100%; inset-top: root.safe-area-insets.top; inset-bottom: root.safe-area-insets.bottom; }
         if root.prompt-shown > 0: PromptPage { x: 0; y: 0; width: 100%; height: 100%; shown: root.prompt-shown; keyboard: root.virtual-keyboard-size.height; }
     }
+    if Desk.open: Reveal { x: 0; y: 0; width: root.width; height: root.height; from-y: 80px; DeskPage { inset-top: root.safe-area-insets.top; inset-bottom: root.safe-area-insets.bottom; } }
+    if Desk.own-code != "" && !Playback.mini: PairPage { x: 0; y: 0; width: root.width; height: root.height; }
     if Cloud.step > 0: WelcomePage {
         x: 0;
         y: 0;
@@ -870,8 +883,10 @@ export component App inherits Window {
         signing-in: root.signing-in;
         message: root.message;
         keyboard: root.virtual-keyboard-size.height;
+        inset-top: root.safe-area-insets.top;
         login => { root.message = ""; root.login(); }
         stop => { root.stop(); }
     }
+    if Update.open && Cloud.step == 0 && !Playback.mini: UpdatePage { x: 0; y: 0; width: root.width; height: root.height; }
     if Playback.mini: MiniWindow { x: 0; y: 0; width: root.width; height: root.height; }
 }

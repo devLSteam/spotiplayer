@@ -206,6 +206,17 @@ impl Controller {
         }
     }
 
+    /// Downloads this without showing it. Returns the collection it is in.
+    pub fn download_link(self: &Rc<Self>, app: &App, link: &str) -> i32 {
+        let id = self.new_id();
+        library::add(app, id, link);
+        self.worker
+            .open(id, link.into(), self.limit(), self.token());
+        let c = self.clone();
+        library::when_ready(app, id, move |app| c.download_from(app, id, None));
+        id
+    }
+
     /// Looks up the links; `start` also downloads them.
     pub fn add_links(self: &Rc<Self>, app: &App, text: &str) {
         if jam::invited(self, app, text)

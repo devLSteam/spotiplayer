@@ -7,11 +7,12 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::auth::{unix_now, write_secret};
+use crate::realtime::Way;
 use crate::redirect::{random_text, Challenge, Redirect};
 use crate::{http, Error, Result};
 
@@ -73,6 +74,42 @@ pub struct Cloud {
     path: PathBuf,
     server: String,
     session: Mutex<Option<Session>>,
+}
+
+/// A device of the user that takes orders.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+}
+
+/// Something to download.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Task {
+    pub id: String,
+    pub uri: String,
+    pub title: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    New,
+    Taken,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Sent {
+    pub device: String,
+    pub title: String,
+    pub state: State,
+}
+
+fn read<T: DeserializeOwned>(answer: Value) -> Result<T> {
+    serde_json::from_value(answer)
+        .map_err(|_| Error::Other("unreadable answer of the server".into()))
 }
 
 /// A name for this device that says nothing about it.
@@ -360,6 +397,64 @@ impl Cloud {
         let days = self.call("/rest/v1/rpc/copied_days", Some(&json!({})))?;
         serde_json::from_value(days)
             .map_err(|_| Error::Other("unreadable answer of the server".into()))
+    }
+
+    /// Devices that take orders from the others.
+    pub fn computers(&self) -> Result<Vec<Computer>> {
+        read(self.call(
+            "/rest/v1/devices?select=id,name&name=not.is.null&order=seen_at.desc",
+            None,
+        )?)
+    }
+
+    /// Lets the others work this device under this name, or no longer.
+    pub fn offer(&self, device: &str, name: Option<&str>) -> Result<()> {
+        let body = json!({"device": device, "name": name, "desk": null});
+        self.call("/rest/v1/rpc/offer", Some(&body)).map(drop)
+    }
+
+    /// The way to the channel of the devices of this user.
+    pub fn way(&self) -> Result<Way> {
+        let token = self.token(None)?;
+        let session = self.session();
+        let session = session
+            .as_ref()
+            .ok_or_else(|| Error::SignIn("not signed in".into()))?;
+        Ok(Way {
+            server: format!(
+                "{}/realtime/v1/websocket",
+                self.server.replacen("http", "ws", 1)
+            ),
+            key: KEY.into(),
+            topic: format!("desk:{}", session.user.id),
+            token: Some(token),
+            until: session.expires_at,
+        })
+    }
+
+    /// Asks another device to download this.
+    pub fn send_order(&self, device: &str, uri: &str, title: &str) -> Result<()> {
+        let body = json!({"device": device, "uri": uri, "title": title});
+        self.call("/rest/v1/rpc/send_order", Some(&body)).map(drop)
+    }
+
+    /// Everything this device has to do that is not over.
+    pub fn take_orders(&self, device: &str) -> Result<Vec<Task>> {
+        read(self.call("/rest/v1/rpc/take_orders", Some(&json!({"device": device})))?)
+    }
+
+    pub fn finish_order(&self, id: &str, done: bool) -> Result<()> {
+        let body = json!({"id": id, "done": done});
+        self.call("/rest/v1/rpc/finish_order", Some(&body))
+            .map(drop)
+    }
+
+    /// What all devices were asked for, latest first.
+    pub fn orders(&self) -> Result<Vec<Sent>> {
+        read(self.call(
+            "/rest/v1/orders?select=device,title,state&order=made_at.desc&limit=100",
+            None,
+        )?)
     }
 
     pub fn go_back(&self, day: &str) -> Result<()> {

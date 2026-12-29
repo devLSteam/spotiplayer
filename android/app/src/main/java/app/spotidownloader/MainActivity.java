@@ -586,6 +586,36 @@ public class MainActivity extends NativeActivity {
         }
     }
 
+    /** Hands over a new version of the app, which was already fetched. */
+    public void installUpdate(String path) {
+        new Thread(() -> {
+            File file = new File(path);
+            try {
+                Installer.install(getApplicationContext(), file);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "cannot install the update", e);
+                runOnUiThread(() ->
+                        Toast.makeText(this, R.string.update_failed, Toast.LENGTH_LONG).show());
+            } finally {
+                file.delete();
+            }
+        }).start();
+    }
+
+    private Tilt tilt;
+
+    public void setTilt(String on) {
+        runOnUiThread(() -> {
+            if (tilt == null) {
+                tilt = new Tilt(this);
+            }
+            tilt.set("on".equals(on));
+        });
+    }
+
+    /** From -1 for the left to 1 for the right. */
+    static native void tilted(float tilt);
+
     /** Lets the user choose where a copy of this file goes. */
     public void saveCopy(String path) {
         runOnUiThread(() -> {

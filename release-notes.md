@@ -1,4 +1,12 @@
-Your settings, statistics and audio dramas on all your devices.
+A desk for DJs, and phone and computer work for each other.
+
+## New in 2.6.0
+- DJ desk: a record to scratch, filter, bass, middle and treble, tempo and reverb. Eight effects to hold or tap (echo, flanger, gate, crush, loop, reverse, spinback, brake), loops from 1/8 to 4 beats, marks in the song, jumps by beats, and horn, siren, laser, riser and drop. It is in the menu behind your picture, on phones and computers
+- The phone as the desk for the computer, from any network. Both are paired once with a code that the computer shows, and what they say is encrypted from end to end. Phones also sweep the filter when they are tilted
+- Download on the computer from anywhere: choose it in the menu of a song, album or playlist, and the computer does it with its own pauses and limits as soon as it runs
+- Both need a spotiplayer account and "Control from my other devices" in Settings on the computer, which is off at first
+- Signing up and logging in: one step at a time, after a short tour of what an account can do
+- New versions announce themselves and install with one tap
 
 ## New in 2.5.0
 - spotiplayer account: create one in the app, and settings, statistics, places in audio dramas and episodes, mixes, tempos and what never plays are the same on all your devices. Without one, everything stays on the device

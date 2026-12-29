@@ -31,6 +31,35 @@ It syncs at the start, 15 seconds after a change (statistics: 10 minutes), every
 minutes and when the app is closed. The first change of a day keeps a copy of how it was
 before, for 14 days.
 
+## Devices that work for each other
+
+With "Control from my other devices" a computer takes orders (`gui/src/cloud/orders.rs`).
+The switch belongs to the device and is off at first. Only then does the account know the
+name of the computer.
+
+- Downloads: other devices put them into the table `orders`. The computer asks for them once
+  a minute and downloads with its own settings, pauses and limits. What was not finished when
+  the app was closed starts again with it.
+- The DJ desk: both devices join the channel `desk:<user>` of Supabase Realtime
+  (`core/src/realtime.rs`), from any network. Policies on `realtime.messages` only let the
+  user in. Moves are put together, so that at most about 20 messages a second are sent, and
+  nothing at all while nobody is at the desk, except for the heartbeat of the connection.
+
+### Pairing
+
+Whoever gets into the account must not get to the player, so `core/src/remote.rs` pairs two
+devices once:
+
+1. The phone asks, and the computer shows six digits for two minutes.
+2. Both agree on a key with SPAKE2. Listening does not help to guess the code, and each code
+   can be tried once. After five codes nobody can pair for ten minutes.
+3. Both prove that they have the key and keep it in `partners.json`, which never leaves the
+   device. "Forget paired devices" or signing out removes it.
+
+Each connection has its own keys, made from that one and a random part of both sides.
+Everything is encrypted with ChaCha20-Poly1305 and counted, so nothing works twice. The
+server only sees which devices talk to each other, and when.
+
 ## Setting up the server
 
 - Sign-in with Google, GitHub and others: turn them on under *Authentication > Sign In /

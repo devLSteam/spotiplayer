@@ -1,0 +1,51 @@
+// A new version of the app.
+
+import { Haptics, Feel } from "look.slint";
+import { Label, Pill, Progress, Theme } from "theme.slint";
+
+export global Update {
+    in-out property <bool> open;
+    // Empty if there is nothing new.
+    in property <string> version;
+    in property <[string]> news;
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> problem;
+    callback install();
+    callback later();
+}
+
+export component UpdatePage inherits Rectangle {
+    property <float> shown;
+    animate shown { duration: Theme.fade; }
+    init => { self.shown = 1; }
+    background: #000000.with-alpha(0.7 * root.shown);
+    opacity: root.shown;
+    TouchArea { }
+    Rectangle {
+        width: min(parent.width - 48px, 400px);
+        height: min(parent.height - 48px, card.preferred-height);
+        border-radius: 12px;
+        background: #282828;
+        clip: true;
+        card := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Label { text: "spotiplayer " + Update.version; font-size: 20px; font-weight: 700; }
+            for point in Update.news: HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout { padding-top: 7px; alignment: start; Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.accent; } }
+                Label { text: point; horizontal-stretch: 1; preferred-width: 0px; wrap: word-wrap; }
+            }
+            if Update.problem != "": Label { text: Update.problem; color: Theme.danger; font-size: 13px; }
+            if Update.busy: VerticalLayout { padding-top: 8px; Progress { value: Update.progress; } }
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 8px;
+                alignment: end;
+                Pill { text: Update.busy ? "Cancel" : "Later"; clicked => { Update.later(); } }
+                Pill { text: Update.problem != "" ? "Try again" : "Update"; primary: true; enabled: !Update.busy; clicked => { Haptics.play(Feel.on); Update.install(); } }
+            }
+        }
+    }
+}

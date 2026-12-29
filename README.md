@@ -21,6 +21,8 @@
 - **Sound** studio with slowed, nightcore and reverb, and 3D sound for headphones
 - **Audio dramas** that remember their place
 - **Together** with Spotify Connect, Jam (experimental) and devices that play in time
+- **DJ desk** for this device or, from the phone, for the computer
+- **Account** (optional) that keeps devices the same and lets the computer download for the phone
 - **Statistics** that stay on the device
 - **Android** widgets and Android Auto
 

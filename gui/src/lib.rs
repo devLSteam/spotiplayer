@@ -29,6 +29,7 @@ mod covers;
 mod car;
 #[cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
 mod demo;
+mod desk;
 mod diary;
 mod drama;
 mod jam;
@@ -53,6 +54,7 @@ mod store;
 mod studio;
 mod tempo;
 mod together;
+mod update;
 mod visualizer;
 mod visuals;
 mod widgets;
@@ -126,6 +128,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         wishes::connect(&app, &controller);
         recap::connect(&app, &controller);
         studio::connect(&app, &controller);
+        desk::connect(&app, &controller);
         visualizer::connect(&app, &controller);
         mini::connect(&app);
         menu::connect(&app, &controller);
@@ -137,6 +140,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         look::connect(&app, &controller);
         backup::connect(&app, &controller);
         cloud::connect(&app, &controller);
+        update::connect(&app, &controller);
         playback::start(&app, &controller);
         #[cfg(target_os = "android")]
         {
@@ -181,6 +185,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         }
     }
     cloud::leave(&controller);
+    #[cfg(not(target_os = "android"))]
+    platform::end();
     Ok(())
 }
 

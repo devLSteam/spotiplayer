@@ -2,8 +2,17 @@ import { Haptics } from "look.slint";
 import { Cover, Icon, Label, PageScroll, Pill, Progress, RoundButton, Theme } from "theme.slint";
 import { Track, TrackState } from "types.slint";
 
+export struct Away {
+    title: string,
+    detail: string,
+    failed: bool,
+}
+
 // Everything that is running, waiting or has failed.
 export global DownloadList {
+    // What other devices download.
+    in property <[Away]> away;
+    callback look();
     in property <[Track]> tracks;
     // There are more than the page lists.
     in property <int> hidden;
@@ -48,6 +57,7 @@ export component DownloadsPage inherits PageScroll {
     callback stop();
     callback retry-all();
     callback retry(int);
+    init => { DownloadList.look(); }
     content-width: self.visible-width;
     VerticalLayout {
         width: root.visible-width;
@@ -84,10 +94,18 @@ export component DownloadsPage inherits PageScroll {
             retry => { root.retry(track.id); }
         }
         if DownloadList.hidden > 0: Label { text: "and " + DownloadList.hidden + " more"; color: Theme.muted; }
-        if DownloadList.tracks.length == 0: Label {
+        if DownloadList.tracks.length == 0 && DownloadList.away.length == 0: Label {
             text: "No downloads";
             color: Theme.muted;
             wrap: word-wrap;
+        }
+        if DownloadList.away.length > 0: Label { height: 40px; text: "On other devices"; font-size: 18px; font-weight: 700; }
+        for away in DownloadList.away: VerticalLayout {
+            height: 52px;
+            alignment: center;
+            spacing: 2px;
+            Label { text: away.title; font-size: 16px; }
+            Label { text: away.detail; font-size: 13px; color: away.failed ? Theme.error : Theme.muted; }
         }
     }
 }

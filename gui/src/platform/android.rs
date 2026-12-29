@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -541,6 +542,47 @@ pub fn haptic(feel: crate::Feel, strength: u32) {
     if let Err(e) = call_with_text("haptic", Some(&format!("{feel:?} {strength}"))) {
         log::warn!("no haptic feedback: {e}");
     }
+}
+
+/// The name of the file with a new version, and where it goes until then.
+pub fn update_file() -> Option<(&'static str, PathBuf)> {
+    let name = "spotiplayer-android-arm64.apk";
+    Some((name, cache_dir().join("update.apk")))
+}
+
+/// Lets the system ask the user about it.
+pub fn install_update(file: &Path) -> Result<()> {
+    call_with_text("installUpdate", Some(&file.to_string_lossy()))
+        .map_err(spotiplayer_core::Error::Other)
+}
+
+/// Left if the app was ended before the system had it.
+pub fn after_update() {
+    let _ = std::fs::remove_file(cache_dir().join("update.apk"));
+}
+
+/// Watches how the phone is held, and keeps the screen on meanwhile.
+pub fn set_tilt(on: bool) {
+    TILT.store(0f32.to_bits(), Ordering::Relaxed);
+    if let Err(e) = call_with_text("setTilt", Some(if on { "on" } else { "off" })) {
+        log::warn!("cannot tell how the phone is held: {e}");
+    }
+}
+
+/// From -1 for the left to 1 for the right.
+pub fn tilt() -> f32 {
+    f32::from_bits(TILT.load(Ordering::Relaxed))
+}
+
+static TILT: AtomicU32 = AtomicU32::new(0);
+
+#[no_mangle]
+extern "system" fn Java_app_spotidownloader_MainActivity_tilted(
+    _env: JNIEnv,
+    _class: JClass,
+    tilt: f32,
+) {
+    TILT.store(tilt.to_bits(), Ordering::Relaxed);
 }
 
 /// Lets a beat be felt. `strength` is from 0 to 1.

@@ -1,0 +1,472 @@
+// The desk of a DJ, for this device or another one.
+
+import { Feel, Haptics } from "look.slint";
+import { Icon, Label, Pill, RoundButton, Slider, Spinner, Theme } from "theme.slint";
+import { SettingRow } from "studio.slint";
+
+export global Desk {
+    in-out property <bool> open;
+    in property <[string]> targets;
+    in property <int> target;
+    in property <bool> connecting;
+    in property <string> problem;
+    in property <string> title;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> playing;
+    // To the left it takes away the treble, to the right the bass.
+    in property <float> filter;
+    // From 0 to 1; as loud as usual at two thirds.
+    in property <float> bass: 0.667;
+    in property <float> middle: 0.667;
+    in property <float> treble: 0.667;
+    // How much the filter whistles.
+    in property <float> sharp;
+    in property <[bool]> pads;
+    // Marks of the song that are set.
+    in property <[bool]> cues;
+    // How long loops are, as a place in the row.
+    in property <int> beats;
+    // A finger is on something that is not to be scrolled.
+    in-out property <bool> touched;
+    // The other device shows a code, which has to be entered here.
+    in-out property <bool> asks-code;
+    in property <bool> wrong-code;
+    // Shown here for a device that wants to pair.
+    in property <string> own-code;
+    in property <string> guest;
+    in property <float> tempo: 1;
+    in property <float> reverb;
+    in property <bool> slowed;
+    in property <bool> can-tilt;
+    in property <bool> tilting;
+
+    callback show();
+    callback close();
+    callback choose(int);
+    callback set-filter(float, float);
+    callback set-part(int, float);
+    callback toggle-part(int);
+    // A finger is on a pad, or no longer.
+    callback hold(int, bool);
+    // How far a hand moved the record, in seconds.
+    callback scratch(float);
+    callback let-go();
+    callback choose-beats(int);
+    callback fire(int);
+    callback cue(int);
+    callback forget-cue(int);
+    callback jump(int);
+    callback enter-code(string);
+    callback refuse();
+    callback set-tempo(float);
+    callback set-reverb(float);
+    callback toggle-slowed();
+    callback toggle();
+    callback next();
+    callback previous();
+    callback echo-out();
+    callback toggle-tilt();
+    callback feel-tilt();
+}
+
+component Filter inherits Rectangle {
+    out property <bool> dragging: touch.pressed;
+    property <float> value: touch.pressed ? root.wanted : Desk.filter;
+    property <float> wanted: clamp(touch.mouse-x / touch.width, 0, 1) * 2 - 1;
+    // The upper half makes it sharper.
+    property <float> sharp: clamp(1 - 2 * touch.mouse-y / touch.height, 0, 1);
+    property <float> peak: touch.pressed ? root.sharp : Desk.sharp;
+    property <bool> resting: abs(root.value) < 0.06;
+    changed resting => { if (touch.pressed) { Haptics.play(Feel.step); } }
+    border-radius: 12px;
+    background: #242424;
+    clip: true;
+    accessible-role: slider;
+    accessible-label: "Filter";
+    accessible-value: round(Desk.filter * 100);
+    accessible-value-minimum: -100;
+    accessible-value-maximum: 100;
+    accessible-action-increment => { Desk.set-filter(min(1, Desk.filter + 0.1), Desk.sharp); }
+    accessible-action-decrement => { Desk.set-filter(max(-1, Desk.filter - 0.1), Desk.sharp); }
+    Rectangle {
+        x: root.value < 0 ? root.width * (1 + root.value) / 2 : root.width / 2;
+        width: root.width * abs(root.value) / 2;
+        background: Theme.accent.with-alpha(0.35);
+    }
+    Rectangle { width: 1px; background: #ffffff33; }
+    Label { x: 14px; y: 10px; height: 24px; text: "Filter"; font-weight: 700; }
+    Rectangle {
+        x: clamp(root.width * (1 + root.value) / 2 - 3px, 0px, root.width - 6px);
+        width: 6px;
+        border-radius: 3px;
+        background: root.resting ? #ffffff : Theme.accent;
+    }
+    if !root.resting: Rectangle {
+        x: clamp(root.width * (1 + root.value) / 2 - 11px, 0px, root.width - 22px);
+        y: clamp(root.height * (1 - root.peak) / 2 - 11px, 0px, root.height - 22px);
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: ew-resize;
+        moved => { if (self.pressed) { Desk.set-filter(root.wanted, root.sharp); } }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { Haptics.play(Feel.step); Desk.set-filter(root.wanted, root.sharp); }
+        }
+        double-clicked => { Haptics.play(Feel.off); Desk.set-filter(0, 0); }
+    }
+}
+
+component Fader inherits VerticalLayout {
+    in property <string> name;
+    in property <int> part;
+    in property <float> value;
+    out property <bool> dragging: touch.pressed;
+    property <float> wanted: clamp(1 - (touch.mouse-y - 10px) / (touch.height - 20px), 0, 1);
+    property <float> shown: touch.pressed ? root.wanted : root.value;
+    property <bool> usual: abs(root.shown - 0.667) < 0.04;
+    changed usual => { if (touch.pressed) { Haptics.play(Feel.step); } }
+    spacing: 8px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    Rectangle {
+        height: 148px;
+        border-radius: 12px;
+        background: #242424;
+        accessible-role: slider;
+        accessible-label: root.name;
+        accessible-value: round(root.value * 150);
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 150;
+        accessible-action-increment => { Desk.set-part(root.part, min(1, root.value + 0.1)); }
+        accessible-action-decrement => { Desk.set-part(root.part, max(0, root.value - 0.1)); }
+        property <length> way: self.height - 20px;
+        Rectangle { y: 10px + parent.way / 3; width: 28px; height: 1px; background: #ffffff4d; }
+        Rectangle { y: 10px; width: 4px; height: parent.way; border-radius: 2px; background: #ffffff33; }
+        Rectangle { y: 10px + parent.way * (1 - root.shown); width: 4px; height: parent.way * root.shown; border-radius: 2px; background: Theme.accent; }
+        Rectangle { y: 10px + parent.way * (1 - root.shown) - 6px; width: 40px; height: 12px; border-radius: 6px; background: #ffffff; }
+        touch := TouchArea {
+            mouse-cursor: ns-resize;
+            moved => { if (self.pressed) { Desk.set-part(root.part, root.wanted); } }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { Haptics.play(Feel.step); Desk.set-part(root.part, root.wanted); }
+            }
+        }
+    }
+    // Takes this part away, and brings it back.
+    Rectangle {
+        height: 40px;
+        border-radius: 8px;
+        background: root.value == 0 ? Theme.danger : kill.pressed ? #3d3d3d : #2a2a2a;
+        accessible-role: switch;
+        accessible-label: root.name;
+        accessible-checked: root.value > 0;
+        accessible-action-default => { Desk.toggle-part(root.part); }
+        Label { width: 100%; text: root.name; font-weight: 700; color: root.value == 0 ? #000000 : Theme.text; horizontal-alignment: center; }
+        kill := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.value == 0 ? Feel.on : Feel.off); Desk.toggle-part(root.part); } }
+    }
+}
+
+// Does something as soon as a finger is there, and until it is gone.
+component Pad inherits Rectangle {
+    in property <string> name;
+    in property <bool> on;
+    in property <bool> small;
+    callback down();
+    callback up();
+    height: root.small ? 48px : 60px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    border-radius: root.small ? 10px : 12px;
+    background: root.on ? Theme.accent : touch.pressed ? #4a4a4a : #2a2a2a;
+    accessible-role: switch;
+    accessible-label: root.name;
+    accessible-checked: root.on;
+    accessible-action-default => { root.down(); root.up(); }
+    Label { width: 100%; text: root.name; font-size: root.small ? 14px : 15px; font-weight: 700; color: root.on ? #000000 : Theme.text; horizontal-alignment: center; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { Desk.touched = true; Haptics.play(Feel.on); root.down(); }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { Desk.touched = false; root.up(); }
+        }
+    }
+}
+
+// Turns with the song, and can be held, pushed and pulled.
+component Record inherits Rectangle {
+    // One turn of a record with 33 1/3 turns a minute.
+    property <float> round: 1.8;
+    property <angle> spun: Desk.playing ? mod(animation-tick(), 1800ms) / 1800ms * 360deg : 0deg;
+    property <angle> grabbed;
+    property <angle> before;
+    property <angle> pulled;
+    property <angle> shown: touch.pressed ? root.grabbed + root.pulled : root.spun;
+    pure function finger() -> angle { return atan2((touch.mouse-y - root.height / 2) / 1px, (touch.mouse-x - root.width / 2) / 1px); }
+    width: 148px;
+    height: 148px;
+    border-radius: self.width / 2;
+    background: touch.pressed ? #333333 : #242424;
+    animate background { duration: Theme.fade; }
+    accessible-role: button;
+    accessible-label: "Record";
+    Image { width: 100%; height: 100%; source: @image-url("icons/platter.svg"); transform-rotation: root.shown; }
+    Rectangle {
+        width: 126px;
+        height: 126px;
+        border-radius: 63px;
+        clip: true;
+        background: #333333;
+        if Desk.cover.width == 0: Icon { source: @image-url("icons/music.svg"); tint: Theme.muted; width: 44px; height: 44px; transform-rotation: root.shown; }
+        if Desk.cover.width > 0: Image { width: 100%; height: 100%; source: Desk.cover; image-fit: cover; transform-rotation: root.shown; }
+        // The hole in the middle.
+        Rectangle { width: 14px; height: 14px; border-radius: 7px; background: #121212; }
+    }
+    touch := TouchArea {
+        mouse-cursor: self.pressed ? grabbing : grab;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                Desk.touched = true;
+                Haptics.play(Feel.on);
+                root.grabbed = root.spun;
+                root.before = root.finger();
+                root.pulled = 0deg;
+                Desk.scratch(0);
+            }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { Desk.touched = false; Desk.let-go(); }
+        }
+        moved => {
+            if (self.pressed) {
+                // The short way round.
+                root.pulled += mod(root.finger() - root.before + 540deg, 360deg) - 180deg;
+                root.before = root.finger();
+                Desk.scratch(root.pulled / 360deg * root.round);
+            }
+        }
+    }
+}
+
+// Goes to a mark, or sets it. A long touch takes it away.
+component Cue inherits Pad {
+    in property <int> index;
+    property <bool> long;
+    small: true;
+    name: ["A", "B", "C", "D"][root.index];
+    on: Desk.cues[root.index];
+    down => { root.long = false; held.running = root.on; if (root.on) { return; } Desk.cue(root.index); root.long = true; }
+    up => { held.running = false; if (!root.long) { Desk.cue(root.index); } }
+    held := Timer {
+        interval: 600ms;
+        running: false;
+        triggered => { self.running = false; root.long = true; Haptics.play(Feel.off); Desk.forget-cue(root.index); }
+    }
+}
+
+// The computer shows six digits, which prove that the user is there, too.
+component Code inherits VerticalLayout {
+    spacing: 16px;
+    padding-top: 32px;
+    alignment: start;
+    Label { text: "Enter the code from the computer"; font-size: 20px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+    Rectangle {
+        height: 60px;
+        input := TextInput {
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            input-type: number;
+            single-line: true;
+            edited => { if (self.text.character-count >= 6 && !Desk.connecting) { Desk.enter-code(self.text); } }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+            for i in 6: Rectangle {
+                width: 44px;
+                border-radius: 8px;
+                background: Theme.field;
+                border-width: 2px;
+                border-color: Desk.wrong-code ? Theme.danger : i == input.text.character-count && input.has-focus ? Theme.text : #3a3a3a;
+                // Each box shows its own digit.
+                property <int> all: input.text.character-count > 6 ? 0 : input.text.to-float();
+                property <int> behind: input.text.character-count - 1 - i;
+                Label { width: 100%; text: parent.behind >= 0 ? mod(floor(parent.all / pow(10, parent.behind)), 10) : ""; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
+            }
+        }
+        TouchArea { clicked => { input.focus(); } }
+    }
+    if Desk.wrong-code: Label { text: "Wrong code. The computer shows a new one."; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+    if Desk.connecting: HorizontalLayout { alignment: center; Spinner { } }
+    init => { input.focus(); }
+    property <bool> wrong: Desk.wrong-code;
+    changed wrong => { if (root.wrong) { input.text = ""; input.focus(); } }
+}
+
+// Shown on the device that is to be worked.
+export component PairPage inherits Rectangle {
+    background: #000000b3;
+    TouchArea { }
+    Rectangle {
+        width: min(parent.width - 48px, 400px);
+        height: card.preferred-height;
+        border-radius: 12px;
+        background: #282828;
+        card := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            Label { text: Desk.guest + " wants to work this player"; font-size: 18px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+            Label { text: Desk.own-code; font-size: 44px; font-weight: 900; letter-spacing: 4px; horizontal-alignment: center; }
+            Label { text: "Only enter this code on your own device."; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+            HorizontalLayout { alignment: center; Pill { text: "Refuse"; clicked => { Desk.refuse(); } } }
+        }
+    }
+}
+
+export component DeskPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    property <bool> wide: root.width >= 720px;
+    property <length> side: root.wide ? 32px : 20px;
+    property <length> gap: 24px;
+    property <length> room: min(root.width - 2 * root.side, root.wide ? 960px : 520px);
+    property <length> column: root.wide ? (root.room - root.gap) / 2 : root.room;
+    property <length> left: (root.width - root.room) / 2;
+    background: Theme.background;
+    TouchArea { }
+    Timer { interval: 33ms; running: Desk.tilting; triggered => { Desk.feel-tilt(); } }
+    HorizontalLayout {
+        y: root.inset-top;
+        height: 56px;
+        padding-left: 12px;
+        padding-right: 60px;
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { Desk.close(); } } }
+        Label { text: "DJ desk"; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+    }
+    Flickable {
+        // Everything here is pulled in all directions.
+        interactive: !filter.dragging && !bass.dragging && !middle.dragging && !treble.dragging && !tempo.dragging && !reverb.dragging && !Desk.touched;
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: root.height - self.y;
+        content-width: self.width;
+        content-height: root.wide ? top.height + max(one.height, two.height) + root.gap + root.inset-bottom + 24px : top.height + one.height + two.height + 2 * root.gap + root.inset-bottom + 24px;
+        top := VerticalLayout {
+            x: root.left;
+            y: 0px;
+            width: root.room;
+            height: self.preferred-height;
+            spacing: 12px;
+            if Desk.targets.length > 1: Rectangle {
+                height: 40px;
+                Flickable {
+                    content-width: targets.preferred-width;
+                    content-height: self.height;
+                    targets := HorizontalLayout {
+                        spacing: 8px;
+                        for name[i] in Desk.targets: Pill { text: name; selected: Desk.target == i; clicked => { Desk.choose(i); } }
+                    }
+                }
+            }
+            if Desk.problem != "": Label { text: Desk.problem; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+            if Desk.asks-code: Code { }
+            if !Desk.asks-code: HorizontalLayout {
+                height: 56px;
+                spacing: 4px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    Label { text: Desk.connecting ? "Connecting…" : Desk.title != "" ? Desk.title : "Nothing is playing"; font-size: 18px; font-weight: 700; }
+                    if Desk.artist != "": Label { text: Desk.artist; color: Theme.muted; font-size: 13px; }
+                }
+                VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/skip-back.svg"); label: "Previous"; tint: Theme.text; clicked => { Desk.previous(); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: Desk.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); icon-size: 28px; label: Desk.playing ? "Pause" : "Play"; tint: Theme.text; clicked => { Desk.toggle(); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/skip-forward.svg"); label: "Next"; tint: Theme.text; clicked => { Desk.next(); } } }
+            }
+        }
+        one := VerticalLayout {
+            visible: !Desk.asks-code;
+            x: root.left;
+            y: top.height + root.gap / 2;
+            width: root.column;
+            height: self.preferred-height;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                Record { }
+                filter := Filter { height: 148px; }
+            }
+            for row in 2: HorizontalLayout {
+                spacing: 8px;
+                for name[i] in row == 0 ? ["Echo", "Flanger", "Gate", "Crush"] : ["Loop", "Reverse", "Spin", "Brake"]: Pad {
+                    name: name;
+                    on: Desk.pads[row * 4 + i];
+                    down => { Desk.hold(row * 4 + i, true); }
+                    up => { Desk.hold(row * 4 + i, false); }
+                }
+            }
+            HorizontalLayout {
+                height: 36px;
+                spacing: 6px;
+                for name[i] in ["1/8", "1/4", "1/2", "1", "2", "4"]: Rectangle {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    border-radius: 18px;
+                    background: Desk.beats == i ? #ffffff : transparent;
+                    border-width: Desk.beats == i ? 0px : 1px;
+                    border-color: #4d4d4d;
+                    accessible-role: button;
+                    accessible-label: name + " beats";
+                    accessible-action-default => { Desk.choose-beats(i); }
+                    Label { width: 100%; text: name; font-size: 13px; font-weight: 700; color: Desk.beats == i ? #000000 : Theme.text; horizontal-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Desk.choose-beats(i); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Pad { small: true; name: "− 4"; down => { Desk.jump(-4); } }
+                for i in 4: Cue { index: i; }
+                Pad { small: true; name: "+ 4"; down => { Desk.jump(4); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                for name[i] in ["Horn", "Siren", "Laser", "Riser", "Drop"]: Pad { small: true; name: name; down => { Desk.fire(i); } }
+            }
+        }
+        two := VerticalLayout {
+            visible: !Desk.asks-code;
+            x: root.wide ? root.left + root.column + root.gap : root.left;
+            y: root.wide ? one.y : one.y + one.height + root.gap;
+            width: root.column;
+            height: self.preferred-height;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 8px;
+                bass := Fader { name: "Bass"; part: 0; value: Desk.bass; }
+                middle := Fader { name: "Mid"; part: 1; value: Desk.middle; }
+                treble := Fader { name: "Treble"; part: 2; value: Desk.treble; }
+            }
+            SettingRow {
+                name: "Tempo";
+                text: round((tempo.dragging ? 0.5 + tempo.dragged : Desk.tempo) * 100) + " %";
+                tempo := Slider { label: "Tempo"; live: true; value: Desk.tempo - 0.5; changed-to(value) => { Desk.set-tempo(0.5 + value); } }
+            }
+            SettingRow {
+                name: "Reverb";
+                text: round((reverb.dragging ? reverb.dragged : Desk.reverb) * 100) + " %";
+                reverb := Slider { label: "Reverb"; live: true; value: Desk.reverb; changed-to(value) => { Desk.set-reverb(value); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Pill { text: "Echo into next"; icon: @image-url("icons/skip-forward.svg"); has-icon: true; clicked => { Desk.echo-out(); } }
+                if Desk.can-tilt: Pill { text: "Tilt"; icon: @image-url("icons/smartphone.svg"); has-icon: true; selected: Desk.tilting; clicked => { Desk.toggle-tilt(); } }
+            }
+            HorizontalLayout { alignment: start; Pill { text: "Slowed + Reverb"; selected: Desk.slowed; clicked => { Desk.toggle-slowed(); } } }
+        }
+    }
+}

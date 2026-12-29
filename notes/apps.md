@@ -87,3 +87,18 @@ playback client, `streaming` scope). Tokens are cached in
 `%APPDATA%\spotidownloader\tokens.json` (`~/spotidownloader/tokens.json` on
 Linux) and refreshed automatically; use
 `--login` to sign in again from scratch.
+
+## Updates
+
+`gui/src/update.rs` asks GitLab for the latest release 8 seconds after the start and every
+12 hours, and sends nothing but the question. "Later" lasts a day.
+
+- Windows and the AppImage: the file is fetched next to the program, takes its place and
+  starts. Windows keeps the old one as `.old` until the next start.
+- Android: the system installs the APK, asks the user, and refuses one with another key. The
+  first time it wants to know whether the app may install anything.
+- Programs that somebody built themselves open the page of the release.
+
+Files have to keep their names in the release and lie in the package `spotiplayer` with the
+number of the version. The release has to be published last. The popup shows the points below
+the first `##` of its notes, up to the first colon or full stop.

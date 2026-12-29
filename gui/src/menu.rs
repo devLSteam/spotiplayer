@@ -88,6 +88,9 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         let Some(app) = c.app.upgrade() else { return };
         app.global::<Sheet>().set_open(false);
         let target = TARGET.with_borrow(Clone::clone);
+        if let Some(device) = action.strip_prefix(AWAY) {
+            return send_away(&c, &app, &target, device);
+        }
         match target {
             Target::None => {}
             Target::Track(row, item) => for_track(&c, &app, row, &item, &action),
@@ -132,12 +135,30 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     });
 }
 
+/// Before the device that is to download something.
+const AWAY: &str = "away:";
+
 const IN_TIME: &str = "Play in time with other devices (beta)";
 
 #[derive(Default)]
 pub struct Menu(Vec<Action>);
 
 impl Menu {
+    /// Other devices that can download this.
+    fn add_away(&mut self, icons: &Icons, uri: &str) {
+        if !cloud::orders::can_send(uri) {
+            return;
+        }
+        for computer in cloud::orders::computers().into_iter().take(3) {
+            let text = format!("Download on {}", computer.name);
+            self.add(
+                &format!("{AWAY}{}", computer.id),
+                icons.get_computer(),
+                &text,
+            );
+        }
+    }
+
     pub fn add(&mut self, id: &str, icon: slint::Image, text: &str) {
         self.0.push(Action {
             active: false,
@@ -249,6 +270,7 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
                 menu.add("download", icons.get_download(), &text);
             }
         }
+        menu.add_away(&icons, &item.uri);
     } else {
         let text = match app.global::<crate::Visualizer>().get_on() {
             true => "Turn off visualizer",
@@ -299,6 +321,19 @@ fn may_edit(list: &Collection) -> bool {
 fn open_editable(app: &App, row: Option<i32>) -> bool {
     let list = row.and_then(library::owner_of).and_then(library::find);
     list.is_some_and(|list| list.id == app.get_open().id && may_edit(&list))
+}
+
+fn send_away(c: &Rc<Controller>, app: &App, target: &Target, device: &str) {
+    let (uri, title) = match target {
+        Target::Track(_, item) => (item.uri.clone(), item.title.clone()),
+        Target::Entry(entry) => (entry.uri.clone(), entry.title.clone()),
+        Target::Collection(id) => match library::find(*id) {
+            Some(list) => (list.uri.into(), list.title.into()),
+            None => return,
+        },
+        _ => return,
+    };
+    cloud::orders::send(c, app, device, &uri, &title);
 }
 
 pub fn enqueue(app: &App, items: Vec<Item>) {
@@ -698,6 +733,7 @@ fn for_anything(app: &App, entry: Entry) {
     if entry.kind == Kind::Artist {
         menu.add("all", icons.get_download(), "Show all songs to download");
     }
+    menu.add_away(&icons, &entry.uri);
     if entry.kind == Kind::Artist {
         if wishes::is_blocked(&entry.uri) {
             menu.add("allow", icons.get_block(), "Play this artist again");
@@ -950,6 +986,7 @@ fn collection_menu(app: &App, id: i32) {
     if !collection.done && opened {
         menu.add("select", icons.get_select(), "Select songs to download");
     }
+    menu.add_away(&icons, uri);
     if matches!(collection.kind.as_str(), "Playlist" | "Podcast" | "Artist") && !uri.is_empty() {
         menu.add(
             "follow",

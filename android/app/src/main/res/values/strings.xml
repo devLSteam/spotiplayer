@@ -14,4 +14,5 @@
     <string name="widget_idle">Tap to open</string>
     <string name="open_on_phone">Open spotiplayer on your phone once</string>
     <string name="queue">Queue</string>
+    <string name="update_failed">The update could not be installed</string>
 </resources>

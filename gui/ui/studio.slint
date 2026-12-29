@@ -99,7 +99,7 @@ export component Glow inherits Rectangle {
     }
 }
 
-component Row inherits VerticalLayout {
+export component SettingRow inherits VerticalLayout {
     in property <string> name;
     in property <string> text;
     spacing: 0px;
@@ -195,19 +195,19 @@ export component StudioPage inherits Rectangle {
                     }
                 }
             }
-            Row {
+            SettingRow {
                 name: "Tempo";
                 text: round((tempo.dragging ? 0.5 + tempo.dragged : Studio.tempo) * 100) + " %";
                 tempo := Slider { label: "Tempo"; live: true; value: Studio.tempo - 0.5; changed-to(value) => { Studio.set-tempo(0.5 + value); } }
             }
-            Row {
+            SettingRow {
                 name: "Pitch";
                 text: (Studio.pitch > 0 ? "+" : "") + round(Studio.pitch * 10) / 10 + " semitones";
                 opacity: Studio.linked ? 0.45 : 1;
                 pitch := Slider { label: "Pitch"; live: true; value: (Studio.pitch + 8) / 16; changed-to(value) => { Studio.set-pitch(value * 16 - 8); } }
             }
             Toggle { text: "Link pitch to tempo"; checked: Studio.linked; toggled => { Studio.toggle-linked(); } }
-            Row {
+            SettingRow {
                 name: "Reverb";
                 text: round(Studio.reverb * 100) + " %";
                 reverb := Slider { label: "Reverb"; live: true; value: Studio.reverb; changed-to(value) => { Studio.set-reverb(value); } }
@@ -262,7 +262,7 @@ export component AroundPage inherits Rectangle {
         HorizontalLayout {
             padding-left: 24px;
             padding-right: 24px;
-            Row {
+            SettingRow {
                 name: "Speed";
                 opacity: Studio.way == 4 ? 0.45 : 1;
                 text: (Studio.turns < 0 ? "← " : Studio.turns > 0 ? "→ " : "") + abs(round(Studio.turns)) + " / min";
@@ -272,7 +272,7 @@ export component AroundPage inherits Rectangle {
         HorizontalLayout {
             padding-left: 24px;
             padding-right: 24px;
-            Row {
+            SettingRow {
                 name: "Size";
                 text: round(Studio.width * 100) + " %";
                 Slider { label: "Size"; live: true; value: Studio.width; changed-to(value) => { Studio.set-width(value); } }

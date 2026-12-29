@@ -1,8 +1,9 @@
 // The account of spotiplayer, and the first start.
 
 import { DrawerRow } from "drawer.slint";
+import { Feel, Haptics } from "look.slint";
 import { Sheet } from "sheet.slint";
-import { Field, Icon, Label, Pill, RoundButton, Theme } from "theme.slint";
+import { Field, Icon, Label, Pill, RoundButton, Spinner, Theme, Toggle } from "theme.slint";
 
 export global Cloud {
     // 1 asks for Spotify, 2 shows what an account is good for, 3 asks for it,
@@ -24,6 +25,33 @@ export global Cloud {
     // Shown until the user has seen it.
     in-out property <string> recovery-code;
 
+    // Where the sign-in is: 0 how, 1 address, 2 password, 3 recovery code,
+    // 4 new password.
+    in-out property <int> place;
+    in-out property <bool> new;
+    // Opened from the settings, not by the first start.
+    in-out property <bool> asked;
+    public function begin(new: bool) {
+        self.new = new;
+        self.place = 0;
+        self.asked = true;
+        self.step = 3;
+        self.show-ways();
+    }
+    // One step back. False if there is none.
+    public function back() -> bool {
+        if (self.busy || self.recovery-code != "") { return true; }
+        if (self.place > 0) {
+            self.place = self.place == 3 ? 2 : self.place - 1;
+            self.clear();
+            return true;
+        }
+        if (self.asked) { self.step = 0; return true; }
+        return false;
+    }
+    // Takes the last problem away.
+    callback clear();
+
     pure callback is-address(string) -> bool;
     callback show-ways();
     callback sign-in(int);
@@ -39,6 +67,11 @@ export global Cloud {
     callback sign-out();
     callback delete();
     callback ask-days();
+    // Computers can be worked by the other devices.
+    in property <bool> can-offer;
+    in property <bool> offered;
+    callback toggle-offer();
+    callback forget-partners();
 }
 
 component Problem inherits Label {
@@ -48,83 +81,170 @@ component Problem inherits Label {
     wrap: word-wrap;
 }
 
-export component SignIn inherits VerticalLayout {
-    spacing: 12px;
+// As wide as the page, and shows when it takes a moment.
+component BigButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> colored;
+    in property <bool> primary: true;
+    in property <bool> busy;
+    in property <bool> enabled: true;
+    callback clicked();
+    property <bool> dull: !root.enabled && !root.busy;
+    property <color> ink: root.dull ? #8a8a8a : root.primary ? #000000 : Theme.text;
+    height: 48px;
+    border-radius: 24px;
+    background: root.dull ? #2a2a2a : root.primary ? (touch.has-hover ? #3be477 : Theme.accent) : touch.has-hover ? #ffffff14 : transparent;
+    border-width: root.primary ? 0px : 1px;
+    border-color: #727272;
+    animate background { duration: Theme.fade; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    if root.has-icon && !root.busy: Rectangle {
+        x: 20px;
+        width: 20px;
+        if root.colored: Image { source: root.icon; width: 20px; height: 20px; }
+        if !root.colored: Icon { source: root.icon; tint: root.ink; width: 20px; height: 20px; }
+    }
+    if !root.busy: Label { width: 100%; text: root.text; color: root.ink; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
+    if root.busy: Spinner { tint: root.ink; }
+    touch := TouchArea { enabled: root.enabled && !root.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+component TextButton inherits Rectangle {
+    in property <string> before;
+    in property <string> text;
+    callback clicked();
+    height: 40px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        if root.before != "": Label { text: root.before; color: Theme.muted; font-size: 14px; }
+        Label { text: root.text; font-size: 14px; font-weight: 700; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+component PasswordField inherits Rectangle {
+    in-out property <string> text <=> field.text;
+    in property <string> placeholder: "Password";
+    callback accepted();
+    property <bool> seen;
+    public function take-focus() { field.take-focus(); }
+    height: 48px;
+    field := Field {
+        height: 48px;
+        placeholder: root.placeholder;
+        room: 48px;
+        input-type: root.seen ? InputType.text : InputType.password;
+        accepted => { root.accepted(); }
+    }
+    RoundButton { x: parent.width - 46px; icon: @image-url("icons/eye.svg"); label: "Show password"; tint: root.seen ? Theme.text : Theme.muted; clicked => { root.seen = !root.seen; } }
+}
+
+component Title inherits Label {
+    font-size: 26px;
+    font-weight: 900;
+    wrap: word-wrap;
+}
+
+// One question at a time.
+component SignIn inherits VerticalLayout {
+    spacing: 16px;
     alignment: start;
     init => { Cloud.show-ways(); }
-    property <string> address;
-    property <string> password;
-    property <string> code;
-    property <bool> forgot;
-    property <bool> asks: !Cloud.waiting && Cloud.password-on && Cloud.is-address(root.address);
-    property <bool> ready: !Cloud.busy && root.password.character-count >= 8;
-    if Cloud.waiting: HorizontalLayout {
-        spacing: 12px;
-        Label { text: "Continue in your browser…"; color: Theme.muted; horizontal-stretch: 1; }
-        Pill { text: "Cancel"; clicked => { Cloud.cancel(); } }
+    in-out property <string> address;
+    in-out property <string> password;
+    in-out property <string> code;
+    property <bool> long-enough: root.password.character-count >= 8;
+    function enter() {
+        if (Cloud.busy || (Cloud.new || Cloud.place == 4 ? !root.long-enough : root.password == "")) { return; }
+        if (Cloud.place == 4) { Cloud.recover(root.address, root.code, root.password); }
+        else if (Cloud.new) { Cloud.create-account(root.address, root.password); }
+        else { Cloud.enter-password(root.address, root.password); }
     }
-    if !Cloud.waiting && !root.forgot: VerticalLayout {
-        spacing: 4px;
-        for provider[i] in Cloud.providers: Pill {
-            text: "Continue with " + provider;
+    if Cloud.waiting: VerticalLayout {
+        spacing: 20px;
+        HorizontalLayout { alignment: center; Spinner { width: 40px; height: 40px; tint: Theme.accent; } }
+        Title { text: "Continue in your browser"; horizontal-alignment: center; }
+        TextButton { text: "Cancel"; clicked => { Cloud.cancel(); } }
+    }
+    if !Cloud.waiting && Cloud.place == 0: VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 56px; height: 56px; } }
+        Title { text: Cloud.new ? "Sign up for spotiplayer" : "Log in to spotiplayer"; horizontal-alignment: center; }
+        Rectangle { height: 8px; }
+        if Cloud.providers.length == 0 && !Cloud.password-on && Cloud.problem == "": HorizontalLayout { alignment: center; Spinner { } }
+        if Cloud.password-on: BigButton {
+            text: "Continue with e-mail";
+            icon: @image-url("icons/mail.svg");
             has-icon: true;
-            colored: true;
+            clicked => { Cloud.clear(); Cloud.place = 1; }
+        }
+        for provider[i] in Cloud.providers: BigButton {
+            text: "Continue with " + provider;
+            primary: false;
+            has-icon: true;
+            colored: provider != "GitHub" && provider != "Apple";
             icon: provider == "Google" ? @image-url("icons/brand-google.svg")
                 : provider == "GitHub" ? @image-url("icons/brand-github.svg")
                 : provider == "GitLab" ? @image-url("icons/brand-gitlab.svg")
                 : provider == "Discord" ? @image-url("icons/brand-discord.svg")
                 : @image-url("icons/brand-apple.svg");
-            primary: true;
-            enabled: !Cloud.busy;
             clicked => { Cloud.sign-in(i); }
         }
-    }
-    if !Cloud.waiting && Cloud.password-on: Field {
-        placeholder: "E-mail address";
-        text: root.address;
-        edited(text) => { root.address = text; }
-    }
-    if root.asks && root.forgot: Field {
-        placeholder: "Recovery code";
-        edited(text) => { root.code = text; }
-    }
-    if root.asks: Field {
-        placeholder: root.forgot ? "New password, at least 8 characters" : "Password, at least 8 characters";
-        input-type: InputType.password;
-        text: root.password;
-        edited(text) => { root.password = text; }
-        accepted => {
-            if (root.ready && root.forgot && root.code != "") { Cloud.recover(root.address, root.code, root.password); }
-            if (root.ready && !root.forgot) { Cloud.enter-password(root.address, root.password); }
+        // With another service both are the same.
+        if Cloud.password-on: TextButton {
+            before: Cloud.new ? "Already have an account?" : "No account yet?";
+            text: Cloud.new ? "Log in" : "Sign up";
+            clicked => { Cloud.clear(); Cloud.new = !Cloud.new; }
         }
     }
-    if root.asks && !root.forgot: HorizontalLayout {
-        spacing: 8px;
-        Pill {
-            width: (root.width - 8px) / 2;
-            text: "Sign in";
-            primary: true;
-            enabled: root.ready;
-            clicked => { Cloud.enter-password(root.address, root.password); }
+    if !Cloud.waiting && Cloud.place == 1: VerticalLayout {
+        spacing: 16px;
+        init => { mail.take-focus(); }
+        Title { text: "What's your e-mail address?"; }
+        mail := Field {
+            height: 48px;
+            text <=> root.address;
+            accepted => { if (Cloud.is-address(root.address)) { Cloud.place = 2; } }
         }
-        Pill {
-            width: (root.width - 8px) / 2;
-            text: "Create account";
-            enabled: root.ready;
-            clicked => { Cloud.create-account(root.address, root.password); }
-        }
+        BigButton { text: "Next"; enabled: Cloud.is-address(root.address); clicked => { Cloud.place = 2; } }
     }
-    if root.asks && !root.forgot: Pill { text: "Forgot password?"; clicked => { root.forgot = true; } }
-    if root.asks && root.forgot: HorizontalLayout {
-        spacing: 8px;
-        Pill {
-            width: (root.width - 8px) / 2;
-            text: "Set password";
-            primary: true;
-            enabled: root.ready && root.code != "";
-            clicked => { Cloud.recover(root.address, root.code, root.password); }
+    if !Cloud.waiting && (Cloud.place == 2 || Cloud.place == 4): VerticalLayout {
+        spacing: 16px;
+        init => { root.password = ""; secret.take-focus(); }
+        VerticalLayout {
+            spacing: 4px;
+            Title { text: Cloud.place == 4 ? "Choose a new password" : Cloud.new ? "Choose a password" : "Enter your password"; }
+            Label { text: root.address; color: Theme.muted; font-size: 14px; }
         }
-        Pill { width: (root.width - 8px) / 2; text: "Back"; clicked => { root.forgot = false; } }
+        secret := PasswordField { text <=> root.password; accepted => { root.enter(); } }
+        if Cloud.new || Cloud.place == 4: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: center; Icon { source: root.long-enough ? @image-url("icons/circle-check.svg") : @image-url("icons/circle.svg"); tint: root.long-enough ? Theme.accent : Theme.muted; width: 16px; height: 16px; } }
+            Label { text: "At least 8 characters"; color: root.long-enough ? Theme.text : Theme.muted; font-size: 13px; }
+        }
+        BigButton {
+            text: Cloud.place == 4 ? "Set password" : Cloud.new ? "Create account" : "Log in";
+            busy: Cloud.busy;
+            enabled: Cloud.new || Cloud.place == 4 ? root.long-enough : root.password != "";
+            clicked => { root.enter(); }
+        }
+        if !Cloud.new && Cloud.place == 2: TextButton { text: "Forgot your password?"; clicked => { Cloud.clear(); Cloud.place = 3; } }
+    }
+    if !Cloud.waiting && Cloud.place == 3: VerticalLayout {
+        spacing: 16px;
+        init => { recovery.take-focus(); }
+        Title { text: "Enter your recovery code"; }
+        recovery := Field { height: 48px; text <=> root.code; accepted => { if (root.code != "") { Cloud.place = 4; } } }
+        BigButton { text: "Next"; enabled: root.code != ""; clicked => { Cloud.place = 4; } }
     }
     if Cloud.problem != "": Problem { }
 }
@@ -199,39 +319,132 @@ export component AccountRows inherits VerticalLayout {
         }
     }
     if Cloud.problem != "": Problem { }
+    if Cloud.can-offer: Toggle { text: "Control from my other devices"; checked: Cloud.offered; toggled => { Cloud.toggle-offer(); } }
+    if Cloud.can-offer && Cloud.offered: AccountRow { icon: @image-url("icons/smartphone.svg"); text: "Forget paired devices"; clicked => { Cloud.forget-partners(); } }
     AccountRow { icon: @image-url("icons/history.svg"); text: "Restore an earlier day"; clicked => { self.place(); Cloud.ask-days(); } }
     if Cloud.has-password: AccountRow { icon: @image-url("icons/lock.svg"); text: "New recovery code"; clicked => { Cloud.new-recovery-code(); } }
     AccountRow { icon: @image-url("icons/log-out.svg"); text: "Sign out"; clicked => { Cloud.sign-out(); } }
     AccountRow { icon: @image-url("icons/trash-2.svg"); text: "Delete account"; danger: true; clicked => { self.place(); Cloud.delete(); } }
 }
 
-// Something that only an account can do. They come in one after the other.
-component Benefit inherits Rectangle {
-    in property <int> index;
-    in property <color> tone;
-    in property <image> icon;
-    in property <string> title;
-    in property <string> text;
-    property <bool> here;
-    height: 48px;
-    opacity: root.here ? 1 : 0;
-    animate opacity { duration: 300ms; delay: root.index * 90ms; easing: ease-out; }
-    init => { root.here = true; }
+// A small desk that plays by itself.
+component DeskPicture inherits Rectangle {
+    property <float> beat: mod(animation-tick(), 2400ms) / 2400ms;
+    property <angle> turn: root.beat * 360deg;
     Rectangle {
-        x: 0;
-        width: 48px;
-        height: 48px;
-        border-radius: 24px;
-        background: root.tone.with-alpha(0.16);
-        Icon { source: root.icon; tint: root.tone; width: 24px; height: 24px; }
+        x: 8px;
+        width: 132px;
+        height: 132px;
+        border-radius: 66px;
+        background: #1c1c1c;
+        Image { width: 100%; height: 100%; source: @image-url("icons/platter.svg"); transform-rotation: root.turn; }
+        Image { width: 108px; height: 108px; source: @image-url("icons/app.svg"); transform-rotation: root.turn; }
+    }
+    for i in 3: Rectangle {
+        property <float> level: 0.5 + 0.35 * sin(root.turn + i * 110deg);
+        x: root.width - 118px + i * 38px;
+        width: 26px;
+        height: 116px;
+        Rectangle { width: 4px; height: 100%; border-radius: 2px; background: #ffffff33; }
+        Rectangle { y: parent.height * (1 - parent.level); width: 4px; height: parent.height - self.y; border-radius: 2px; background: Theme.accent; }
+        Rectangle { y: parent.height * (1 - parent.level) - 5px; width: 26px; height: 10px; border-radius: 5px; background: #ffffff; }
+    }
+}
+
+// Something goes from one device to the other.
+component WayPicture inherits Rectangle {
+    in property <image> what;
+    in property <bool> both;
+    property <float> way: mod(animation-tick(), 2000ms) / 2000ms;
+    property <float> there: root.both ? 0.5 - 0.5 * cos(root.way * 360deg) : root.way;
+    Icon { x: 16px; source: @image-url("icons/smartphone.svg"); tint: Theme.text; width: 72px; height: 72px; }
+    Icon { x: root.width - 104px; source: @image-url("icons/monitor.svg"); tint: Theme.text; width: 88px; height: 88px; }
+    Rectangle {
+        x: 86px + (root.width - 86px - 104px - self.width) * root.there;
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: Theme.accent;
+        opacity: root.both ? 1 : min(1, 6 * min(root.way, 1 - root.way));
+        Icon { source: root.what; tint: #000000; width: 20px; height: 20px; }
+    }
+}
+
+component DaysPicture inherits Rectangle {
+    property <int> day: floor(mod(animation-tick(), 7000ms) / 500ms);
+    for i in 14: Rectangle {
+        x: (root.width - 7 * 36px + 8px) / 2 + mod(i, 7) * 36px;
+        y: root.height / 2 - 34px + floor(i / 7) * 36px;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        background: i == root.day ? Theme.accent : #ffffff26;
+        animate background { duration: 250ms; }
+    }
+}
+
+// What only an account can do, one after the other.
+component Tour inherits Rectangle {
+    property <int> page;
+    property <int> last: 3;
+    property <[string]> titles: ["Your phone is the DJ desk", "Download from anywhere", "The same on all devices", "Every day is backed up"];
+    property <[string]> texts: [
+        "Scratch, loop and filter what plays on your computer",
+        "Choose it on your phone, and your computer downloads it",
+        "Settings, mixes, statistics and your place in audio dramas",
+        "Go back to any of the last 14 days",
+    ];
+    callback done();
+    callback skip();
+    function go(to: int) {
+        if (to > root.last) { root.done(); }
+        else if (to >= 0) { Haptics.play(Feel.step); root.page = to; }
+    }
+    touch := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up) {
+                if (self.pressed-x - self.mouse-x > 50px && root.page < root.last) { root.go(root.page + 1); }
+                if (self.mouse-x - self.pressed-x > 50px) { root.go(root.page - 1); }
+            }
+        }
     }
     VerticalLayout {
-        x: 64px;
-        width: parent.width - self.x;
         alignment: center;
-        spacing: 2px;
-        Label { text: root.title; font-size: 16px; font-weight: 700; }
-        Label { text: root.text; font-size: 13px; color: Theme.muted; }
+        spacing: 24px;
+        Rectangle {
+            height: 200px;
+            border-radius: 20px;
+            background: [#123d24, #12304d, #43213a, #4a3512][root.page];
+            animate background { duration: 300ms; }
+            if root.page == 0: DeskPicture { width: 280px; }
+            if root.page == 1: WayPicture { width: 280px; what: @image-url("icons/download.svg"); }
+            if root.page == 2: WayPicture { width: 280px; both: true; what: @image-url("icons/refresh-cw.svg"); }
+            if root.page == 3: DaysPicture { }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            // All pages are equally high.
+            height: 84px;
+            alignment: start;
+            Title { text: root.titles[root.page]; horizontal-alignment: center; }
+            Label { text: root.texts[root.page]; color: Theme.muted; font-size: 15px; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            for i in root.last + 1: Rectangle {
+                width: i == root.page ? 24px : 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: i == root.page ? #ffffff : #ffffff4d;
+                animate width { duration: 200ms; easing: ease-out; }
+            }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            BigButton { text: root.page == root.last ? "Sign up" : "Next"; clicked => { root.go(root.page + 1); } }
+            TextButton { text: "Skip"; clicked => { root.skip(); } }
+        }
     }
 }
 
@@ -239,40 +452,40 @@ export component WelcomePage inherits Rectangle {
     in property <bool> signing-in;
     in property <string> message;
     in property <length> keyboard;
+    in property <length> inset-top;
     callback login();
     callback stop();
+    property <bool> asking: Cloud.step == 3 && Cloud.recovery-code == "";
     background: #121212;
     TouchArea { }
     VerticalLayout {
         x: (parent.width - self.width) / 2;
         width: min(parent.width - 48px, 360px);
         height: parent.height - root.keyboard;
+        padding-top: root.inset-top;
         alignment: center;
         spacing: 16px;
-        HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
-        Label {
-            text: Cloud.step == 2 ? "More with a spotiplayer account" : Cloud.step == 3 ? "Your spotiplayer account" : "Your music in one place";
-            font-size: 24px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            wrap: word-wrap;
+        if Cloud.step == 1: VerticalLayout {
+            spacing: 16px;
+            HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
+            Title { text: root.signing-in ? "Continue in your browser" : "Your music in one place"; horizontal-alignment: center; }
+            Rectangle { height: 8px; }
+            if root.signing-in: HorizontalLayout { alignment: center; Spinner { width: 40px; height: 40px; tint: Theme.accent; } }
+            if root.signing-in: TextButton { text: "Cancel"; clicked => { root.stop(); } }
+            if !root.signing-in: BigButton { text: "Log in with Spotify"; clicked => { root.login(); } }
+            if root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
         }
-        Rectangle { height: 8px; }
-        if Cloud.step == 1 && root.signing-in: Label { text: "Continue in your browser…"; color: Theme.muted; horizontal-alignment: center; }
-        if Cloud.step == 1 && root.signing-in: Pill { text: "Cancel"; clicked => { root.stop(); } }
-        if Cloud.step == 1 && !root.signing-in: Pill { text: "Log in with Spotify"; primary: true; clicked => { root.login(); } }
-        if Cloud.step == 1 && root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
-        if Cloud.step == 2: VerticalLayout {
-            spacing: 20px;
-            Benefit { index: 0; tone: #1ed760; icon: @image-url("icons/refresh-cw.svg"); title: "The same on all devices"; text: "Settings, mixes, history and blocked songs"; }
-            Benefit { index: 1; tone: #4d9fff; icon: @image-url("icons/history.svg"); title: "Backed up every day"; text: "Go back to any of the last 14 days"; }
-            Benefit { index: 2; tone: #ff7ab8; icon: @image-url("icons/sparkles.svg"); title: "One recap for everything"; text: "What you play on your phone and computer"; }
-            Benefit { index: 3; tone: #ffb84d; icon: @image-url("icons/headphones.svg"); title: "Never lose your place"; text: "Start an audio drama here, finish it there"; }
-            Rectangle { height: 4px; }
-        }
-        if Cloud.step == 2: Pill { text: "Continue"; primary: true; clicked => { Cloud.step = 3; } }
-        if Cloud.step == 3 && Cloud.recovery-code == "": SignIn { }
+        if Cloud.step == 2: Tour { done => { Cloud.new = true; Cloud.place = 0; Cloud.asked = false; Cloud.step = 3; } skip => { Cloud.skip(); } }
+        if root.asking: SignIn { }
         if Cloud.step == 3 && Cloud.recovery-code != "": RecoveryCode { }
-        if Cloud.step == 2 || (Cloud.step == 3 && Cloud.recovery-code == ""): Pill { text: "Skip"; enabled: !Cloud.waiting; clicked => { Cloud.skip(); } }
+        if root.asking && Cloud.place == 0 && !Cloud.asked && !Cloud.waiting: TextButton { text: "Skip"; clicked => { Cloud.skip(); } }
+    }
+    if root.asking && !Cloud.waiting && (Cloud.place > 0 || Cloud.asked): RoundButton {
+        x: 12px;
+        y: root.inset-top + 8px;
+        icon: Cloud.place > 0 ? @image-url("icons/arrow-left.svg") : @image-url("icons/x.svg");
+        label: Cloud.place > 0 ? "Back" : "Close";
+        tint: Theme.text;
+        clicked => { Cloud.back(); }
     }
 }

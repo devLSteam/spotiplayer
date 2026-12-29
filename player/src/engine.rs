@@ -13,6 +13,7 @@ use librespot_playback::decoder::AudioPacket;
 use librespot_playback::mixer::NoOpVolume;
 use librespot_playback::player::{Player, PlayerEvent};
 use librespot_playback::SAMPLE_RATE;
+use spotiplayer_core::desk::Desk;
 use spotiplayer_core::studio::Studio;
 use spotiplayer_core::{Client, KeyClaim};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -83,6 +84,7 @@ enum Input {
     Volume(f32),
     Speed(f32),
     Studio(Box<Studio>),
+    Desk(Desk),
     Crossfade(u32),
     Mix(Option<Box<Mix>>),
     Equalizer(Gains),
@@ -128,6 +130,11 @@ impl Engine {
     /// What to do to the sound of songs.
     pub fn set_studio(&self, studio: Studio) {
         let _ = self.0.send(Input::Studio(Box::new(studio)));
+    }
+
+    /// What a DJ does by hand, heard at once.
+    pub fn set_desk(&self, desk: Desk) {
+        let _ = self.0.send(Input::Desk(desk));
     }
 
     /// How long one song goes over into the next, in milliseconds.
@@ -360,6 +367,7 @@ impl Running {
                 self.change_speed(|running| running.studio = *studio);
                 self.tune();
             }
+            Input::Desk(desk) => self.speaker.set_desk(desk),
             Input::Crossfade(ms) => {
                 self.crossfade_ms = ms;
                 self.speaker.set_ahead(self.ahead_ms());

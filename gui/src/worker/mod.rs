@@ -319,6 +319,16 @@ impl Worker {
         });
     }
 
+    /// Loads a cover for whatever wants it.
+    pub fn load_cover(&self, url: String, show: impl FnOnce(&App, Image) + Send + 'static) {
+        let ui = self.shared.ui.clone();
+        self.spawn(async move {
+            if let Some(art) = load_artwork(Some(url), PAGE_COVER).await {
+                ui.run(move |app| show(app, Image::from_rgb8(art.pixels)));
+            }
+        });
+    }
+
     pub fn login(&self, cancel: CancellationToken) {
         let shared = self.shared.clone();
         self.spawn(async move {

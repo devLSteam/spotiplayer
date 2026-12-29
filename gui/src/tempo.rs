@@ -309,6 +309,11 @@ fn listen(uri: &str) {
     }
 }
 
+/// 0 if nobody knows.
+pub fn bpm_of(uri: &str) -> f32 {
+    STATE.with_borrow(|state| state.known.get(uri).map_or(0.0, |known| known.tempo.bpm))
+}
+
 /// The player has found the tempo itself.
 pub fn heard(app: &App, uri: String, bpm: f32) {
     let playing = app.global::<Playback>().get_uri() == uri;

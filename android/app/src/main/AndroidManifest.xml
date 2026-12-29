@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- New versions of this app. The system asks every time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- To list the installed browsers. -->
     <queries>
@@ -197,6 +199,9 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".Installer"
+            android:exported="false" />
         <provider
             android:name=".Covers"
             android:authorities="app.spotidownloader.covers"

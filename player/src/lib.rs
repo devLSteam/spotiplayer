@@ -4,12 +4,14 @@
 //! runs it: it takes [`Command`]s and reports [`Event`]s.
 
 mod beats;
+mod deck;
 mod engine;
 mod equalizer;
 mod files;
 mod machine;
 mod mix;
 mod queue;
+mod shots;
 mod speaker;
 mod stretch;
 mod studio;

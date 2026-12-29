@@ -306,6 +306,62 @@ pub fn haptic(feel: crate::Feel, strength: u32) {
     log::debug!("feels {feel:?} {strength}");
 }
 
+/// The program that was started, if it is one that is published.
+fn program() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::current_exe().ok()
+    } else {
+        std::env::var_os("APPIMAGE").map(PathBuf::from)
+    }
+}
+
+/// The name of the file with a new version, and where it goes until then:
+/// next to the program, as it can only take its place from there.
+pub fn update_file() -> Option<(&'static str, PathBuf)> {
+    let name = match cfg!(windows) {
+        true => "spotiplayer-app-windows-x64.exe",
+        false => "spotiplayer-x86_64.AppImage",
+    };
+    Some((name, program()?.with_extension("new")))
+}
+
+static UPDATED: AtomicBool = AtomicBool::new(false);
+
+/// Replaces the program and starts it again.
+pub fn install_update(file: &Path) -> Result<()> {
+    let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+    let program = program().ok_or_else(gone)?;
+    spotiplayer_core::update::replace(&program, file)?;
+    UPDATED.store(true, Ordering::Relaxed);
+    let _ = slint::quit_event_loop();
+    Ok(())
+}
+
+pub fn after_update() {
+    if let Some(program) = program() {
+        spotiplayer_core::update::tidy(&program);
+    }
+}
+
+/// Starts the new version, if there is one. It waits until this one is gone.
+pub fn end() {
+    if !UPDATED.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(program) = program() {
+        if let Err(e) = std::process::Command::new(program).spawn() {
+            log::warn!("cannot start the new version: {e}");
+        }
+    }
+}
+
+/// Computers are not tilted.
+pub fn set_tilt(_: bool) {}
+
+pub fn tilt() -> f32 {
+    0.0
+}
+
 /// `strength` is from 0 to 1.
 pub fn beat(strength: f32) {
     log::trace!("a beat, {strength}");

@@ -155,6 +155,20 @@ export component Pill inherits Rectangle {
     }
 }
 
+// Something takes a moment.
+export component Spinner inherits Rectangle {
+    in property <color> tint: Theme.text;
+    width: 24px;
+    height: 24px;
+    Icon {
+        source: @image-url("icons/loader.svg");
+        tint: root.tint;
+        width: 100%;
+        height: 100%;
+        transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+    }
+}
+
 export component RoundButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -265,9 +279,12 @@ export component Progress inherits Rectangle {
 }
 
 export component Field inherits Rectangle {
+    public function take-focus() { input.focus(); }
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     in property <InputType> input-type: InputType.text;
+    // For something at its end.
+    in property <length> room: 14px;
     callback edited(string);
     callback accepted();
     height: Theme.touch;
@@ -285,7 +302,7 @@ export component Field inherits Rectangle {
     }
     input := TextInput {
         x: 14px;
-        width: parent.width - 28px;
+        width: parent.width - 14px - root.room;
         color: Theme.text;
         font-size: 14px;
         vertical-alignment: center;

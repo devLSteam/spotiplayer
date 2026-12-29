@@ -9,10 +9,12 @@ use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
+use spotiplayer_core::desk::Desk;
 use spotiplayer_core::studio::Space;
 
 use crate::beats::Beats;
-use crate::equalizer::{Equalizer, Gains};
+use crate::deck::Deck;
+use crate::equalizer::{limit, Equalizer, Gains};
 use crate::mix::{Convert, Entry, Look, Mixer, Plan, BLOCK};
 use crate::stretch::{Frame, Stretch};
 use crate::studio::Room;
@@ -111,6 +113,7 @@ struct Buffer {
     gains: Gains,
     reverb: f32,
     space: Space,
+    desk: Desk,
 }
 
 impl Shared {
@@ -290,6 +293,10 @@ impl Speaker {
 
     pub fn set_gains(&self, gains: Gains) {
         self.shared.buffer().gains = gains;
+    }
+
+    pub fn set_desk(&self, desk: Desk) {
+        self.shared.buffer().desk = desk;
     }
 
     fn beats(&self) -> MutexGuard<'_, Option<Beats>> {
@@ -687,6 +694,7 @@ fn set_rate(buffer: &mut Buffer, rate: u32) {
         gains: buffer.gains,
         reverb: buffer.reverb,
         space: std::mem::take(&mut buffer.space),
+        desk: buffer.desk,
         turn: buffer.turn,
         ..Default::default()
     };
@@ -739,6 +747,8 @@ fn build<T: SizedSample + FromSample<f32>>(
     let rate = config.sample_rate.0;
     let mut equalizer = Equalizer::default();
     let mut room = Room::default();
+    // Only while somebody uses it.
+    let mut deck: Option<Deck> = None;
     let mut listener = Listener::default();
     let mut volume = f32::from_bits(shared.volume.load(Ordering::Relaxed));
     let play = move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
@@ -749,11 +759,24 @@ fn build<T: SizedSample + FromSample<f32>>(
         equalizer.set(buffer.gains, rate);
         let mut stretch = std::mem::take(&mut buffer.stretch);
         let (reverb, space) = (buffer.reverb, std::mem::take(&mut buffer.space));
+        let desk = buffer.desk;
+        let wanted_deck = desk.armed || desk.is_on();
+        if wanted_deck && deck.is_none() {
+            deck = Some(Deck::new(rate));
+        } else if !wanted_deck && deck.as_ref().is_some_and(Deck::is_idle) {
+            deck = None;
+        }
         let next = || {
             if held {
                 return None;
             }
-            let frame = stretch.next(&mut || buffer.take())?;
+            let frame = stretch.next(&mut || buffer.take());
+            // An echo goes on without the music.
+            let rings = deck.as_ref().is_some_and(Deck::rings);
+            let mut frame = frame.or(rings.then_some((0.0, 0.0)))?;
+            if let Some(deck) = &mut deck {
+                frame = limit(deck.run(frame, &desk));
+            }
             Some(room.run(equalizer.run(frame), reverb, &space, rate))
         };
         let mut frames = out.chunks_mut(channels);

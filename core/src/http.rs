@@ -101,3 +101,21 @@ pub fn fetch_image(url: &str) -> Result<Vec<u8>> {
         .limit(MAX_IMAGE_BYTES)
         .read_to_vec()?)
 }
+
+/// Opens something large. Returns its length, if that is known.
+pub(crate) fn open(url: &str, longest: Duration) -> Result<(Option<u64>, impl std::io::Read)> {
+    let response = agent()
+        .get(url)
+        .config()
+        .timeout_global(Some(longest))
+        .build()
+        .call()?;
+    if !response.status().is_success() {
+        let status = response.status();
+        return Err(crate::Error::Other(format!(
+            "the download failed with status {status}"
+        )));
+    }
+    let body = response.into_body();
+    Ok((body.content_length(), body.into_reader()))
+}

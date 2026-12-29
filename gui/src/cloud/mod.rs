@@ -2,6 +2,7 @@
 //! all devices. Nothing leaves the device before somebody signs in.
 
 mod merge;
+pub mod orders;
 mod slots;
 mod sync;
 
@@ -196,6 +197,7 @@ fn finish(c: &Rc<Controller>, app: &App, mut done: Done) {
         Ok(()) => {
             done.agreed.at = now();
             app.global::<Cloud>().set_problem(SharedString::default());
+            orders::look(c);
         }
         Err(e) => {
             log::warn!("cannot sync: {e}");
@@ -392,6 +394,9 @@ fn connect_sign_in(app: &App, controller: &Rc<Controller>) {
     on!(ui.on_sign_in, controller, |c, app, index| sign_in(
         &c, &app, index
     ));
+    on!(ui.on_clear, controller, |_c, app| {
+        app.global::<Cloud>().set_problem(SharedString::default());
+    });
     on!(ui.on_cancel, controller, |_c, _app| {
         STATE.with_borrow(|state| state.cancel.cancel());
     });
@@ -450,7 +455,11 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
     let ui = app.global::<Cloud>();
     on!(ui.on_sync, controller, |c, app| start(&c, &app));
     on!(ui.on_sign_out, controller, |c, app| {
-        let leave = |cloud: &core::Cloud| {
+        let offered = orders::leaving();
+        let leave = move |cloud: &core::Cloud| {
+            if let Some(device) = offered {
+                orders::withdraw(cloud, &device);
+            }
             cloud.sign_out();
             Ok(())
         };
@@ -462,6 +471,13 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
             Ok(code) => app.global::<Cloud>().set_recovery_code(code.into()),
             Err(e) => problem(app, &e),
         });
+    });
+    on!(ui.on_toggle_offer, controller, |c, app| orders::toggle(
+        &c, &app
+    ));
+    on!(ui.on_forget_partners, controller, |_c, app| {
+        crate::desk::forget_partners();
+        app.set_notice("All devices have to be paired again".into());
     });
     on!(ui.on_delete, controller, |_c, app| menu::delete_menu(
         &app, false
@@ -522,6 +538,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         ui.set_step(1);
     }
     show(app);
+    orders::show(controller, app);
 
     let timer = slint::Timer::default();
     let weak = Rc::downgrade(controller);
@@ -529,13 +546,10 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         slint::TimerMode::Repeated,
         Duration::from_secs(5),
         move || {
-            if DUE.load(Ordering::Relaxed) > now() {
-                return;
-            }
-            if let Some((c, app)) = weak
-                .upgrade()
-                .and_then(|c| Some((c.clone(), c.app.upgrade()?)))
-            {
+            let Some(c) = weak.upgrade() else { return };
+            let Some(app) = c.app.upgrade() else { return };
+            orders::tick(&c);
+            if DUE.load(Ordering::Relaxed) <= now() {
                 start(&c, &app);
             }
         },

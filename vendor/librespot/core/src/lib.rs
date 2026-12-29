@@ -28,7 +28,8 @@ pub mod mercury;
 pub mod packet;
 mod proxytunnel;
 pub mod session;
-mod socket;
+// Also for connections of this app to its own server.
+pub mod socket;
 #[allow(dead_code)]
 pub mod spclient;
 pub mod spotify_id;
