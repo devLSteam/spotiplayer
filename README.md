@@ -2,14 +2,14 @@
 <h1 align="center">spotiplayer</h1>
 <p align="center">A player and downloader for Spotify Premium on Android, Windows and Linux.</p>
 
-![The app on a computer](docs/img/desktop.webp)
+![The app on a computer](notes/img/desktop.webp)
 
 <p align="center">
-  <img src="docs/img/home.webp" width="19%" alt="Home">
-  <img src="docs/img/player.webp" width="19%" alt="Player">
-  <img src="docs/img/lyrics.webp" width="19%" alt="Lyrics">
-  <img src="docs/img/downloads.webp" width="19%" alt="Downloads">
-  <img src="docs/img/listening.webp" width="19%" alt="Your listening">
+  <img src="notes/img/home.webp" width="19%" alt="Home">
+  <img src="notes/img/player.webp" width="19%" alt="Player">
+  <img src="notes/img/lyrics.webp" width="19%" alt="Lyrics">
+  <img src="notes/img/downloads.webp" width="19%" alt="Downloads">
+  <img src="notes/img/listening.webp" width="19%" alt="Your listening">
 </p>
 
 ## Features

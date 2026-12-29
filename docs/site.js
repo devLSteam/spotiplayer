@@ -237,6 +237,19 @@ function code(count) {
   return dark.concat(free.slice(0, count - dark.length)).map(([x, y]) => [x, y, random()]);
 }
 
+// The squares of a drawing in the page: x, y, side, opacity, colour and a number of its own
+const squares = (svg) => all('path', svg).flatMap((path) => [...path.getAttribute('d').matchAll(/M(\S+) (\S+)h([\d.]+)/g)]
+  .map((m) => [+m[1], +m[2], +m[3], +path.getAttribute('opacity'), path.getAttribute('fill'), random()]));
+const SHELF = squares(all('.shelf')[0]);
+const DISC = squares($('disc'));
+const GRID = 25;
+function square(x, y, side, strong, colour) {
+  if (strong < 0.004 || x > show.W || y > show.H || x + side < 0 || y + side < 0) return;
+  pen.globalAlpha = strong;
+  pen.fillStyle = colour;
+  pen.fillRect(x, y, side, side);
+}
+
 /* ---- Votes ---- */
 
 const BEFORE = [5, 6, 2, 2];
@@ -350,26 +363,38 @@ const show = {
     seen(foot, 1 - ease(0.02, 0.2, q));
     foot.style.pointerEvents = q > 0.2 ? 'none' : '';
   },
-  // Pictures come from far away and fly past
+  // From one square back to all of them
   screens(q, come, go, part) {
     const { W, H, tall } = this;
-    const [wide, ...phones] = all('.depth img', part.box);
-    const back = ease(0.18, 0.55, q);
-    put(wide, 0, H * mix(-0.04, tall ? -0.27 : -0.07, back), mix(0.16, tall ? 1 : 0.92, come) * mix(1, tall ? 0.86 : 0.72, back) * (1 + go * 0.8));
-    seen(wide, smooth(0.35, 0.8, come) * (1 - smooth(0.05, 0.6, go)));
-    phones.forEach((one, n) => {
-      if (tall) {
-        const away = n - mix(-1.6, 3.2, clamp((q - 0.2) / 0.85));
-        put(one, away * W * 0.5, H * 0.09, 1.12 - Math.min(0.4, Math.abs(away) * 0.2));
-        seen(one, clamp(2.2 - Math.abs(away)) * (1 - smooth(0.05, 0.5, go)));
-      } else {
-        const place = [-0.375, 0.375, -0.2, 0.2][n];
-        const near = ease(0.2 + n * 0.07, 0.6 + n * 0.07, q);
-        const far = mix(2.6, 1, near) + go * 1.8;
-        put(one, place * W * (n > 1 ? 0.98 : 1) * far, H * ([-0.06, -0.03, 0.02, 0.05][n] - 0.04) * far, far);
-        seen(one, smooth(0, 0.4, near) * (1 - smooth(0.05, 0.5, go)));
-      }
-    });
+    const [across, down] = tall ? [18, 36] : [36, 18];
+    const floor = part.say.offsetTop - 30;
+    const small = Math.min((W - 2 * part.say.offsetLeft) / across, (floor - 92) / down);
+    const large = Math.min(W, H) * 0.17;
+    const way = ease(0.05, 0.92, (q * part.long + HALF) / (part.long + HALF));
+    const cell = Math.exp(mix(Math.log(large), Math.log(small), way));
+    // Straight from the green square to the middle
+    const pan = (1 / cell - 1 / large) / (1 / small - 1 / large);
+    const one = SHELF.find((s) => s[4] === '#1ed760');
+    const at = [one[0] + 1.45, one[1] + 1.45];
+    const size = cell * (1 - 0.8 * go);
+    for (const [a, b, side, strong, colour, own] of SHELF) {
+      // Every square has a depth of its own until all are in place
+      const deep = 1 + (own - 0.3) * 1.1 * (1 - way) * (colour === one[4] ? 0 : 1);
+      const x = (a + side / 2 - mix(at[0], 18, pan)) * deep;
+      const y = (b + side / 2 - mix(at[1], 9, pan)) * deep;
+      const s = size * side * deep;
+      const [i, j] = tall ? [y, x] : [x, y];
+      square(W / 2 + i * size - s / 2, mix(H / 2, 92 + (floor - 92) / 2, way) - H * 0.3 * go + j * size - s / 2, s, strong * smooth(own * 0.4, 0.6 + own * 0.4, come) * (1 - smooth(own * 0.4, 0.5 + own * 0.4, go)), colour);
+    }
+    pen.globalAlpha = 1;
+    // Dark behind the name, as everywhere
+    const foot = pen.createLinearGradient(0, floor, 0, floor + 26);
+    foot.addColorStop(0, '#0000');
+    foot.addColorStop(1, '#000');
+    pen.globalCompositeOperation = 'destination-out';
+    pen.fillStyle = foot;
+    pen.fillRect(0, floor, W, H);
+    pen.globalCompositeOperation = 'source-over';
   },
   // The words fill while the page is scrolled
   lyrics(q, come, go, part) {
@@ -403,25 +428,86 @@ const show = {
     const x = W * 1.05 * (1 - come);
     const size = record.offsetWidth;
     desk.rolled = -x / (size / 2) + q * 4;
-    put(record, x - (this.tall ? 0 : W * 0.02 * go), H * 0.04 * go, 1 - 0.75 * go);
-    seen(record, 1 - smooth(0.4, 0.9, go));
+    put($('deck'), x, 0);
+    seen($('beat'), 1 - smooth(0, 0.3, go));
     const board = all('.board', part.box)[0];
     put(board, 0, H * 0.25 * (1 - smooth(0.4, 1, come)));
     seen(board, smooth(0.45, 1, come) * (1 - smooth(0, 0.5, go)));
-    page.disc = middle(record);
+    page.disc = middle(record, 0.52);
+    this.round = page.disc;
+    pen.globalAlpha = 1 - smooth(0.1, 0.6, go);
+    pen.fillStyle = '#121212';
+    pen.beginPath();
+    pen.arc(...page.disc, 0, 7);
+    pen.fill();
+    if (!go) for (const [a, b, , strong, colour] of DISC) this.turned(...this.onDisc(a, b), strong, colour);
+    pen.globalAlpha = 1;
   },
-  // Phone and computer part, and the rings go from one to the other
+  // Middle, side and turn of a square of the record
+  onDisc(a, b) {
+    const cell = record.offsetWidth / GRID;
+    const turn = desk.angle + desk.rolled;
+    const [x, y] = [(a + 0.5 - GRID / 2) * cell, (b + 0.5 - GRID / 2) * cell];
+    return [this.round[0] + x * Math.cos(turn) - y * Math.sin(turn), this.round[1] + x * Math.sin(turn) + y * Math.cos(turn), cell * 0.9, turn];
+  },
+  turned(x, y, side, turn, strong, colour) {
+    if (strong < 0.004 || x < -side || x > this.W + side) return;
+    const sharp = bits.width / this.W;
+    const c = Math.cos(turn) * sharp;
+    const s = Math.sin(turn) * sharp;
+    pen.setTransform(c, s, -s, c, x * sharp, y * sharp);
+    pen.globalAlpha = strong;
+    pen.fillStyle = colour;
+    pen.fillRect(-side / 2, -side / 2, side, side);
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+  },
+  // The record becomes a phone, and a screen comes out of it. Both follow the same green square.
   remote(q, come, go, part) {
     const { W, H, tall } = this;
-    const [computer, phone] = all('.pair img', part.box);
-    const apart = ease(0.05, 0.6, q);
-    const shrink = 1 - 0.94 * go;
-    put(computer, W * (tall ? 0 : mix(0, 0.17, apart)) * shrink, H * (tall ? mix(-0.08, -0.27, apart) : -0.1) * shrink, mix(0.6, tall ? 1 : 0.86, come) * shrink);
-    seen(computer, smooth(0.3, 0.9, come) * (1 - smooth(0.25, 0.6, go)));
-    put(phone, W * (tall ? mix(0, -0.14, apart) : mix(0, -0.325, apart)) * shrink, H * (tall ? mix(-0.05, 0, apart) : -0.1) * shrink, mix(0.2, 1, come) * shrink);
-    seen(phone, smooth(0.1, 0.6, come) * (1 - smooth(0.25, 0.6, go)));
-    const to = middle(phone, 0.95);
-    page.disc = page.disc.map((v, n) => mix(v, to[n], come));
+    const floor = part.say.offsetTop - 30;
+    const left = part.say.offsetLeft;
+    const high = floor - 92;
+    const cell = tall ? Math.min(W * 0.4 / 9, high * 0.46 / 18) : Math.min(W * 0.17 / 9, high * 0.74 / 18);
+    const big = tall ? Math.min((W - 2 * left) / 24, high * 0.46 / 15) : Math.min((W * 0.88 - 2 * left - cell * 9) / 24, high / 15);
+    const apart = ease(0.12, 0.62, q);
+    // Left, top, columns, rows and side of both, in their last place
+    const both = cell * 9 + big * 24 + W * 0.07;
+    const phone = [mix((W - cell * 9) / 2, tall ? (W - cell * 9) / 2 : (W - both) / 2, apart), tall ? mix(92 + (high - cell * 18) / 2, floor - cell * 18, apart) : 92 + (high - cell * 18) / 2 + (big * 15 - cell * 18) / 2 * apart, 9, 18, cell];
+    const screen = [tall ? (W - big * 24) / 2 : (W + both) / 2 - big * 24, tall ? 92 : 92 + (high - big * 15) / 2, 24, 15, big];
+    const spot = [0.5 + 0.34 * Math.cos(q * 5 + 0.6), 0.5 + 0.3 * Math.sin(q * 5 + 0.6)];
+    const flat = (y) => mix(y, H / 2, smooth(0, 0.8, go));
+    const fade = 1 - smooth(0.2, 0.8, go);
+    let n = 0;
+    const cellOf = ([x0, y0, columns, rows, side], x, y) => {
+      const far = Math.hypot((x + 0.5 - spot[0] * columns) / rows, (y + 0.5 - spot[1] * rows) / rows);
+      const wave = mix(0.25, 1, 0.5 + 0.5 * Math.cos(far * 13 - clock * 1.6));
+      const me = smooth(1.05, 0.45, Math.max(Math.abs(x + 0.5 - spot[0] * columns), Math.abs(y + 0.5 - spot[1] * rows)));
+      return [x0 + (x + 0.45) * side, y0 + (y + 0.45) * side, side * 0.9, wave, me];
+    };
+    const draw = (slab, x, y, second) => {
+      if ((x === 0 || x === slab[2] - 1) && (y === 0 || y === slab[3] - 1)) return;
+      const from = DISC[(n * 167) % DISC.length];
+      const spare = n++ >= DISC.length;
+      const own = from[5];
+      let [px, py, side, wave, me] = cellOf(slab, x, y);
+      if (second) {
+        const home = cellOf(phone, Math.floor(x * 9 / 24), Math.floor(y * 18 / 15));
+        const out = smooth(own * 0.4, own * 0.4 + 0.6, apart);
+        [px, py, side] = [px, py, side].map((v, i) => mix(home[i], v, out));
+        wave *= out;
+      }
+      const f = smooth(own * 0.4, own * 0.4 + 0.6, come);
+      const [ax, ay, aside, turn] = this.onDisc(from[0], from[1]);
+      const strong = mix(spare ? 0 : from[3], wave, f) * fade;
+      const place = [mix(ax, px, f), flat(mix(ay, py, f)), mix(aside, side, f), (turn % 1.5708) * (1 - f)];
+      this.turned(...place, strong * (1 - me * f), from[4] === '#1ed760' && f < 1 ? from[4] : '#a79df5');
+      this.turned(...place, me * f * fade * (second ? apart : 1), '#1ed760');
+    };
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 9; x++) draw(phone, x, y, false);
+    for (let y = 0; y < 15; y++) for (let x = 0; x < 24; x++) draw(screen, x, y, true);
+    pen.globalAlpha = 1;
+    const to = [phone[0] + cell * 4.5, phone[1] + cell * 9, cell * 9.4];
+    page.disc = this.round ? this.round.map((v, i) => mix(v, to[i], come)) : to;
   },
   // One word gives its room to the other
   slow(q, come, go, part) {
@@ -590,9 +676,8 @@ function pageLook(high) {
   for (const scene of scenes.slice(1)) {
     const box = scene.getBoundingClientRect();
     if (box.top >= high - 2) break;
-    now = between(now, scene.classList.contains('see') ? see.now() : LOOKS[scene.dataset.field], smooth(high * 0.95, high * 0.3, box.top));
-    const round = { desk: record, remote: all('.pair img')[1] }[scene.classList[1]];
-    if (round) page.disc = middle(round);
+    now = between(now, scene.classList.contains('see') ? see.now() : LOOKS[scene.classList.contains('remote') ? 'ripple' : scene.dataset.field], smooth(high * 0.95, high * 0.3, box.top));
+    if (scene.classList.contains('desk')) page.disc = middle(record);
   }
   return now;
 }
@@ -676,6 +761,7 @@ const desk = {
     s.start(0, ((at % LONG) + LONG) % LONG);
   },
   apply() {
+    $('filter').style.setProperty('--v', $('filter').value);
     if (!this.nodes) return;
     const { echo, flanger, filter, gate } = this.nodes;
     const now = this.ctx.currentTime;
