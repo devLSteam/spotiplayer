@@ -1233,16 +1233,22 @@ export component CreateSheet inherits Rectangle {
             x: Theme.wide ? max(8px, Sheet.x - self.width) : 8px;
             y: Theme.wide ? Sheet.y - (1 - root.shown) * 8px : parent.height - (self.height + 72px + root.inset-bottom) * root.shown + pull.pulled;
             width: Theme.wide ? 280px : parent.width - 16px;
-            height: Theme.wide ? 316px : 376px;
+            property <length> all: Theme.wide ? 316px : 376px;
+            // Less on a phone on its side.
+            height: min(self.all, parent.height - 88px - root.inset-bottom);
             opacity: Theme.wide ? root.shown : 1;
             TouchArea { }
-            VerticalLayout {
-                padding-top: 8px;
-                CreateRow { icon: @image-url("icons/list-music.svg"); text: "Playlist"; clicked => { Client.create = false; Client.new-playlist(); } }
-                CreateRow { icon: @image-url("icons/folder.svg"); text: "Folder"; clicked => { Client.create = false; Client.new-folder(); } }
-                CreateRow { icon: @image-url("icons/people.svg"); text: "Jam"; note: "Listen together"; clicked => { Client.create = false; Client.start-jam(); } }
-                CreateRow { icon: @image-url("icons/shuffle.svg"); text: "Blend"; note: "With a friend"; clicked => { Client.create = false; Client.start-blend(); } }
-                CreateRow { icon: @image-url("icons/link.svg"); text: "Link"; clicked => { Client.create = false; Client.paste-link(); } }
+            rows := Flickable {
+                interactive: self.content-height > self.height;
+                content-height: parent.all;
+                VerticalLayout {
+                    padding-top: 8px;
+                    CreateRow { icon: @image-url("icons/list-music.svg"); text: "Playlist"; clicked => { Client.create = false; Client.new-playlist(); } }
+                    CreateRow { icon: @image-url("icons/folder.svg"); text: "Folder"; clicked => { Client.create = false; Client.new-folder(); } }
+                    CreateRow { icon: @image-url("icons/people.svg"); text: "Jam"; note: "Listen together"; clicked => { Client.create = false; Client.start-jam(); } }
+                    CreateRow { icon: @image-url("icons/shuffle.svg"); text: "Blend"; note: "With a friend"; clicked => { Client.create = false; Client.start-blend(); } }
+                    CreateRow { icon: @image-url("icons/link.svg"); text: "Link"; clicked => { Client.create = false; Client.paste-link(); } }
+                }
             }
         }
     }

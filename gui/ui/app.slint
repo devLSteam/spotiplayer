@@ -681,7 +681,8 @@ export component App inherits Window {
     public function show-player(on: bool) { Playback.open = on; }
     public function show-settings() { root.page = Page.settings; }
 
-    property <bool> compact: root.width < 760px;
+    // Also phones on their side, so that turning them changes no page.
+    property <bool> compact: root.width < 760px || root.height < 480px;
     // The library makes room for the player if both do not fit.
     property <bool> aside: !root.compact && Playback.open;
     // What the menu at the bottom of phones offers.
@@ -1176,6 +1177,8 @@ export component App inherits Window {
                 height: root.height;
                 inset-top: root.safe-area-insets.top;
                 inset-bottom: root.safe-area-insets.bottom;
+                inset-left: root.safe-area-insets.left;
+                inset-right: root.safe-area-insets.right;
                 can-feel: !root.folder-is-path;
                 changed at-top => { root.player-at-top = self.at-top; }
                 init => { root.player-at-top = true; }

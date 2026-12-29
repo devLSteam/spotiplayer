@@ -780,6 +780,12 @@ component Backdrop inherits Rectangle {
 component LyricsPage inherits Rectangle {
     in property <length> inset-top;
     in property <length> inset-bottom;
+    // As in the player.
+    in property <bool> flat;
+    in property <length> cover-x;
+    in property <length> cover-size;
+    in property <length> right-x;
+    in property <length> right-width;
     background: Playback.tint.mix(#ffffff, 82%);
     if Look.lively: Backdrop { }
     out property <bool> at-top: flick.content-y >= -1px;
@@ -788,9 +794,10 @@ component LyricsPage inherits Rectangle {
     TouchArea { }
     flick := Flickable {
         ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
-        y: root.inset-top + 56px;
-        width: 100%;
-        height: root.height - self.y - root.inset-bottom - 132px;
+        x: root.flat ? root.right-x - 24px : 0px;
+        y: root.flat ? 0px : root.inset-top + 56px;
+        width: root.flat ? root.right-width + 48px : root.width;
+        height: root.flat ? root.height : root.height - self.y - root.inset-bottom - 132px;
         content-width: self.width;
         content-height: words.preferred-height + self.height / 2;
         animate content-y { duration: self.dragging ? 0ms : 400ms; easing: ease-in-out; }
@@ -801,8 +808,8 @@ component LyricsPage inherits Rectangle {
         }
         words := VerticalLayout {
             x: 24px;
-            y: 16px;
-            width: root.width - 48px;
+            y: root.flat ? root.inset-top + 32px : 16px;
+            width: flick.width - 48px;
             spacing: 22px;
             for line[i] in Playback.lyrics: LyricsLine {
                 text: line;
@@ -816,8 +823,36 @@ component LyricsPage inherits Rectangle {
         }
     }
     Timer { interval: 4s; running: root.free; triggered => { root.free = false; } }
-    OverlayHeader { x: 0; y: root.inset-top; width: 100%; title: Playback.title; subtitle: Playback.artist; close => { Playback.show-lyrics = false; } }
-    VerticalLayout {
+    if root.flat: Rectangle {
+        x: root.cover-x;
+        y: root.inset-top + (root.height - root.inset-top - root.inset-bottom - self.height) / 2;
+        width: root.cover-size;
+        height: self.width;
+        border-radius: 8px;
+        clip: true;
+        Cover { size: parent.width; source: Playback.cover; }
+        // A tap on the cover brings the buttons for a while.
+        TouchArea { clicked => { Haptics.play(Feel.tick); buttons.running = !buttons.running; } }
+        buttons := Timer { interval: 4s; running: true; triggered => { self.running = false; } }
+        Rectangle {
+            property <bool> shown: buttons.running || !Playback.playing;
+            visible: self.opacity > 0;
+            opacity: self.shown ? 1 : 0;
+            animate opacity { duration: Theme.motion; }
+            background: #00000090;
+            TouchArea { clicked => { buttons.running = false; } }
+            RoundButton { x: 4px; y: 4px; icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { Playback.show-lyrics = false; } }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 12px;
+                VerticalLayout { alignment: center; ModeButton { label: "Previous"; feel: Feel.previous; icon: @image-url("icons/skip-back.svg"); icon-size: 34px; clicked => { Playback.previous(); } } }
+                VerticalLayout { alignment: center; PlayButton { } }
+                VerticalLayout { alignment: center; ModeButton { label: "Next"; feel: Feel.next; icon: @image-url("icons/skip-forward.svg"); icon-size: 34px; clicked => { Playback.next(); } } }
+            }
+        }
+    }
+    if !root.flat: OverlayHeader { x: 0; y: root.inset-top; width: 100%; title: Playback.title; subtitle: Playback.artist; close => { Playback.show-lyrics = false; } }
+    if !root.flat: VerticalLayout {
         x: 24px;
         y: parent.height - root.inset-bottom - 128px;
         width: parent.width - 48px;
@@ -1014,8 +1049,15 @@ export component PlayerPage inherits Rectangle {
     in property <length> inset-top;
     in property <length> inset-bottom;
     in property <bool> can-feel;
+    in property <length> inset-left;
+    in property <length> inset-right;
     // A bar of the window has the controls, too.
     in property <bool> beside;
+    // A phone on its side: the cover at the left, all else at the right.
+    property <bool> flat: !root.beside && root.width > root.height * 1.2;
+    property <length> cover-x: root.inset-left + clamp((root.height - root.cover-size) / 2, 24px, 64px);
+    property <length> right-x: root.cover-x + root.cover-size + 40px;
+    property <length> right-width: root.width - root.inset-right - root.right-x - 40px;
     property <bool> whole-about;
     property <string> about-of: Playback.about-name;
     changed about-of => { root.whole-about = false; }
@@ -1028,11 +1070,13 @@ export component PlayerPage inherits Rectangle {
     clip: true;
     property <length> side: 24px;
     property <length> room: root.height - root.inset-top - root.inset-bottom;
-    property <length> cover-size: root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
+    property <length> cover-size: root.flat ? min(root.room - 48px, (root.width - root.inset-left - root.inset-right) * 0.38) : root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
     property <string> about: Playback.device != "" ? Playback.device : Playback.sleep != "" ? Playback.sleep : Playback.tempo;
     property <float> collapsed: clamp((-flick.content-y - root.room * 0.45) / 60px, 0, 1);
     // Something moves behind it, and the cover is small.
-    property <bool> behind: Playback.has-canvas || (Visualizer.on && Visualizer.ready);
+    // Canvas videos are upright, so little of them would be left on a side.
+    property <bool> has-canvas: Playback.has-canvas && !root.flat;
+    property <bool> behind: root.has-canvas || (Visualizer.on && Visualizer.ready);
     // From 1, with the big cover, to 0, with the small one. It moves there.
     property <float> big: root.behind ? 0 : 1;
     animate big { duration: 450ms; easing: ease-in-out; }
@@ -1075,9 +1119,9 @@ export component PlayerPage inherits Rectangle {
             opacity: 1 - root.big;
             Image { width: 100%; height: 100%; source: Visualizer.picture; image-fit: cover; }
             Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
-            Rectangle { background: @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
+            Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
         }
-        if Playback.has-canvas: Rectangle {
+        if root.has-canvas: Rectangle {
             x: 0;
             y: 0;
             width: root.width;
@@ -1093,10 +1137,13 @@ export component PlayerPage inherits Rectangle {
             width: root.width;
             padding-bottom: root.inset-bottom + 24px;
             alignment: start;
-            VerticalLayout {
-                height: root.beside ? root.cover-size + 230px : root.height - root.inset-bottom - 20px;
-                padding-top: root.inset-top + 8px;
-                HorizontalLayout {
+            // Positioned explicitly, as the parts are below or beside each other.
+            stage := Rectangle {
+                height: root.flat ? root.height : root.beside ? root.cover-size + 230px + root.inset-top : root.height - root.inset-bottom - 20px;
+                head := HorizontalLayout {
+                    x: root.flat ? root.right-x - 24px : 0px;
+                    y: root.inset-top + (root.flat ? max(0px, (root.room - 48px - foot.height) / 2) : 8px);
+                    width: root.flat ? root.right-width + 48px : root.width;
                     height: 48px;
                     padding-left: 12px;
                     padding-right: 12px;
@@ -1113,9 +1160,11 @@ export component PlayerPage inherits Rectangle {
                     }
                     RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); icon-size: 24px; tint: Theme.text; label: "More"; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.menu(); } }
                 }
-                Rectangle {
-                    vertical-stretch: 1;
-                    min-height: root.cover-size + 16px;
+                place := Rectangle {
+                    x: 0;
+                    y: root.flat ? 0px : head.y + head.height;
+                    width: root.flat ? root.right-x - 24px : root.width;
+                    height: root.flat ? stage.height : max(0px, foot.y - self.y);
                     swipe := SwipeGestureHandler {
                         handle-swipe-left: !Playback.podcast;
                         handle-swipe-right: !Playback.podcast;
@@ -1137,8 +1186,8 @@ export component PlayerPage inherits Rectangle {
                             from-x: slide.away || root.big < 1 ? 0px : Playback.backwards ? -48px : 48px;
                             Rectangle {
                                 property <float> small: 1 - root.big;
-                                x: (parent.width - self.width) / 2 * root.big + root.side * self.small + slide.offset;
-                                y: (parent.height - self.height) / 2 * root.big + (parent.height + 6px) * self.small;
+                                x: (root.flat ? root.cover-x : (parent.width - self.width) / 2) * root.big + (foot.x + root.side) * self.small + slide.offset;
+                                y: (root.flat ? root.inset-top + (root.room - self.height) / 2 : (parent.height - self.height) / 2) * root.big + (foot.y - place.y + (Playback.lyrics-synced ? 36px : 6px)) * self.small;
                                 width: root.cover-size * root.big + 48px * self.small;
                                 height: self.width;
                                 border-radius: 8px * root.big + 4px * self.small;
@@ -1151,6 +1200,8 @@ export component PlayerPage inherits Rectangle {
                                 cover-touch := TouchArea {
                                     property <bool> held;
                                     changed pressed => { if (!self.pressed) { self.held = false; } }
+                                    // The words are further away there.
+                                    clicked => { if (root.flat && !self.held && Playback.lyrics.length > 0) { Haptics.play(Feel.tick); Playback.show-lyrics = true; } }
                                 }
                                 Timer {
                                     interval: 500ms;
@@ -1161,9 +1212,11 @@ export component PlayerPage inherits Rectangle {
                         }
                     }
                 }
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    max-height: self.preferred-height;
+                foot := VerticalLayout {
+                    x: root.flat ? root.right-x - root.side : 0px;
+                    y: root.flat ? head.y + head.height : stage.height - self.height;
+                    width: root.flat ? root.right-width + 2 * root.side : root.width;
+                    height: self.preferred-height;
                     padding-left: root.side;
                     padding-right: root.side;
                     // What is sung now, as the words below are not in sight.
@@ -1239,12 +1292,12 @@ export component PlayerPage inherits Rectangle {
                         Rectangle { }
                         Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
                     }
-                    Rectangle { height: 20px; }
+                    Rectangle { height: root.flat ? 0px : 20px; }
                 }
             }
             VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: root.inset-left + 16px;
+                padding-right: root.inset-right + 16px;
                 spacing: 16px;
                 if Playback.lyrics.length > 0: CardFrame {
                     height: 300px;
@@ -1372,8 +1425,8 @@ export component PlayerPage inherits Rectangle {
         HorizontalLayout {
             y: root.inset-top;
             height: 62px;
-            padding-left: 12px;
-            padding-right: 12px;
+            padding-left: root.inset-left + 12px;
+            padding-right: root.inset-right + 12px;
             spacing: 4px;
             VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { root.close(); } } }
             VerticalLayout {
@@ -1393,7 +1446,20 @@ export component PlayerPage inherits Rectangle {
         ready: lyrics.at-top;
         head: root.inset-top + 56px;
         closed => { Playback.show-lyrics = false; }
-        Reveal { y: lyrics-pull.pulled; from-y: 80px; lyrics := LyricsPage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; } }
+        Reveal {
+            y: lyrics-pull.pulled;
+            // The cover stays where it is.
+            from-y: root.flat ? 0px : 80px;
+            lyrics := LyricsPage {
+                inset-top: root.inset-top;
+                inset-bottom: root.inset-bottom;
+                flat: root.flat;
+                cover-x: root.cover-x;
+                cover-size: root.cover-size;
+                right-x: root.right-x;
+                right-width: root.right-width;
+            }
+        }
     }
     if Studio.open: studio-pull := PullDown {
         ready: studio.at-top;
