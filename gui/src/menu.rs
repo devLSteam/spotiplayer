@@ -278,11 +278,19 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
         }
         menu.add_away(&icons, &item.uri);
     } else {
-        let text = match app.global::<crate::Visualizer>().get_on() {
+        let visualizer = app.global::<crate::Visualizer>();
+        let text = match visualizer.get_on() {
             true => "Turn off visualizer",
             false => "Visualizer",
         };
         menu.add("visualizer", icons.get_quality(), text);
+        if visualizer.get_on() {
+            let other = match visualizer.get_style() {
+                0 => "MilkDrop effects",
+                _ => "Modern effects",
+            };
+            menu.add("effects", icons.get_quality(), other);
+        }
         menu.add("sleep", icons.get_timer(), "Sleep timer");
     }
     if song {
@@ -375,6 +383,10 @@ fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, actio
             }
         }
         "visualizer" => crate::visualizer::toggle(c, app),
+        "effects" => {
+            let visualizer = app.global::<crate::Visualizer>();
+            visualizer.invoke_set_style(1 - visualizer.get_style());
+        }
         "sleep" => sleep_menu(app),
         "block" | "allow" => {
             let name = format!("{} – {}", item.title, item.artist);

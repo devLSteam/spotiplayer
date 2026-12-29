@@ -175,6 +175,21 @@ impl Session {
     }
 }
 
+fn channels(server: &str) -> String {
+    format!("{}/realtime/v1/websocket", server.replacen("http", "ws", 1))
+}
+
+/// The way to a channel that needs no account.
+pub(crate) fn open_way(topic: &str) -> Way {
+    Way {
+        server: channels(SERVER),
+        key: KEY.into(),
+        topic: topic.into(),
+        token: None,
+        until: 0,
+    }
+}
+
 impl Cloud {
     /// The sign-in is kept in the file at `path`.
     pub fn new(path: PathBuf) -> Self {
@@ -421,10 +436,7 @@ impl Cloud {
             .as_ref()
             .ok_or_else(|| Error::SignIn("not signed in".into()))?;
         Ok(Way {
-            server: format!(
-                "{}/realtime/v1/websocket",
-                self.server.replacen("http", "ws", 1)
-            ),
+            server: channels(&self.server),
             key: KEY.into(),
             topic: format!("desk:{}", session.user.id),
             token: Some(token),

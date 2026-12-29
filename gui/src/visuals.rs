@@ -1,10 +1,13 @@
 //! The pictures of the visualizer. As in MilkDrop, each one is made from the
 //! last: that is zoomed, turned or stirred a little, and the sound draws new
-//! shapes on it. Flat, strong colors instead of glowing lines.
+//! shapes on it. Either flat ones in strong colors, or lines of light.
 
 use std::f32::consts::TAU;
 
+use spotiplayer_core::settings::VisualStyle;
 use spotiplayer_player::WAVE;
+
+use crate::glow::{Glow, Heard, GLOWS};
 
 /// So wide are upright pictures and those for wide screens, in pixels, which
 /// makes about as many of them. The screen makes them larger.
@@ -68,9 +71,11 @@ enum Effect {
     Tunnel,
     /// Round bars that push their colors up and down.
     Bars,
+    /// Light on a dark ground.
+    Glow(Glow),
 }
 
-const EFFECTS: [Effect; 6] = [
+const FLAT: [Effect; 6] = [
     Effect::Echo,
     Effect::Ribbons,
     Effect::Flower,
@@ -78,6 +83,13 @@ const EFFECTS: [Effect; 6] = [
     Effect::Tunnel,
     Effect::Bars,
 ];
+
+fn effect(style: VisualStyle, n: usize) -> Effect {
+    match style {
+        VisualStyle::Modern => FLAT[n % FLAT.len()],
+        VisualStyle::Milkdrop => Effect::Glow(GLOWS[n % GLOWS.len()]),
+    }
+}
 
 pub struct Visuals {
     width: usize,
@@ -87,9 +99,12 @@ pub struct Visuals {
     palette: [Color; 5],
     /// What the palette turns into.
     wanted: [Color; 5],
-    effect: usize,
+    style: VisualStyle,
+    /// Which of them it is.
+    turn: usize,
+    effect: Effect,
     /// The one before, while it goes away.
-    old: usize,
+    old: Effect,
     /// Since the effect began, and since the start.
     age: f32,
     time: f32,
@@ -150,19 +165,27 @@ fn palette(seed: usize, tint: [u8; 3]) -> [Color; 5] {
 impl Visuals {
     /// `tall` is the height as a multiple of the width, and `seed` chooses the
     /// first effect.
-    pub fn new(tall: f32, seed: usize, tint: [u8; 3]) -> Self {
+    pub fn new(style: VisualStyle, tall: f32, seed: usize, tint: [u8; 3]) -> Self {
         let width = if tall < 0.8 { WIDE } else { UPRIGHT };
         let height = (width as f32 * tall.clamp(0.4, 3.0)) as usize;
         let palette = palette(seed, tint);
+        let turn = seed / PALETTES.len();
+        let first = effect(style, turn);
+        let ground = match style {
+            VisualStyle::Modern => palette[2],
+            VisualStyle::Milkdrop => [0.0; 3],
+        };
         let mut new = Self {
             width,
             height,
-            now: vec![palette[2]; width * height],
-            last: vec![palette[2]; width * height],
+            now: vec![ground; width * height],
+            last: vec![ground; width * height],
             palette,
             wanted: palette,
-            effect: seed / PALETTES.len() % EFFECTS.len(),
-            old: seed / PALETTES.len() % EFFECTS.len(),
+            style,
+            turn,
+            effect: first,
+            old: first,
             age: TURNS,
             time: seed as f32 % 97.0,
             drift: seed as f32 % 53.0,
@@ -211,9 +234,22 @@ impl Visuals {
         if self.age < TURNS {
             return;
         }
+        self.turn += 1;
+        self.change();
+    }
+
+    fn change(&mut self) {
         self.old = self.effect;
-        self.effect = (self.effect + 1) % EFFECTS.len();
+        self.effect = effect(self.style, self.turn);
         self.age = 0.0;
+    }
+
+    /// Goes over into the other style as into the next effect.
+    pub fn set_style(&mut self, style: VisualStyle) {
+        if self.style != style && self.age >= TURNS {
+            self.style = style;
+            self.change();
+        }
     }
 
     /// The colour a beat brings, `n` beats ago.
@@ -281,12 +317,37 @@ impl Visuals {
         let part = self.age / TURNS;
         let (gone, there) = (smooth(part * 1.5), smooth(part * 1.5 - 0.5));
         if gone < 1.0 {
-            self.paint(&mut now, EFFECTS[self.old], 1.0 - gone);
+            self.paint(&mut now, self.old, 1.0 - gone);
         }
         if there > 0.0 {
-            self.paint(&mut now, EFFECTS[self.effect], there);
+            self.paint(&mut now, self.effect, there);
         }
         self.now = now;
+    }
+
+    fn heard<'a>(&'a self, wave: &'a dyn Fn(f32) -> f32) -> Heard<'a> {
+        Heard {
+            levels: self.levels,
+            kick: self.kick,
+            drift: self.drift,
+            tall: self.height as f32 / self.width as f32,
+            wave,
+        }
+    }
+
+    /// How much light is left of the last picture, how far its colors go on and
+    /// how sharp it stays.
+    fn trail(&self, steps: f32) -> ([f32; 3], f32) {
+        let of = |effect: Effect| match effect {
+            Effect::Glow(glow) => {
+                let fade = glow.fade(steps);
+                (glow.hues(steps).map(|part| part * fade), 1.0)
+            }
+            _ => ([1.0, 0.0, 0.0], 1.2),
+        };
+        let (old, new) = (of(self.old), of(self.effect));
+        let part = smooth(self.age / TURNS);
+        (mix(old.0, new.0, part), old.1 + (new.1 - old.1) * part)
     }
 
     /// From -1 to 1 across, and the same scale down from the middle.
@@ -300,12 +361,12 @@ impl Visuals {
 
     /// Where the color of this place was in the last picture.
     fn before(&self, place: (f32, f32), steps: f32) -> (f32, f32) {
-        let new = self.moved(EFFECTS[self.effect], place, steps);
+        let new = self.moved(self.effect, place, steps);
         let part = smooth(self.age / TURNS);
         if part >= 1.0 {
             return new;
         }
-        let old = self.moved(EFFECTS[self.old], place, steps);
+        let old = self.moved(self.old, place, steps);
         (
             old.0 + (new.0 - old.0) * part,
             old.1 + (new.1 - old.1) * part,
@@ -351,6 +412,8 @@ impl Visuals {
                 let away = (0.012 + 0.024 * kick) * steps;
                 (x, y - away * (y * 5.0).clamp(-1.0, 1.0))
             }
+            // The wave does not move anything.
+            Effect::Glow(glow) => glow.moved((x, y), steps, &self.heard(&|_| 0.0)),
         }
     }
 
@@ -376,6 +439,10 @@ impl Visuals {
             }
         }
         let (right, bottom) = ((self.width - 1) as f32, (self.height - 1) as f32);
+        let ([own, second, third], steep) = self.trail(steps);
+        let plain = own == 1.0;
+        // Old light goes out in the end instead of leaving a haze.
+        let dim = 0.5 * steps;
         for (row, line) in now.chunks_exact_mut(self.width).enumerate() {
             let (cell, below) = (row / CELL, (row % CELL) as f32 / CELL as f32);
             let at = |column: usize| {
@@ -393,7 +460,16 @@ impl Visuals {
                 let next = at(n + 1);
                 let (dx, dy) = ((next.0 - x) / CELL as f32, (next.1 - y) / CELL as f32);
                 for pixel in part {
-                    *pixel = self.sample(x.clamp(0.0, right), y.clamp(0.0, bottom));
+                    let [r, g, b] = self.sample(x.clamp(0.0, right), y.clamp(0.0, bottom), steep);
+                    *pixel = match plain {
+                        true => [r, g, b],
+                        false => [
+                            r * own + g * second + b * third,
+                            g * own + b * second + r * third,
+                            b * own + r * second + g * third,
+                        ]
+                        .map(|part| (part - dim).clamp(0.0, 255.0)),
+                    };
                     x += dx;
                     y += dy;
                 }
@@ -401,11 +477,11 @@ impl Visuals {
         }
     }
 
-    fn sample(&self, x: f32, y: f32) -> Color {
+    fn sample(&self, x: f32, y: f32, steep: f32) -> Color {
         let (column, row) = (x as usize, y as usize);
         // Steeper than usual, or edges would get softer with every picture.
-        let steep = |part: f32| ((part - 0.5) * 1.2 + 0.5).clamp(0.0, 1.0);
-        let (px, py) = (steep(x.fract()), steep(y.fract()));
+        let sharp = |part: f32| ((part - 0.5) * steep + 0.5).clamp(0.0, 1.0);
+        let (px, py) = (sharp(x.fract()), sharp(y.fract()));
         let here = row * self.width + column;
         let right = usize::from(column + 1 < self.width);
         let below = if row + 1 < self.height { self.width } else { 0 };
@@ -423,6 +499,46 @@ impl Visuals {
         let one = at as usize;
         let two = (one + 1).min(WAVE - 1);
         self.wave[one] + (self.wave[two] - self.wave[one]) * at.fract()
+    }
+
+    /// Light at places along the palette, which is a circle here.
+    fn shine(&self, now: &mut [Color], glow: Glow, grown: f32) {
+        let wave = |at: f32| self.wave(at);
+        let half = self.width as f32 / 2.0;
+        let middle = self.height as f32 * 0.4;
+        // Dark colors do not shine.
+        let bright = self.palette.map(|color| {
+            let most = color.iter().copied().fold(1.0, f32::max);
+            let least = color.iter().copied().fold(most, f32::min) * 0.85;
+            color.map(|part| (part - least) * 255.0 / (most - least).max(1.0))
+        });
+        glow.draw(&self.heard(&wave), &mut |(x, y), wide, light, at| {
+            let at = at.rem_euclid(1.0) * 5.0;
+            let color = blend(
+                bright[at as usize % 5],
+                bright[(at as usize + 1) % 5],
+                at.fract(),
+            );
+            let (x, y) = ((x + 1.0) * half - 0.5, y * half + middle - 0.5);
+            let wide = (wide * half).max(1.0);
+            let reach = |from: f32, most: usize| {
+                let first = (from - wide).ceil().max(0.0) as usize;
+                let last = (from + wide).floor().min(most as f32 - 1.0);
+                first..(last + 1.0).max(0.0) as usize
+            };
+            let light = light * grown;
+            for row in reach(y, self.height) {
+                for column in reach(x, self.width) {
+                    let far = (column as f32 - x).powi(2) + (row as f32 - y).powi(2);
+                    let near = (1.0 - far / (wide * wide)).max(0.0);
+                    // White in the middle of the line.
+                    let part = near * light;
+                    let color = mix(color, [255.0; 3], near * near * near * 0.5);
+                    let pixel = &mut now[row * self.width + column];
+                    *pixel = [0, 1, 2].map(|i| pixel[i].max(color[i] * part));
+                }
+            }
+        });
     }
 
     /// Draws what is new. The shapes have their full size if `grown` is 1.
@@ -453,6 +569,7 @@ impl Visuals {
             }
         };
         match effect {
+            Effect::Glow(glow) => self.shine(now, glow, grown),
             Effect::Echo => {
                 let leaves = 3.0 + (self.beats / 8 % 5) as f32;
                 let size = (0.2 + 0.16 * bass + 0.1 * kick) * grown;
@@ -609,10 +726,16 @@ mod tests {
         colors.len()
     }
 
+    fn all() -> impl Iterator<Item = (VisualStyle, usize)> {
+        let flat = (0..FLAT.len()).map(|n| (VisualStyle::Modern, n));
+        flat.chain((0..GLOWS.len()).map(|n| (VisualStyle::Milkdrop, n)))
+    }
+
     #[test]
     fn every_effect_fills_the_picture_and_moves() {
-        for (effect, name) in EFFECTS.iter().enumerate() {
-            let mut visuals = Visuals::new(2.2, effect * PALETTES.len(), [0; 3]);
+        for (style, effect) in all() {
+            let name = super::effect(style, effect);
+            let mut visuals = Visuals::new(style, 2.2, effect * PALETTES.len(), [0; 3]);
             assert_eq!(visuals.pixels().count(), visuals.width() * visuals.height());
             for n in 0..60 {
                 visuals.draw(1.0 / 30.0, &song(n));
@@ -628,9 +751,32 @@ mod tests {
         }
     }
 
+    /// Writes pictures of all effects to look at.
+    #[test]
+    #[ignore = "makes pictures"]
+    fn pictures() {
+        let to = std::path::PathBuf::from(std::env::var_os("PICTURES").unwrap());
+        let tall = std::env::var("TALL").map_or(2.0, |tall| tall.parse().unwrap());
+        let tint = std::env::var("COLORS").map_or(0, |n| n.parse().unwrap());
+        for (style, effect) in all().filter(|(style, _)| *style == VisualStyle::Milkdrop) {
+            let mut visuals = Visuals::new(style, tall, effect * PALETTES.len() + tint, [0; 3]);
+            let mut longest = 0;
+            for n in 0..150 {
+                let since = std::time::Instant::now();
+                visuals.draw(1.0 / 30.0, &song(n));
+                longest = longest.max(since.elapsed().as_micros());
+            }
+            let mut file =
+                format!("P6 {} {} 255\n", visuals.width(), visuals.height()).into_bytes();
+            file.extend(visuals.pixels().flatten());
+            std::fs::write(to.join(format!("{style:?}-{effect}.ppm")), file).unwrap();
+            println!("{style:?} {effect}: {longest} µs");
+        }
+    }
+
     #[test]
     fn goes_on_with_the_beat() {
-        let mut visuals = Visuals::new(1.0, 0, [0; 3]);
+        let mut visuals = Visuals::new(VisualStyle::Modern, 1.0, 0, [0; 3]);
         let first = visuals.effect;
         let mut changed = None;
         for n in 0..30 * 30 {
@@ -649,31 +795,46 @@ mod tests {
     #[test]
     fn never_flashes() {
         // Not more than a part of the picture changes from one to the next.
-        let both = (0..EFFECTS.len()).flat_map(|effect| [(effect, 2.0), (effect, 0.56)]);
-        for (effect, tall) in both {
-            let mut visuals = Visuals::new(tall, effect * PALETTES.len() + 1, [0; 3]);
-            let light = |visuals: &Visuals| {
-                let sum: u64 = visuals
-                    .pixels()
-                    .map(|[r, g, b]| 2 * u64::from(r) + 7 * u64::from(g) + u64::from(b))
-                    .sum();
-                sum as f32 / (visuals.width() * visuals.height()) as f32 / 2550.0
-            };
-            let mut before = light(&visuals);
-            for n in 0..240 {
-                // Neither while one effect turns into the next.
-                if n == 120 {
-                    visuals.next();
-                    visuals.set_song(3, [30, 200, 90]);
-                }
-                visuals.draw(1.0 / 30.0, &song(n));
-                let now = light(&visuals);
-                assert!(
-                    (now - before).abs() < 0.12,
-                    "{effect}, {tall}: {before} to {now}"
-                );
-                before = now;
+        let both = all().flat_map(|which| [(which, 2.0), (which, 0.56)]);
+        // Each on its own, as there is a lot to calculate.
+        std::thread::scope(|scope| {
+            for (which, tall) in both {
+                scope.spawn(move || flash_free(which, tall));
             }
+        });
+    }
+
+    fn flash_free((style, effect): (VisualStyle, usize), tall: f32) {
+        let mut visuals = Visuals::new(style, tall, effect * PALETTES.len() + 1, [0; 3]);
+        let light = |visuals: &Visuals| {
+            let sum: u64 = visuals
+                .pixels()
+                .map(|[r, g, b]| 2 * u64::from(r) + 7 * u64::from(g) + u64::from(b))
+                .sum();
+            sum as f32 / (visuals.width() * visuals.height()) as f32 / 2550.0
+        };
+        let mut before = light(&visuals);
+        for n in 0..300 {
+            // Neither while one effect turns into the next.
+            if n == 120 {
+                visuals.next();
+                visuals.set_song(3, [30, 200, 90]);
+            }
+            // Nor while one style does.
+            if n == 200 {
+                visuals.set_style(match style {
+                    VisualStyle::Modern => VisualStyle::Milkdrop,
+                    VisualStyle::Milkdrop => VisualStyle::Modern,
+                });
+                assert_ne!(visuals.style, style);
+            }
+            visuals.draw(1.0 / 30.0, &song(n));
+            let now = light(&visuals);
+            assert!(
+                (now - before).abs() < 0.12,
+                "{style:?} {effect}, {tall}: {before} to {now}"
+            );
+            before = now;
         }
     }
 }

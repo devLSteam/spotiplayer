@@ -186,6 +186,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Backup", part: 8 },
         { name: "Restore", part: 8 },
         { name: "Version", part: 9 },
+        { name: "Check for updates", part: 9 },
         { name: "Log", part: 9 },
     ];
     private property <length> bar: root.inset-top + 56px;
@@ -495,6 +496,11 @@ export component SettingsPage inherits Rectangle {
                         Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
                         Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
                         Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
+                        if Visualizer.on: HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for name[i] in ["Modern", "MilkDrop"]: Pill { text: name; selected: Visualizer.style == i; clicked => { Visualizer.set-style(i); } }
+                        }
                         Toggle { text: "Hide podcasts"; checked: Wishes.hide-podcasts; toggled => { Wishes.toggle-podcasts(); } }
                         if Wishes.blocked.length > 0: Label { text: "Never played"; color: Theme.muted; font-size: 13px; }
                         for name[i] in Wishes.blocked: HorizontalLayout {
@@ -579,6 +585,12 @@ export component SettingsPage inherits Rectangle {
                         AboutSlint { x: -12px; width: 128px; height: 100%; }
                     }
                     Section {
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 12px;
+                            Pill { text: "Check for updates"; clicked => { Update.said = ""; Update.look(); } }
+                            Label { text: Update.said; color: Theme.muted; }
+                        }
                         HorizontalLayout {
                             alignment: start;
                             Pill {

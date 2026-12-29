@@ -21,7 +21,7 @@
 - **Sound** studio with slowed, nightcore and reverb, and 3D sound for headphones
 - **Audio dramas** that remember their place
 - **Together** with Spotify Connect, Jam (experimental) and devices that play in time
-- **Voting** on the next song in the browser of any phone in the same Wi-Fi, without an account
+- **Voting** on the next song in the browser of any phone, without an account
 - **DJ desk** for this device or, from the phone, for the computer
 - **Account** (optional) that keeps devices the same and lets the computer download for the phone
 - **Statistics** that stay on the device

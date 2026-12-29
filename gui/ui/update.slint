@@ -11,6 +11,9 @@ export global Update {
     in property <bool> busy;
     in property <float> progress;
     in property <string> problem;
+    // What came out when the user asked.
+    in-out property <string> said;
+    callback look();
     callback install();
     callback later();
 }

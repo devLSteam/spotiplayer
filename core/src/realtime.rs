@@ -50,6 +50,10 @@ pub struct Channel(UnboundedSender<Value>);
 
 impl Channel {
     pub fn join(find: Find, heard: impl Fn(Heard) + Send + 'static) -> Self {
+        // This can be the first connection, before the one to Spotify.
+        #[cfg(feature = "rustls")]
+        crate::client::choose_crypto_provider();
+
         let (sender, mut wanted) = unbounded_channel();
         std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -61,6 +65,13 @@ impl Channel {
             }
         });
         Self(sender)
+    }
+
+    /// One that is open to everybody who knows its name.
+    pub fn open(topic: &str, heard: impl Fn(Heard) + Send + 'static) -> Self {
+        let topic = topic.to_string();
+        let find = move || Ok(crate::cloud::open_way(&topic));
+        Self::join(Arc::new(find), heard)
     }
 
     /// Lost if there is no connection.

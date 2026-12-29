@@ -172,8 +172,8 @@ impl Drop for KeyClaim {
 /// The dependencies enable two crypto providers in rustls, which then panics
 /// on the first connection unless one is chosen.
 #[cfg(feature = "rustls")]
-fn choose_crypto_provider() {
-    // Fails when already set, i.e. on every connect but the first.
+pub(crate) fn choose_crypto_provider() {
+    // Fails when already set, i.e. on every connection but the first.
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

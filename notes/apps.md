@@ -73,10 +73,13 @@ and join it on the others. The devices talk on port 47831 (TCP and UDP) and only
 while this is on. If one is heard too late, such as with headphones on Bluetooth,
 the same menu moves it in steps of 10 ms.
 
-*Let guests vote* in the Jam shows a code. Whoever scans it in the same Wi-Fi gets a page
-from the app itself (`core/src/party.rs`, port 47832 or a free one), votes on what
-comes next and suggests songs. The address has a part that cannot be guessed, one
-device has one vote for each song, and nothing is open unless the voting is on.
+*Let guests vote* in the Jam shows a code. Whoever scans it gets a page of the website
+(`docs/vote.html`), votes on what comes next and suggests songs, from any network and
+without an account. Page and app (`core/src/party.rs`) reach each other over Supabase
+Realtime: guests speak on `votes:<key>`, which only the app hears, and the app answers on
+`party:<key>`. The key is new each time and cannot be guessed. The database keeps nothing
+of it, and nothing is open unless the voting is on. One browser has one vote for each
+song. If the website moves, `PAGE` in `party.rs` has to follow.
 Spotify is asked for at most one search a second, and answers are kept.
 
 For Android Auto, allow *Unknown sources* in its developer settings, as the app is

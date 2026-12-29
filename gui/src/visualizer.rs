@@ -9,6 +9,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
+use spotiplayer_core::settings::VisualStyle;
 
 use crate::screen::Screen;
 use crate::visuals::{Sound, Visuals};
@@ -24,6 +25,7 @@ struct Look {
     /// The height as a multiple of the width.
     tall: f32,
     song: (usize, [u8; 3]),
+    style: VisualStyle,
     next: bool,
     /// As large as the screen, in pixels, with all that is laid over it.
     screen: Option<(u32, u32)>,
@@ -81,7 +83,7 @@ fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>, bool)
         let (visuals, _, song) = match now.take().filter(same) {
             Some(same) => now.insert(same),
             None => {
-                let visuals = Visuals::new(look.tall, look.song.0, look.song.1);
+                let visuals = Visuals::new(look.style, look.tall, look.song.0, look.song.1);
                 now.insert((visuals, look.tall, look.song))
             }
         };
@@ -89,6 +91,7 @@ fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>, bool)
             *song = look.song;
             visuals.set_song(look.song.0, look.song.1);
         }
+        visuals.set_style(look.style);
         if look.next {
             visuals.next();
         }
@@ -150,6 +153,7 @@ fn tick(c: &Rc<Controller>, app: &App) {
             sound,
             tall: shown.get_tall(),
             song,
+            style: c.settings.borrow().visual_style,
             next: state.next,
             screen,
         };
@@ -162,8 +166,9 @@ fn tick(c: &Rc<Controller>, app: &App) {
 }
 
 /// After the settings were read or changed.
-pub fn pass(app: &App, on: bool) {
+pub fn pass(app: &App, on: bool, style: VisualStyle) {
     let shown = app.global::<crate::Visualizer>();
+    shown.set_style(style as i32);
     if shown.get_on() == on {
         return;
     }
@@ -200,6 +205,14 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             toggle(&c, &app);
         }
     });
+    let c = controller.clone();
+    shown.on_set_style(move |style| {
+        let style = match style {
+            1 => VisualStyle::Milkdrop,
+            _ => VisualStyle::Modern,
+        };
+        c.change_settings(|settings| settings.visual_style = style);
+    });
     let (c, weak) = (controller.clone(), app.as_weak());
     shown.on_tick(move || {
         if let Some(app) = weak.upgrade() {
@@ -221,6 +234,7 @@ mod tests {
                 sound: Sound::default(),
                 tall,
                 song: (tall as usize, [200, 30, 30]),
+                style: VisualStyle::Milkdrop,
                 next: tall < 2.0,
                 screen: (tall < 1.0).then_some((800, 400)),
             };

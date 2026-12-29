@@ -37,10 +37,17 @@ fn version(text: &str) -> Option<Version> {
     parts.next().is_none().then_some(found)
 }
 
-/// The points below the first heading of the notes.
+/// The points below the first heading of the notes, or else before it.
 fn news(notes: &str) -> Vec<String> {
-    let lines = notes.lines().skip_while(|line| !line.starts_with("## "));
-    let lines = lines.skip(1).take_while(|line| !line.starts_with("## "));
+    let mut parts = notes.split("\n## ");
+    let intro = parts.next().unwrap_or_default();
+    let has_points = intro.lines().any(|line| line.starts_with("- "));
+    let part = if has_points {
+        Some(intro)
+    } else {
+        parts.next()
+    };
+    let lines = part.unwrap_or_default().lines();
     let points = lines.filter_map(|line| line.trim().strip_prefix("- "));
     let short = |point: &str| {
         // The rest is on the page.
@@ -173,6 +180,8 @@ mod tests {
     fn tells_what_is_new() {
         let notes = "Intro.\n\n## New in 2.6.0\n- DJ desk: many knobs\n**Android**\n- `Tilt` it\n\n## New in 2.5.0\n- Old";
         assert_eq!(news(notes), ["DJ desk", "Tilt it"]);
+        assert_eq!(news("- One: a\n- Two\n\n## Files\n- app"), ["One", "Two"]);
+        assert_eq!(news("## New\n- One\n## Old\n- Two"), ["One"]);
         assert!(news("Nothing").is_empty());
     }
 

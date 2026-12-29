@@ -85,6 +85,9 @@ public class MainActivity extends NativeActivity {
     /** What a car wants to hear. Waits until the app is ready. */
     private static native void wanted(String what);
 
+    /** The user sees the app again. */
+    private static native void returned();
+
     private static boolean alive;
 
     /** Whether the app, and with it the player, is there. Main thread only. */
@@ -191,6 +194,7 @@ public class MainActivity extends NativeActivity {
     protected void onResume() {
         super.onResume();
         onScreen = true;
+        returned();
     }
 
     @Override

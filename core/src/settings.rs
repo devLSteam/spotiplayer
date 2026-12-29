@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 use crate::studio::Studio;
 use crate::{FormatPreference, Quality, Result};
 
+/// How the pictures of the visualizer look.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VisualStyle {
+    /// Flat shapes in strong colors.
+    #[default]
+    Modern,
+    /// Lines of light with trails.
+    Milkdrop,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -60,6 +71,7 @@ pub struct Settings {
     pub canvas: bool,
     /// Show pictures that are made from the sound instead of the cover.
     pub visualizer: bool,
+    pub visual_style: VisualStyle,
     /// Let the phone answer touches.
     pub haptics: bool,
     /// 0 is light, 1 medium and 2 strong.
@@ -114,6 +126,7 @@ impl Default for Settings {
             lively_lyrics: true,
             canvas: true,
             visualizer: false,
+            visual_style: VisualStyle::Modern,
             haptics: true,
             haptic_strength: 1,
             haptic_scrolling: true,
@@ -185,6 +198,7 @@ mod tests {
             lively_lyrics: false,
             canvas: false,
             visualizer: true,
+            visual_style: VisualStyle::Milkdrop,
             haptics: false,
             haptic_strength: 2,
             haptic_scrolling: false,

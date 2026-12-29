@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.scdn.co https://*.spotifycdn.com; connect-src https://cmckphcavujmjuazsbjq.supabase.co wss://cmckphcavujmjuazsbjq.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Vote</title>
+<link rel="icon" href="icons/app.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Figtree; src: url(fonts/figtree-400.woff2); font-weight: 400; }
+@font-face { font-family: Figtree; src: url(fonts/figtree-700.woff2); font-weight: 700; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { font: 400 15px/1.3 Figtree, sans-serif; background: #121212; color: #fff; max-width: 560px; min-height: 100dvh; margin: auto; padding-bottom: env(safe-area-inset-bottom); }
+button, input { font: inherit; color: inherit; border: 0; }
+button { cursor: pointer; font-weight: 700; -webkit-tap-highlight-color: transparent; }
+button:active { opacity: .7; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.muted { color: #b3b3b3; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.big { width: 100%; height: 50px; border-radius: 25px; background: #1ed760; color: #000; font-size: 16px; }
+.field { width: 100%; height: 50px; border-radius: 8px; background: #2a2a2a; padding: 0 14px; font-size: 16px; outline: 1px solid #727272; outline-offset: -1px; }
+.field:focus { outline: 2px solid #fff; outline-offset: -2px; }
+#wait { min-height: 100dvh; display: flex; align-items: center; justify-content: center; }
+#join { min-height: 100dvh; padding: 24px; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 16px; }
+#join img { width: 64px; margin: 0 auto; }
+#join h1 { font-size: 28px; margin-bottom: 12px; }
+#now { display: flex; gap: 16px; align-items: center; padding: calc(20px + env(safe-area-inset-top)) 20px 20px; }
+#now > div:last-child { flex: 1; min-width: 0; }
+#now h1 { font-size: 22px; }
+.cover { flex: none; border-radius: 6px; background: #333 center / cover; width: 52px; height: 52px; }
+#now .cover { width: 104px; height: 104px; }
+#line { height: 4px; border-radius: 2px; background: #ffffff40; margin-top: 14px; overflow: hidden; }
+#line i { display: block; height: 100%; background: #fff; border-radius: 2px; }
+h2 { font-size: 18px; padding: 4px 20px 8px; }
+ul { list-style: none; padding: 0; }
+li { display: flex; align-items: center; gap: 12px; padding: 8px 20px; }
+li > .words { flex: 1; min-width: 0; }
+li b { display: block; }
+.vote { min-width: 68px; height: 44px; padding: 0 14px; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1px #727272; }
+.vote.mine { background: #1ed760; color: #000; box-shadow: none; }
+.vote::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 9px -2px 0; border: solid; border-width: 2.5px 0 0 2.5px; transform: rotate(45deg); }
+.vote.new::before { display: none; }
+#foot { position: sticky; bottom: 0; padding: 28px 20px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(#12121200, #121212 40%); }
+#foot .big { background: #fff; }
+#find { padding-top: env(safe-area-inset-top); }
+#find form { display: flex; gap: 8px; padding: 16px 20px 12px; position: sticky; top: 0; background: #121212; }
+#close { background: none; padding: 0 4px; }
+#says { position: fixed; left: 20px; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); max-width: 520px; margin: auto; padding: 14px 16px; border-radius: 8px; background: #fff; color: #000; }
+</style>
+<p id="wait" class="muted"></p>
+<form id="join" hidden>
+  <img src="icons/app.svg" alt="">
+  <h1></h1>
+  <input class="field" id="name" placeholder="Your name" aria-label="Your name" maxlength="24" autocomplete="given-name" required>
+  <button class="big">Join</button>
+</form>
+<main id="room" hidden>
+  <section id="now"><div class="cover"></div><div><h1 class="cut"></h1><p class="muted cut"></p><div id="line"><i></i></div></div></section>
+  <h2>Up next</h2>
+  <ul id="next"></ul>
+  <div id="foot"><button class="big" id="suggest">Suggest a song</button></div>
+</main>
+<section id="find" hidden>
+  <form><input class="field" id="words" type="search" placeholder="Search" aria-label="Search" maxlength="80" autocomplete="off"><button type="button" id="close">Done</button></form>
+  <ul id="found"></ul>
+</section>
+<div id="says" role="status" hidden></div>
+<script src="vote.js"></script>
+</html>

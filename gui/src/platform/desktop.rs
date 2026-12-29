@@ -348,6 +348,9 @@ pub fn install_update(file: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Windows are open or not; a timer is enough.
+pub fn on_return(_back: impl Fn() + 'static) {}
+
 pub fn after_update() {
     if let Some(program) = program() {
         spotiplayer_core::update::tidy(&program);

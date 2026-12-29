@@ -29,6 +29,9 @@ export global Visualizer {
     in property <bool> ready;
     // The height as a multiple of the width.
     in-out property <float> tall: 2;
+    // 0 is modern, 1 like MilkDrop.
+    in property <int> style;
+    callback set-style(int);
     callback toggle();
     callback tick();
     // Another effect.

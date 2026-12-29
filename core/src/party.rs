@@ -1,46 +1,45 @@
 //! Guests vote on what plays next, in the browser of their phone.
 //!
-//! The app itself hands out the page, to the local network and only while
-//! somebody lets guests vote. Its address has a part nobody can guess, so
-//! that only those who see the code get in. A guest is known by the address
-//! of their device, which leaves everyone one vote for each song.
+//! The page is a part of the website (`docs/vote.html`). It and the app reach
+//! each other over two open channels of Supabase Realtime, from any network:
+//! guests speak on one that only the app hears, and the app answers on the
+//! other. Their names have a part nobody can guess, so that only those who see
+//! the code get in. A guest is known by a number their browser made up.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
-/// The same each time, so that a firewall has to be asked only once.
-const PORT: u16 = 47_832;
+use crate::realtime::{Channel, Heard};
+
+/// The part after it never reaches the server of the website.
+const PAGE: &str = "https://spotiplayer.pages.dev/vote#";
 const MOST_GUESTS: usize = 200;
-/// Requests at the same time.
-const MOST_AT_ONCE: usize = 32;
 /// How many songs guests see and vote on.
 pub const COMING: usize = 20;
 /// How many songs of one guest may wait.
 const MOST_WAITING: usize = 3;
+/// How long a search may wait for its turn.
 const PATIENCE: Duration = Duration::from_secs(5);
-/// How often the server looks whether it is still needed.
-const LOOK: Duration = Duration::from_millis(200);
 /// Spotify is asked no more often than this, whoever searches.
 const SEARCH_PAUSE: Duration = Duration::from_millis(1000);
 const MOST_FOUND: usize = 12;
+/// Searches at the same time.
+const MOST_AT_ONCE: usize = 8;
 /// Answers of earlier searches that are kept.
 const MOST_SEARCHES: usize = 50;
-/// Who has not asked for so long has left.
-const GONE: Duration = Duration::from_secs(30);
-/// Of the first lines and of what comes after them.
-const MOST_HEAD: u64 = 8 * 1024;
-const MOST_BODY: usize = 1024;
-
-const PAGE: &str = include_str!("party.html");
-const LOGO: &str = include_str!("../../gui/ui/icons/app.svg");
-const FONT: &[u8] = include_bytes!("../../docs/fonts/figtree-400.woff2");
-const BOLD: &[u8] = include_bytes!("../../docs/fonts/figtree-700.woff2");
+/// Who has said nothing for so long has left. The page speaks every 25 s.
+const GONE: Duration = Duration::from_secs(60);
+/// Guests hear of changes together, not of each alone.
+const GATHER: Duration = Duration::from_millis(300);
+/// And that the app is still there.
+const STILL: Duration = Duration::from_secs(20);
+/// The song has moved if it is so far from where it should be.
+const JUMP_MS: u32 = 1500;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Song {
@@ -64,6 +63,8 @@ pub struct Stage {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartyEvent {
+    /// Whether guests can reach it.
+    Connected(bool),
     /// So many guests are there.
     Guests(usize),
     /// The order may be another one now, see [`Party::order`].
@@ -89,10 +90,10 @@ struct Room {
     host: String,
     stage: Stage,
     since: Option<Instant>,
-    guests: HashMap<IpAddr, Guest>,
+    guests: HashMap<String, Guest>,
     /// Who told of how many.
     told: usize,
-    votes: HashMap<String, HashSet<IpAddr>>,
+    votes: HashMap<String, HashSet<String>>,
     may_suggest: bool,
     /// The latest searches, and what they found.
     found: VecDeque<(String, Vec<Song>)>,
@@ -128,28 +129,38 @@ impl Room {
     }
 
     /// `None` if there are too many already.
-    fn guest(&mut self, who: IpAddr) -> Option<&mut Guest> {
-        if self.guests.len() >= MOST_GUESTS && !self.guests.contains_key(&who) {
+    fn guest(&mut self, who: &str) -> Option<&mut Guest> {
+        if self.guests.len() >= MOST_GUESTS && !self.guests.contains_key(who) {
             return None;
         }
-        Some(self.guests.entry(who).or_default())
+        Some(self.guests.entry(who.to_string()).or_default())
     }
 
-    fn vote(&mut self, who: IpAddr, uri: &str, on: bool) -> bool {
-        if !self.is_coming(uri) {
-            return false;
+    /// The page always tells of all its votes, so that none can get lost.
+    /// Returns whether that changed something.
+    fn vote(&mut self, who: &str, wanted: &[String]) -> bool {
+        let mut changed = false;
+        for (uri, votes) in &mut self.votes {
+            changed |= !wanted.contains(uri) && votes.remove(who);
         }
+        for uri in wanted.iter().take(COMING + MOST_WAITING) {
+            if self.is_coming(uri) {
+                changed |= self.vote_for(who, uri);
+            }
+        }
+        self.votes.retain(|_, votes| !votes.is_empty());
+        changed
+    }
+
+    fn vote_for(&mut self, who: &str, uri: &str) -> bool {
         let votes = self.votes.entry(uri.to_string()).or_default();
-        match on {
-            true => votes.insert(who),
-            false => votes.remove(&who),
-        }
+        votes.insert(who.to_string())
     }
 
     /// Returns the song if it has to be put into the queue.
-    fn suggest(&mut self, who: IpAddr, uri: &str) -> Result<Option<Song>, &'static str> {
+    fn suggest(&mut self, who: &str, uri: &str) -> Result<Option<Song>, &'static str> {
         if self.is_coming(uri) {
-            self.vote(who, uri, true);
+            self.vote_for(who, uri);
             return Ok(None);
         }
         // Only what was found, so that nobody makes up songs.
@@ -161,7 +172,7 @@ impl Room {
             return Err("Wait until one of your songs has played");
         }
         guest.waiting.push(uri.to_string());
-        self.vote(who, uri, true);
+        self.vote_for(who, uri);
         Ok(Some(song))
     }
 
@@ -184,26 +195,29 @@ impl Room {
         (std::mem::replace(&mut self.told, count) != count).then_some(count)
     }
 
-    fn seen_by(&self, who: IpAddr) -> Seen<'_> {
+    fn position(&self) -> u32 {
+        let passed = match (self.stage.playing, self.since) {
+            (true, Some(since)) => since.elapsed().as_millis() as u32,
+            _ => 0,
+        };
+        self.stage.position_ms.saturating_add(passed)
+    }
+
+    fn seen(&self) -> Seen<'_> {
         let of = |song| SeenSong {
             song,
             votes: self.count(&song.uri),
-            mine: self.votes.get(&song.uri).is_some_and(|v| v.contains(&who)),
             from: self
                 .guests
                 .values()
                 .find(|guest| guest.waiting.contains(&song.uri))
                 .map_or("", |guest| &guest.name),
         };
-        let passed = match (self.stage.playing, self.since) {
-            (true, Some(since)) => since.elapsed().as_millis() as u32,
-            _ => 0,
-        };
         Seen {
             host: &self.host,
             now: self.stage.now.as_ref(),
             playing: self.stage.playing,
-            position: self.stage.position_ms.saturating_add(passed),
+            position: self.position(),
             duration: self.stage.duration_ms,
             next: self.stage.next.iter().take(COMING).map(of).collect(),
             suggest: self.may_suggest,
@@ -216,7 +230,6 @@ struct SeenSong<'a> {
     #[serde(flatten)]
     song: &'a Song,
     votes: usize,
-    mine: bool,
     from: &'a str,
 }
 
@@ -234,16 +247,25 @@ struct Seen<'a> {
 /// Runs until it is dropped.
 pub struct Party {
     shared: Arc<Shared>,
-    port: u16,
+    work: Sender<Work>,
+    key: String,
 }
 
 struct Shared {
     room: Mutex<Room>,
-    key: String,
-    over: AtomicBool,
-    busy: AtomicUsize,
     search: Search,
     event: OnPartyEvent,
+}
+
+enum Work {
+    Heard(Heard),
+    /// Guests have to see something new.
+    Changed,
+    /// Also if it is the same as before.
+    Again,
+    /// For the one who asked with this number.
+    Found(String, Vec<Song>),
+    Over,
 }
 
 impl Shared {
@@ -260,39 +282,63 @@ impl Shared {
 }
 
 impl Party {
-    pub fn start(host: &str, search: Search, event: OnPartyEvent) -> io::Result<Self> {
-        let any = Ipv4Addr::UNSPECIFIED;
-        let listener = TcpListener::bind((any, PORT)).or_else(|_| TcpListener::bind((any, 0)))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
+    pub fn start(host: &str, search: Search, event: OnPartyEvent) -> Self {
+        let key = format!("{:024x}", rand::random::<u128>() >> 32);
+        let (work, jobs) = channel();
+        let hears = work.clone();
+        let ears = Channel::open(&format!("votes:{key}"), move |heard| {
+            let _ = hears.send(Work::Heard(heard));
+        });
+        let ready = work.clone();
+        let mouth = Channel::open(&format!("party:{key}"), move |heard| {
+            // Nobody heard what was said before.
+            if heard == Heard::Joined {
+                let _ = ready.send(Work::Again);
+            }
+        });
+        let party = Self::with(key, host, search, event, work);
+        let (shared, work) = (party.shared.clone(), party.work.clone());
+        std::thread::spawn(move || {
+            run(&shared, &work, &jobs, |what| mouth.say(what));
+            // Until then it had to hear.
+            drop(ears);
+        });
+        party
+    }
+
+    fn with(
+        key: String,
+        host: &str,
+        search: Search,
+        event: OnPartyEvent,
+        work: Sender<Work>,
+    ) -> Self {
+        let room = Room {
+            host: host.to_string(),
+            may_suggest: true,
+            ..Default::default()
+        };
         let shared = Arc::new(Shared {
-            room: Mutex::new(Room {
-                host: host.to_string(),
-                may_suggest: true,
-                ..Default::default()
-            }),
-            key: format!("{:016x}", rand::random::<u64>()),
-            over: AtomicBool::new(false),
-            busy: AtomicUsize::new(0),
+            room: Mutex::new(room),
             search,
             event,
         });
-        let served = shared.clone();
-        std::thread::spawn(move || serve(&listener, &served));
-        Ok(Self { shared, port })
+        Self { shared, work, key }
     }
 
-    /// What guests open, if this device has that address.
-    pub fn link(&self, address: Ipv4Addr) -> String {
-        format!("http://{address}:{}/{}/", self.port, self.shared.key)
+    /// What guests open.
+    pub fn link(&self) -> String {
+        format!("{PAGE}{}", self.key)
     }
 
     pub fn show(&self, stage: Stage) {
         self.shared.room().show(stage);
+        let _ = self.work.send(Work::Changed);
     }
 
     pub fn let_suggest(&self, on: bool) {
         self.shared.room().may_suggest = on;
+        let _ = self.work.send(Work::Changed);
     }
 
     /// Puts what comes next in the order guests want: the songs, and how many
@@ -304,184 +350,169 @@ impl Party {
 
 impl Drop for Party {
     fn drop(&mut self) {
-        self.shared.over.store(true, Ordering::Relaxed);
+        let _ = self.work.send(Work::Over);
     }
 }
 
-fn serve(listener: &TcpListener, shared: &Arc<Shared>) {
-    while !shared.over.load(Ordering::Relaxed) {
-        let Ok((stream, from)) = listener.accept() else {
-            std::thread::sleep(LOOK);
-            shared.tell_guests();
-            continue;
+/// What guests were told last.
+#[derive(Default)]
+struct Told {
+    room: Value,
+    position: u32,
+    playing: bool,
+    at: Option<Instant>,
+}
+
+impl Told {
+    /// What to say if something is new, or `anyway`.
+    fn renew(&mut self, room: &Room, anyway: bool) -> Option<Value> {
+        let mut new = json!(room.seen());
+        let position = room.position();
+        // It moves by itself.
+        new["position"] = Value::Null;
+        let passed = match (self.playing, self.at) {
+            (true, Some(at)) => at.elapsed().as_millis() as u32,
+            _ => 0,
         };
-        if shared.busy.load(Ordering::Relaxed) >= MOST_AT_ONCE {
-            continue;
+        let moved = position.abs_diff(self.position.saturating_add(passed)) > JUMP_MS;
+        let quiet = self.at.is_some_and(|at| at.elapsed() < STILL);
+        if !anyway && !moved && quiet && new == self.room {
+            return None;
         }
-        shared.busy.fetch_add(1, Ordering::Relaxed);
-        let shared = shared.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = answer(stream, from.ip(), &shared) {
-                log::debug!("a guest got no answer: {e}");
-            }
-            shared.busy.fetch_sub(1, Ordering::Relaxed);
-        });
+        self.room = new.clone();
+        self.position = position;
+        self.playing = room.stage.playing;
+        self.at = Some(Instant::now());
+        new["position"] = position.into();
+        Some(json!({ "room": new }))
     }
 }
 
-struct Request {
-    post: bool,
-    path: String,
-    body: Vec<u8>,
-    /// Only the page itself can say so, no other page the guest has open.
-    own: bool,
-}
-
-fn read(stream: &TcpStream) -> io::Result<Request> {
-    let bad = || io::Error::from(io::ErrorKind::InvalidData);
-    let mut reader = BufReader::new(stream).take(MOST_HEAD);
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    let mut words = line.split(' ');
-    let post = match words.next() {
-        Some("GET") => false,
-        Some("POST") => true,
-        _ => return Err(bad()),
-    };
-    let path = words.next().ok_or_else(bad)?.to_string();
-    let (mut length, mut own) = (0, false);
+fn run(shared: &Arc<Shared>, work: &Sender<Work>, jobs: &Receiver<Work>, say: impl Fn(Value)) {
+    let mut told = Told::default();
+    let searches = Arc::new(());
+    // When guests hear of what is new, and whether somebody waits for it.
+    let mut due: Option<Instant> = None;
+    let mut anyway = false;
     loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 {
-            return Err(bad());
-        }
-        let Some((name, value)) = line.trim_end().split_once(':') else {
-            break;
+        let wait = due.map_or(STILL, |due| due.saturating_duration_since(Instant::now()));
+        let job = jobs.recv_timeout(wait);
+        let mut soon = || {
+            due.get_or_insert_with(|| Instant::now() + GATHER);
         };
-        match name.to_ascii_lowercase().as_str() {
-            "content-length" => length = value.trim().parse().map_err(|_| bad())?,
-            "x-guest" => own = true,
-            _ => {}
+        match job {
+            Err(RecvTimeoutError::Timeout) => {
+                due = None;
+                shared.tell_guests();
+                if let Some(room) = told.renew(&shared.room(), anyway) {
+                    say(room);
+                }
+                anyway = false;
+            }
+            Ok(Work::Changed) => soon(),
+            Ok(Work::Again) => {
+                anyway = true;
+                soon();
+            }
+            Ok(Work::Found(ask, songs)) => say(json!({ "ask": ask, "found": songs })),
+            Ok(Work::Heard(Heard::Joined)) => (shared.event)(PartyEvent::Connected(true)),
+            Ok(Work::Heard(Heard::Lost)) => (shared.event)(PartyEvent::Connected(false)),
+            Ok(Work::Heard(Heard::Said(said))) => {
+                let Ok(said) = serde_json::from_value::<Said>(said) else {
+                    continue;
+                };
+                match follow(shared, &said) {
+                    Answer::Nothing => {}
+                    Answer::Room => {
+                        anyway = true;
+                        soon();
+                    }
+                    Answer::Problem(why) => say(json!({ "ask": said.ask, "problem": why })),
+                    Answer::Search if Arc::strong_count(&searches) > MOST_AT_ONCE => {}
+                    Answer::Search => {
+                        let (shared, work) = (shared.clone(), work.clone());
+                        let one = searches.clone();
+                        std::thread::spawn(move || {
+                            let songs = search(&shared, &said.words).unwrap_or_default();
+                            let _ = work.send(Work::Found(said.ask, songs));
+                            drop(one);
+                        });
+                    }
+                }
+            }
+            Ok(Work::Over) | Err(RecvTimeoutError::Disconnected) => {
+                say(json!({ "over": true }));
+                return;
+            }
         }
     }
-    if length > MOST_BODY {
-        return Err(bad());
-    }
-    let mut body = vec![0; length];
-    reader.set_limit(MOST_BODY as u64);
-    reader.read_exact(&mut body)?;
-    Ok(Request {
-        post,
-        path,
-        body,
-        own,
-    })
 }
 
-const HTML: &str = "text/html; charset=utf-8";
-const JSON: &str = "application/json";
-
-fn write(mut stream: &TcpStream, status: &str, kind: &str, body: &[u8]) -> io::Result<()> {
-    let keep = match kind {
-        HTML | JSON => "no-store",
-        _ => "max-age=86400",
-    };
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-         Cache-Control: {keep}\r\nConnection: close\r\nReferrer-Policy: no-referrer\r\n\
-         X-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; \
-         script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https:; \
-         frame-ancestors 'none'\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(head.as_bytes())?;
-    stream.write_all(body)
-}
-
-/// What the page sends: one of these, or all.
+/// What the page says. Everybody with the link can make up all of it.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Said {
+    who: String,
     name: String,
-    uri: String,
-    on: bool,
+    /// Has not seen anything yet.
+    new: bool,
+    votes: Option<Vec<String>>,
+    /// The address of a song.
+    suggest: String,
     words: String,
+    /// By this the page knows the answer again.
+    ask: String,
+}
+
+enum Answer {
+    Nothing,
+    /// All see the room again.
+    Room,
+    Problem(&'static str),
+    Search,
+}
+
+fn follow(shared: &Shared, said: &Said) -> Answer {
+    let plain = |text: &str| text.len() <= 40 && text.bytes().all(|b| b.is_ascii_alphanumeric());
+    if said.who.len() < 16 || !plain(&said.who) || !plain(&said.ask) {
+        return Answer::Nothing;
+    }
+    let mut room = shared.room();
+    let Some(guest) = room.guest(&said.who) else {
+        return Answer::Problem("Too many guests");
+    };
+    guest.seen = Some(Instant::now());
+    let name = tidy(&said.name);
+    if !name.is_empty() {
+        guest.name = name;
+    }
+    let name = guest.name.clone();
+    if !said.words.is_empty() {
+        return Answer::Search;
+    }
+    let votes = said.votes.as_ref();
+    let voted = votes.is_some_and(|votes| room.vote(&said.who, votes));
+    let suggested = match said.suggest.as_str() {
+        "" => None,
+        uri => Some(room.suggest(&said.who, uri)),
+    };
+    drop(room);
+    shared.tell_guests();
+    match suggested {
+        Some(Err(why)) => return Answer::Problem(why),
+        Some(Ok(Some(song))) => (shared.event)(PartyEvent::Suggested(song, name)),
+        Some(Ok(None)) => (shared.event)(PartyEvent::Voted),
+        None if voted => (shared.event)(PartyEvent::Voted),
+        None if said.new => {}
+        None => return Answer::Nothing,
+    }
+    Answer::Room
 }
 
 /// As it is shown to others.
 fn tidy(name: &str) -> String {
     let name: String = name.chars().filter(|c| !c.is_control()).take(24).collect();
     name.trim().to_string()
-}
-
-fn answer(stream: TcpStream, who: IpAddr, shared: &Shared) -> io::Result<()> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
-    let request = read(&stream)?;
-    let inside = request.path.strip_prefix('/').and_then(|path| {
-        let path = path.strip_prefix(shared.key.as_str())?;
-        path.strip_prefix('/')
-    });
-    let nothing = || write(&stream, "404 Not Found", "text/plain", b"");
-    let Some(what) = inside.filter(|_| !shared.over.load(Ordering::Relaxed)) else {
-        return nothing();
-    };
-    if !request.post {
-        return match what {
-            "" => write(&stream, "200 OK", HTML, PAGE.as_bytes()),
-            "logo.svg" => write(&stream, "200 OK", "image/svg+xml", LOGO.as_bytes()),
-            "400.woff2" => write(&stream, "200 OK", "font/woff2", FONT),
-            "700.woff2" => write(&stream, "200 OK", "font/woff2", BOLD),
-            _ => nothing(),
-        };
-    }
-    let said: Said = serde_json::from_slice(&request.body)?;
-    if !request.own {
-        return write(&stream, "403 Forbidden", "text/plain", b"");
-    }
-    let mut problem = "";
-    match what {
-        "look" => {
-            if let Some(guest) = shared.room().guest(who) {
-                guest.seen = Some(Instant::now());
-                let name = tidy(&said.name);
-                if !name.is_empty() {
-                    guest.name = name;
-                }
-            }
-            shared.tell_guests();
-        }
-        "vote" => {
-            let changed = shared.room().vote(who, &said.uri, said.on);
-            if changed {
-                (shared.event)(PartyEvent::Voted);
-            }
-        }
-        "suggest" => {
-            let (song, name) = {
-                let mut room = shared.room();
-                let song = room.suggest(who, &said.uri);
-                let name = room.guests.get(&who).map(|guest| guest.name.clone());
-                (song, name.unwrap_or_default())
-            };
-            match song {
-                Ok(Some(song)) => (shared.event)(PartyEvent::Suggested(song, name)),
-                Ok(None) => (shared.event)(PartyEvent::Voted),
-                Err(why) => problem = why,
-            }
-        }
-        "search" => {
-            let found = search(shared, &said.words).unwrap_or_default();
-            return write(&stream, "200 OK", JSON, &serde_json::to_vec(&found)?);
-        }
-        _ => return nothing(),
-    }
-    let body = {
-        let room = shared.room();
-        serde_json::json!({ "room": room.seen_by(who), "problem": problem }).to_string()
-    };
-    write(&stream, "200 OK", JSON, body.as_bytes())
 }
 
 fn search(shared: &Shared, words: &str) -> Option<Vec<Song>> {
@@ -533,8 +564,9 @@ mod tests {
         }
     }
 
-    fn who(last: u8) -> IpAddr {
-        Ipv4Addr::new(10, 0, 0, last).into()
+    fn votes(room: &mut Room, who: &str, uris: &[&str]) -> bool {
+        let uris: Vec<String> = uris.iter().map(ToString::to_string).collect();
+        room.vote(who, &uris)
     }
 
     fn room(next: &[&str]) -> Room {
@@ -555,20 +587,20 @@ mod tests {
         let mut room = room(&["a", "b", "c", "d"]);
         let next = ["a", "b", "c", "d"].map(String::from);
         assert_eq!(room.order(&next, 1), None);
-        assert!(room.vote(who(1), "c", true) && !room.vote(who(1), "c", true));
-        assert!(room.vote(who(1), "d", true) && room.vote(who(2), "d", true));
-        assert!(!room.vote(who(1), "unknown", true));
+        assert!(votes(&mut room, "1", &["c"]) && !votes(&mut room, "1", &["c"]));
+        assert!(votes(&mut room, "1", &["c", "d"]) && votes(&mut room, "2", &["d"]));
+        assert!(!votes(&mut room, "1", &["c", "d", "unknown"]));
         let (order, queued) = room.order(&next, 1).unwrap();
         assert_eq!((order.concat().as_str(), queued), ("dcab", 3));
         assert_eq!(room.order(&order, queued), None, "it is as it should be");
-        assert!(room.vote(who(1), "c", false));
+        assert!(votes(&mut room, "1", &["d"]));
         assert_eq!((room.count("c"), room.count("d")), (0, 2));
     }
 
     #[test]
     fn votes_end_when_the_song_plays() {
         let mut room = room(&["a", "b"]);
-        room.vote(who(1), "a", true);
+        votes(&mut room, "1", &["a"]);
         room.show(Stage {
             now: Some(song("a")),
             next: vec![song("b"), song("a")],
@@ -580,76 +612,66 @@ mod tests {
     #[test]
     fn suggests_what_was_found_and_not_too_much() {
         let mut room = room(&["a"]);
-        assert!(room.suggest(who(1), "x").is_err(), "nobody found it");
+        assert!(room.suggest("1", "x").is_err(), "nobody found it");
         let found = ["x", "y", "z", "q", "a"].map(song).to_vec();
         room.found.push_front(("words".into(), found));
-        assert_eq!(room.suggest(who(1), "x"), Ok(Some(song("x"))));
+        assert_eq!(room.suggest("1", "x"), Ok(Some(song("x"))));
         assert_eq!(room.count("x"), 1);
-        assert_eq!(room.suggest(who(2), "x"), Ok(None), "a vote for it");
+        assert_eq!(room.suggest("2", "x"), Ok(None), "a vote for it");
         assert_eq!(room.count("x"), 2);
-        assert_eq!(room.suggest(who(1), "a"), Ok(None), "it comes already");
-        assert!(room.suggest(who(1), "y").is_ok() && room.suggest(who(1), "z").is_ok());
-        assert!(room.suggest(who(1), "q").is_err());
+        assert_eq!(room.suggest("1", "a"), Ok(None), "it comes already");
+        assert!(room.suggest("1", "y").is_ok() && room.suggest("1", "z").is_ok());
+        assert!(room.suggest("1", "q").is_err());
         room.show(Stage {
             now: Some(song("x")),
             ..Default::default()
         });
-        assert!(room.suggest(who(1), "q").is_ok(), "one of them has played");
+        assert!(room.suggest("1", "q").is_ok(), "one of them has played");
         room.may_suggest = false;
-        assert!(room.suggest(who(3), "x").is_err());
+        assert!(room.suggest("3", "x").is_err());
     }
 
-    fn ask(port: u16, text: String) -> String {
-        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-        stream.write_all(text.as_bytes()).unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
-        String::from_utf8_lossy(&answer).into_owned()
-    }
-
+    /// Works without a connection.
     #[test]
-    fn answers_guests_and_nobody_else() {
+    fn answers_guests() {
         let events: Arc<Mutex<Vec<PartyEvent>>> = Arc::default();
         let kept = events.clone();
         let search: Search = Arc::new(|words| Some(vec![song(&format!("found {words}"))]));
-        let party = Party::start(
-            "Mara",
-            search,
-            Arc::new(move |event| kept.lock().unwrap().push(event)),
-        )
-        .unwrap();
+        let event: OnPartyEvent = Arc::new(move |event| kept.lock().unwrap().push(event));
+        let (work, jobs) = channel();
+        let party = Party::with("key".into(), "Mara", search, event, work.clone());
+        assert!(party.link().ends_with("/vote#key"));
         party.show(Stage {
             now: Some(song("now")),
             next: vec![song("a"), song("b")],
             ..Default::default()
         });
-        let link = party.link(Ipv4Addr::LOCALHOST);
-        let key = link.rsplit('/').nth(1).unwrap().to_string();
-        let get = |path: &str| ask(party.port, format!("GET {path} HTTP/1.1\r\n\r\n"));
-        assert!(get("/").starts_with("HTTP/1.1 404"));
-        assert!(get("/0000000000000000/").starts_with("HTTP/1.1 404"));
-        assert!(get(&format!("/{key}/")).contains("<!DOCTYPE html>"));
-        let post = |what: &str, own: &str, body: &str| {
-            let length = body.len();
-            ask(
-                party.port,
-                format!(
-                    "POST /{key}/{what} HTTP/1.1\r\n{own}Content-Length: {length}\r\n\r\n{body}"
-                ),
-            )
+        let (told, hears) = channel();
+        let (shared, own) = (party.shared.clone(), work.clone());
+        let thread = std::thread::spawn(move || {
+            run(&shared, &own, &jobs, |what| told.send(what).unwrap());
+        });
+        let say = |what: Value| {
+            let mut said = json!({ "who": "0123456789abcdef" });
+            let fields = said.as_object_mut().unwrap();
+            fields.extend(what.as_object().unwrap().clone());
+            work.send(Work::Heard(Heard::Said(said))).unwrap();
         };
-        const OWN: &str = "X-Guest: 1\r\n";
-        assert!(post("vote", "", r#"{"uri":"b","on":true}"#).starts_with("HTTP/1.1 403"));
-        let seen = post("look", OWN, r#"{"name":" Ben\n "}"#);
-        assert!(seen.contains(r#""host":"Mara""#), "{seen}");
-        let voted = post("vote", OWN, r#"{"uri":"b","on":true}"#);
-        assert!(
-            voted.contains(r#""votes":1"#) && voted.contains(r#""mine":true"#),
-            "{voted}"
-        );
-        let found = post("search", OWN, r#"{"words":" Some  Song "}"#);
-        assert!(found.contains("found some song"), "{found}");
-        post("suggest", OWN, r#"{"uri":"found some song"}"#);
+        let next = || hears.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next()["room"]["host"], "Mara");
+        say(json!({"who": "short", "votes": ["b"]}));
+        say(json!({"name": " Ben\n ", "new": true}));
+        assert_eq!(next()["room"]["next"][1]["votes"], 0);
+        say(json!({"votes": ["b"]}));
+        assert_eq!(next()["room"]["next"][1]["votes"], 1);
+        say(json!({"words": " Some  Song ", "ask": "7"}));
+        let found = next();
+        assert_eq!(found["ask"], "7");
+        assert_eq!(found["found"][0]["uri"], "found some song");
+        say(json!({"suggest": "never found", "ask": "8"}));
+        assert_eq!(next()["problem"], "Not possible");
+        say(json!({"suggest": "found some song", "ask": "9"}));
+        assert!(next()["room"].is_object());
         assert_eq!(
             *events.lock().unwrap(),
             [
@@ -658,5 +680,21 @@ mod tests {
                 PartyEvent::Suggested(song("found some song"), "Ben".into()),
             ]
         );
+        drop(party);
+        assert_eq!(next()["over"], true);
+        thread.join().unwrap();
+    }
+
+    #[test]
+    fn says_only_what_is_new() {
+        let mut room = room(&["a"]);
+        let mut told = Told::default();
+        assert!(told.renew(&room, false).is_some());
+        assert!(told.renew(&room, false).is_none());
+        assert!(told.renew(&room, true).is_some());
+        votes(&mut room, "1", &["a"]);
+        assert!(told.renew(&room, false).is_some());
+        room.stage.position_ms = 60_000;
+        assert!(told.renew(&room, false).is_some(), "somebody moved it");
     }
 }

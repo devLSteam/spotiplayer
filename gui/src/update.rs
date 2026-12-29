@@ -1,7 +1,7 @@
 //! Asks from time to time whether there is a new version, and installs it if
 //! the user wants that.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,8 +15,12 @@ use crate::account::{load, now, save};
 use crate::{demo, platform, App, Controller};
 
 const FILE: &str = "update.json";
-/// In seconds.
-const EVERY: i64 = 12 * 60 * 60;
+/// In seconds. Phones do not end an app for days, so it also asks when the
+/// user comes back to it.
+const EVERY: i64 = 60 * 60;
+/// How often it sees whether that is over. The clock of a timer stands still
+/// while the device sleeps.
+const GLANCE: Duration = Duration::from_secs(10 * 60);
 /// How long "Later" is.
 const LATER: i64 = 24 * 60 * 60;
 /// The app has more to do while it starts.
@@ -32,12 +36,15 @@ struct Kept {
 
 thread_local! {
     static CANCEL: RefCell<CancellationToken> = RefCell::default();
+    /// When it asked last and got an answer.
+    static ASKED: Cell<i64> = const { Cell::new(0) };
 }
 
-fn show(app: &App, update: Update) {
+/// `asked` by the user, who wants to know in any case.
+fn show(app: &App, update: Update, asked: bool) {
     let ui = app.global::<crate::Update>();
     let kept: Kept = load(FILE);
-    let wanted = kept.later != update.version || kept.until <= now();
+    let wanted = asked || kept.later != update.version || kept.until <= now();
     ui.set_version(update.version.into());
     let news = update.news.into_iter().map(SharedString::from);
     ui.set_news(ModelRc::new(VecModel::from_iter(news)));
@@ -47,12 +54,26 @@ fn show(app: &App, update: Update) {
     }
 }
 
-fn look(c: &Rc<Controller>) {
+fn look(c: &Rc<Controller>, asked: bool) {
     let ask = || update::look(env!("CARGO_PKG_VERSION"));
-    c.worker.handle().blocking(ask, |app, found| match found {
-        Ok(Some(update)) => show(app, update),
-        Ok(None) => {}
-        Err(e) => log::info!("cannot ask for a new version: {e}"),
+    c.worker.handle().blocking(ask, move |app, found| {
+        let ui = app.global::<crate::Update>();
+        let said = match &found {
+            Ok(Some(_)) => "",
+            Ok(None) => "Up to date",
+            Err(_) => "No connection",
+        };
+        if asked {
+            ui.set_said(said.into());
+        }
+        if found.is_ok() {
+            ASKED.set(now());
+        }
+        match found {
+            Ok(Some(update)) => show(app, update, asked),
+            Ok(None) => {}
+            Err(e) => log::info!("cannot ask for a new version: {e}"),
+        }
     });
 }
 
@@ -125,16 +146,19 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         return;
     }
     platform::after_update();
+    on!(ui.on_look, controller, |c, _app| look(&c, true));
     let c = Rc::downgrade(controller);
     let look = move || {
-        if let Some(c) = c.upgrade() {
-            look(&c);
+        // Also if the clock was set back.
+        let over = (now() - ASKED.get()).abs() >= EVERY;
+        if let Some(c) = c.upgrade().filter(|_| over) {
+            look(&c, false);
         }
     };
     Timer::single_shot(FIRST, look.clone());
+    platform::on_return(look.clone());
     let timer = Timer::default();
-    let every = Duration::from_secs(EVERY as u64);
-    timer.start(slint::TimerMode::Repeated, every, look);
+    timer.start(slint::TimerMode::Repeated, GLANCE, look);
     // Runs as long as the app.
     std::mem::forget(timer);
 }
