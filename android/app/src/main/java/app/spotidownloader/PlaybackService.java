@@ -570,7 +570,7 @@ public class PlaybackService extends MediaBrowserService {
 
     private PendingIntent openApp() {
         return PendingIntent.getActivity(
-                this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                this, 0, new Intent(this, AppActivity.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     @Override

@@ -709,6 +709,23 @@ fn call_with_text(method: &str, value: Option<&str>) -> std::result::Result<(), 
     })
 }
 
+/// The icon in the list of apps.
+pub fn set_icon(name: &str) {
+    let alias = match name {
+        "play" => "IconPlay",
+        "classic" => "IconClassic",
+        "night" => "IconNight",
+        "snow" => "IconSnow",
+        "sunset" => "IconSunset",
+        "violet" => "IconViolet",
+        // What it was called before there was a choice.
+        _ => "MainActivity",
+    };
+    if let Err(e) = call_with_text("setIcon", Some(alias)) {
+        log::warn!("cannot change the icon: {e}");
+    }
+}
+
 /// Whether anybody sees it and the battery lasts.
 pub fn may_animate() -> bool {
     with_activity(|env, activity| env.call_method(activity, "mayAnimate", "()Z", &[])?.z())

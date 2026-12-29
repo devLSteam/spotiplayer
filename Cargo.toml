@@ -7,7 +7,7 @@ default-members = ["cli"]
 exclude = ["vendor/librespot", "vendor/i-slint-core"]
 
 [workspace.package]
-version = "2.3.0"
+version = "2.4.0"
 edition = "2021"
 
 # Slint 1.19.1 loses quick swipes, see vendor/i-slint-core/CHANGES.md.

@@ -139,11 +139,18 @@ pub fn show(app: &App, settings: &Settings) {
         .position(|accent| name_of(accent) == settings.accent);
     let accent = accent.unwrap_or(0);
     look.set_accent(accent as i32);
+    let icon = look
+        .get_icon_names()
+        .iter()
+        .position(|name| name == settings.icon);
+    look.set_icon(icon.unwrap_or(0) as i32);
+    platform::set_icon(&settings.icon);
     look.set_lively(settings.lively_lyrics);
     look.set_canvas(settings.canvas);
     if !settings.canvas {
         crate::canvas::hide(app);
     }
+    crate::visualizer::pass(app, settings.visualizer);
     if RATE.swap(settings.frame_rate, Ordering::Relaxed) != settings.frame_rate {
         platform::set_frame_rate(settings.frame_rate);
     }
@@ -218,6 +225,10 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     on!(on_set_accent, |c, app, i| {
         let accent = app.global::<Look>().get_accents().row_data(i as usize);
         c.change_settings(|s| s.accent = accent.map(name_of).unwrap_or_default())
+    });
+    on!(on_set_icon, |c, app, i| {
+        let icon = app.global::<Look>().get_icon_names().row_data(i as usize);
+        c.change_settings(|s| s.icon = icon.unwrap_or_default().into())
     });
     on!(on_set_font, |c, app, i| {
         let font = app.global::<Look>().get_fonts().row_data(i as usize);

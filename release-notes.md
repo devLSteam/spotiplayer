@@ -1,4 +1,8 @@
-The app on Windows and Linux can now do what the one on phones can. New for all: Mix, audio dramas, and a Jam that is easier to join.
+The player now has a visualizer, and the app a choice of icons.
+
+## New in 2.4.0
+- Visualizer: colors and shapes that move with the music and fill the big player, while the cover goes next to the title, below the line that is sung. In the menu of the player and in Settings. A tap on it goes on to the next effect
+- Seven app icons to choose from, in Settings under Appearance
 
 ## New in 2.3.0
 **Everywhere**

@@ -31,7 +31,7 @@
         <!-- Handling configuration changes itself keeps downloads running
              when the device is rotated. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".AppActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode"
             android:exported="true"
             android:launchMode="singleTask"
@@ -39,10 +39,6 @@
             <meta-data
                 android:name="android.app.lib_name"
                 android:value="spotiplayer_app" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Links shared by other apps, such as Spotify's. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -89,6 +85,105 @@
                 <data android:scheme="spotify" />
             </intent-filter>
         </activity>
+        <!-- One for each icon, of which only one is on. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/icon"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconPlay"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_play"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconClassic"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_classic"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconNight"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_night"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconSnow"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_snow"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconSunset"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_sunset"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconViolet"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_violet"
+            android:targetActivity=".AppActivity">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="spotiplayer_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <service
             android:name=".WorkService"
             android:exported="false"

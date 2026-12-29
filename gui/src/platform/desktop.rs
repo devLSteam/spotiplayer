@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::OnceLock;
+#[cfg(target_os = "linux")]
+use std::sync::{Mutex, PoisonError};
 
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::ComponentHandle;
@@ -538,6 +540,37 @@ fn attach(app: &App) {
     });
 }
 
+/// The icon for the menu entry.
+#[cfg(target_os = "linux")]
+static ICON: Mutex<&str> = Mutex::new(include_str!("../../ui/icons/app.svg"));
+
+/// The window has its icon already, but where there is a menu entry, that needs
+/// it, too.
+#[cfg(target_os = "linux")]
+pub fn set_icon(name: &str) {
+    let picture = match name {
+        "play" => include_str!("../../ui/icons/app-play.svg"),
+        "classic" => include_str!("../../ui/icons/app-classic.svg"),
+        "night" => include_str!("../../ui/icons/app-night.svg"),
+        "snow" => include_str!("../../ui/icons/app-snow.svg"),
+        "sunset" => include_str!("../../ui/icons/app-sunset.svg"),
+        "violet" => include_str!("../../ui/icons/app-violet.svg"),
+        _ => include_str!("../../ui/icons/app.svg"),
+    };
+    *ICON.lock().unwrap_or_else(PoisonError::into_inner) = picture;
+    let data = DEMO.get().cloned().or_else(dirs::data_dir);
+    let icon = data.map(|data| data.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg")));
+    if let Some(icon) = icon.filter(|icon| icon.exists()) {
+        if let Err(e) = write_if_changed(&icon, picture) {
+            log::warn!("cannot change the icon: {e}");
+        }
+    }
+}
+
+/// The window has its icon already, and that of the file cannot change.
+#[cfg(not(target_os = "linux"))]
+pub fn set_icon(_name: &str) {}
+
 /// On Wayland, taskbars take the icon from the menu entry of an app instead of
 /// from its window. An AppImage has none, so it adds its own for the user. Any
 /// other build only needs one to open links.
@@ -569,7 +602,7 @@ fn update_menu_entry(links: bool) -> std::io::Result<()> {
 #[cfg(target_os = "linux")]
 fn add_menu_entry(data: &Path, program: &Path, links: bool) -> std::io::Result<()> {
     let icon = data.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg"));
-    write_if_changed(&icon, include_str!("../../ui/icons/app.svg"))?;
+    write_if_changed(&icon, *ICON.lock().unwrap_or_else(PoisonError::into_inner))?;
     // Such a path cannot be written in there.
     let Some(exec) = exec_of(program) else {
         return Ok(());

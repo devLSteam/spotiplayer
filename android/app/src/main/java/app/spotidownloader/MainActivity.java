@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -101,7 +102,7 @@ public class MainActivity extends NativeActivity {
             return;
         }
         try {
-            context.startActivity(new Intent(context, MainActivity.class)
+            context.startActivity(new Intent(context, AppActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.w(TAG, "cannot open the app", e);
@@ -211,6 +212,33 @@ public class MainActivity extends NativeActivity {
     public boolean mayAnimate() {
         PowerManager power = getSystemService(PowerManager.class);
         return onScreen && !power.isPowerSaveMode();
+    }
+
+    /** Shows the app with this icon, one of those in the manifest. */
+    public void setIcon(String chosen) {
+        PackageManager packages = getPackageManager();
+        String[] names = {"MainActivity", "IconPlay", "IconClassic", "IconNight", "IconSnow", "IconSunset", "IconViolet"};
+        // The new one first, so there is always one.
+        setShown(packages, chosen, true);
+        for (String name : names) {
+            if (!name.equals(chosen)) {
+                setShown(packages, name, false);
+            }
+        }
+    }
+
+    private void setShown(PackageManager packages, String name, boolean shown) {
+        ComponentName icon = new ComponentName(getPackageName(), "app.spotidownloader." + name);
+        int now = packages.getComponentEnabledSetting(icon);
+        boolean usual = name.equals("MainActivity");
+        boolean before = now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                ? usual : now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        if (before != shown) {
+            packages.setComponentEnabledSetting(icon,
+                    shown ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        }
     }
 
     public Canvas openCanvas(String file, int width) throws IOException {

@@ -194,7 +194,7 @@ fn release(c: &Rc<Controller>) {
 }
 
 /// Whether anybody sees the app. Asks only once a second, as that costs a bit.
-fn seen(app: &App) -> bool {
+pub fn seen(app: &App) -> bool {
     let due = STATE.with_borrow_mut(|state| {
         let due = state
             .checked

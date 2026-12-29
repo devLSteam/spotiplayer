@@ -159,7 +159,7 @@ abstract class HomeWidget extends AppWidgetProvider {
 
     /** Not in MainActivity, which would load the whole app for it. */
     private static Intent wanting(Context context, String what) {
-        Intent intent = new Intent(context, MainActivity.class);
+        Intent intent = new Intent(context, AppActivity.class);
         // Otherwise all of them would be the same to the system.
         return what == null
                 ? intent

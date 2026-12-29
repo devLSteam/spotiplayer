@@ -60,7 +60,10 @@ thread_local! {
 /// Shows the pictures of this song, if there are any.
 pub fn show(c: &Rc<Controller>, app: &App, uri: &str) {
     let playback = app.global::<Playback>();
-    let wanted = c.settings.borrow().canvas && playback.get_open();
+    let wanted = {
+        let settings = c.settings.borrow();
+        settings.canvas && !settings.visualizer && playback.get_open()
+    };
     if !wanted || Kind::of(uri) != Some(Kind::Track) || !app.get_signed_in() {
         hide(app);
         return;

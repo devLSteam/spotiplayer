@@ -44,7 +44,9 @@ export component Reveal inherits Rectangle {
     }
     changed key => { root.play(); }
     init => { root.play(); }
-    opacity: root.shown;
+    // It was already seen elsewhere.
+    in property <bool> at-once;
+    opacity: root.at-once ? 1 : root.shown;
     Rectangle {
         x: (1 - root.shown) * root.from-x;
         y: (1 - root.shown) * root.from-y;

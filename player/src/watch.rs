@@ -20,6 +20,9 @@ const APART: usize = 24;
 const MOTOR: Duration = Duration::from_millis(25);
 /// More is not kept when nobody asks.
 const MOST: usize = 200;
+/// Values of the sound wave from one look, and as many as are handed out.
+const PART: usize = 32;
+pub const WAVE: usize = 4 * PART;
 
 /// How loud it is for this song, each from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -41,7 +44,9 @@ pub struct Watch {
 
 #[derive(Default)]
 struct Seen {
-    levels: VecDeque<(Instant, Levels)>,
+    levels: VecDeque<(Instant, Levels, [f32; PART])>,
+    /// The wave as far as it was heard, the newest last.
+    wave: VecDeque<f32>,
     beats: VecDeque<(Instant, f32)>,
 }
 
@@ -71,7 +76,10 @@ impl Watch {
         let now = Instant::now();
         let mut seen = self.seen();
         let mut most: Option<Levels> = None;
-        while let Some((_, levels)) = seen.levels.pop_front_if(|(at, _)| *at <= now) {
+        while let Some((_, levels, wave)) = seen.levels.pop_front_if(|(at, ..)| *at <= now) {
+            seen.wave.extend(wave);
+            let old = seen.wave.len().saturating_sub(WAVE);
+            seen.wave.drain(..old);
             let before = most.unwrap_or_default();
             most = Some(Levels {
                 bass: before.bass.max(levels.bass),
@@ -80,6 +88,17 @@ impl Watch {
             });
         }
         most
+    }
+
+    /// The wave that was heard up to the last look at the levels, each value
+    /// from -1 to 1.
+    pub fn wave(&self) -> [f32; WAVE] {
+        let seen = self.seen();
+        let mut wave = [0.0; WAVE];
+        for (value, heard) in wave.iter_mut().zip(&seen.wave) {
+            *value = *heard;
+        }
+        wave
     }
 
     /// How strong the beat is that has to be felt now.
@@ -109,12 +128,12 @@ impl Watch {
         self.place.store(bits, Ordering::Relaxed);
     }
 
-    fn put(&self, at: Instant, levels: Levels, beat: Option<f32>) {
+    fn put(&self, at: Instant, levels: Levels, wave: [f32; PART], beat: Option<f32>) {
         let mut seen = self.seen();
         if seen.levels.len() >= MOST {
             seen.levels.pop_front();
         }
-        seen.levels.push_back((at, levels));
+        seen.levels.push_back((at, levels, wave));
         if let Some(strength) = beat {
             if seen.beats.len() >= MOST {
                 seen.beats.pop_front();
@@ -138,6 +157,9 @@ pub(crate) struct Listener {
     rises: VecDeque<f32>,
     /// Looks since the last beat.
     since: usize,
+    wave: [f32; PART],
+    /// The furthest the wave went lately.
+    high: f32,
 }
 
 impl Listener {
@@ -151,12 +173,17 @@ impl Listener {
         for (energy, band) in self.energy.iter_mut().zip(bands) {
             *energy += band * band;
         }
-        self.frames += 1.0;
         let step = rate as f32 * LOOK;
+        let place = (self.frames / step * PART as f32) as usize;
+        self.wave[place.min(PART - 1)] = self.middle;
+        self.high = self.high.max(self.middle.abs()).max(0.02);
+        self.frames += 1.0;
         if self.frames >= step {
             self.frames -= step;
             let (levels, beat) = self.look(step);
-            watch.put(at(), levels, beat);
+            let wave = self.wave.map(|value| value / self.high);
+            self.high *= 0.998;
+            watch.put(at(), levels, wave, beat);
         }
     }
 
@@ -244,11 +271,18 @@ mod tests {
             ..Default::default()
         };
         let now = Instant::now();
-        watch.put(now, loud(0.3), None);
-        watch.put(now, loud(0.2), Some(0.9));
-        watch.put(now + Duration::from_secs(60), loud(1.0), Some(1.0));
+        watch.put(now, loud(0.3), [0.5; PART], None);
+        watch.put(now, loud(0.2), [-1.0; PART], Some(0.9));
+        watch.put(
+            now + Duration::from_secs(60),
+            loud(1.0),
+            [1.0; PART],
+            Some(1.0),
+        );
         assert_eq!(watch.levels(), Some(loud(0.3)));
         assert_eq!(watch.levels(), None);
+        let wave = watch.wave();
+        assert_eq!((wave[0], wave[PART], wave[2 * PART]), (0.5, -1.0, 0.0));
         assert_eq!((watch.beat(), watch.beat()), (Some(0.9), None));
         watch.set_place((0.25, -1.0));
         assert_eq!(watch.place(), (0.25, -1.0));

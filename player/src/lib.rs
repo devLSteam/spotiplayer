@@ -22,4 +22,4 @@ pub use files::Media;
 pub use machine::{Action, Command, Context, Item, Machine, News, Status};
 pub use mix::{tempo_distance, Key, Kind, Mix, Song, Transition};
 pub use queue::{Queue, Repeat};
-pub use watch::{Levels, Watch};
+pub use watch::{Levels, Watch, WAVE};

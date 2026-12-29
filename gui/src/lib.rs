@@ -36,6 +36,8 @@ mod store;
 mod studio;
 mod tempo;
 mod together;
+mod visualizer;
+mod visuals;
 mod widgets;
 mod wishes;
 mod worker;
@@ -510,6 +512,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         wishes::connect(&app, &controller);
         recap::connect(&app, &controller);
         studio::connect(&app, &controller);
+        visualizer::connect(&app, &controller);
         mini::connect(&app);
         menu::connect(&app, &controller);
         account::restore();

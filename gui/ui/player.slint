@@ -995,6 +995,21 @@ component AboutText inherits VerticalLayout {
     }
 }
 
+// Pictures made from the sound, in place of the cover.
+export global Visualizer {
+    in property <bool> on;
+    in property <image> picture;
+    in property <image> grain;
+    // There is a picture.
+    in property <bool> ready;
+    // The height as a multiple of the width.
+    in-out property <float> tall: 2;
+    callback toggle();
+    callback tick();
+    // Another effect.
+    callback next();
+}
+
 export component PlayerPage inherits Rectangle {
     in property <length> inset-top;
     in property <length> inset-bottom;
@@ -1016,11 +1031,25 @@ export component PlayerPage inherits Rectangle {
     property <length> cover-size: root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
     property <string> about: Playback.device != "" ? Playback.device : Playback.sleep != "" ? Playback.sleep : Playback.tempo;
     property <float> collapsed: clamp((-flick.content-y - root.room * 0.45) / 60px, 0, 1);
-    init => { Playback.opened(); }
+    // Something moves behind it, and the cover is small.
+    property <bool> behind: Playback.has-canvas || (Visualizer.on && Visualizer.ready);
+    // From 1, with the big cover, to 0, with the small one. It moves there.
+    property <float> big: root.behind ? 0 : 1;
+    animate big { duration: 450ms; easing: ease-in-out; }
+    property <float> tall: root.height / max(1px, root.width);
+    changed tall => { Visualizer.tall = root.tall; }
+    init => { Visualizer.tall = root.tall; Playback.opened(); }
     TouchArea { }
     Timer {
+        interval: 33ms;
+        running: Playback.open && Visualizer.on && !Studio.asleep && !Studio.around && !Studio.open && !Playback.show-lyrics && !Playback.show-queue && root.collapsed < 1 && (Playback.playing || !Visualizer.ready || turning.running);
+        triggered => { Visualizer.tick(); }
+    }
+    // Another effect is also seen while the music pauses.
+    turning := Timer { interval: 3s; running: false; triggered => { self.running = false; } }
+    Timer {
         interval: 16ms;
-        running: Playback.open && !Studio.asleep && (Studio.around || (Studio.moves && !Studio.open && Playback.playing));
+        running: Playback.open && !Studio.asleep && (Studio.around || (Studio.moves && !Visualizer.on && !Studio.open && Playback.playing));
         triggered => { Studio.look(); }
     }
     flick := Flickable {
@@ -1037,7 +1066,17 @@ export component PlayerPage inherits Rectangle {
             height: root.height * 1.15;
             background: @linear-gradient(180deg, root.tint.brighter(25%) 0%, root.tint.mix(#121212, 60%) 70%, Theme.background 100%);
         }
-        if Studio.moves && !Playback.has-canvas: Glow { x: 0; y: 0; width: root.width; height: root.height; tint: root.tint; }
+        if Studio.moves && !root.behind: Glow { x: 0; y: 0; width: root.width; height: root.height; tint: root.tint; }
+        if Visualizer.picture.width > 0: Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            opacity: 1 - root.big;
+            Image { width: 100%; height: 100%; source: Visualizer.picture; image-fit: cover; }
+            Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
+            Rectangle { background: @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
+        }
         if Playback.has-canvas: Rectangle {
             x: 0;
             y: 0;
@@ -1090,15 +1129,19 @@ export component PlayerPage inherits Rectangle {
                             dx: swipe.dx;
                             way: root.width;
                         }
+                        if Visualizer.on && root.behind: TouchArea { clicked => { Haptics.play(Feel.step); Visualizer.next(); turning.running = true; } }
                         // Comes in again whenever the track changes.
-                        if !Playback.has-canvas: Reveal {
+                        if root.big > 0: Reveal {
+                            at-once: root.big < 1;
                             key: Playback.uri-hash;
-                            from-x: slide.away ? 0px : Playback.backwards ? -48px : 48px;
+                            from-x: slide.away || root.big < 1 ? 0px : Playback.backwards ? -48px : 48px;
                             Rectangle {
-                                x: (parent.width - self.width) / 2 + slide.offset;
-                                width: root.cover-size;
+                                property <float> small: 1 - root.big;
+                                x: (parent.width - self.width) / 2 * root.big + root.side * self.small + slide.offset;
+                                y: (parent.height - self.height) / 2 * root.big + (parent.height + 6px) * self.small;
+                                width: root.cover-size * root.big + 48px * self.small;
                                 height: self.width;
-                                border-radius: 8px;
+                                border-radius: 8px * root.big + 4px * self.small;
                                 drop-shadow-blur: 32px;
                                 drop-shadow-offset-y: 8px;
                                 drop-shadow-color: #00000066;
@@ -1123,8 +1166,36 @@ export component PlayerPage inherits Rectangle {
                     max-height: self.preferred-height;
                     padding-left: root.side;
                     padding-right: root.side;
+                    // What is sung now, as the words below are not in sight.
+                    if root.behind && Playback.lyrics-synced: sung := Rectangle {
+                        height: 30px;
+                        opacity: 1 - root.big;
+                        property <string> line: Playback.lyrics-line >= 0 && Playback.lyrics-line < Playback.lyrics.length ? Playback.lyrics[Playback.lyrics-line] : "";
+                        Reveal {
+                            width: 100%;
+                            height: 100%;
+                            key: Playback.lyrics-line;
+                            from-y: 8px;
+                            Label { x: 0; width: 100%; text: sung.line; font-size: 15px; font-weight: 700; overflow: elide; }
+                        }
+                    }
                     HorizontalLayout {
                         height: 60px;
+                        Rectangle {
+                            width: 60px * (1 - root.big);
+                            if root.big == 0: Cover {
+                                x: 0;
+                                y: 6px;
+                                size: 48px;
+                                source: Playback.cover;
+                                if Visualizer.on: TouchArea {
+                                    accessible-role: button;
+                                    accessible-label: "Turn off visualizer";
+                                    accessible-action-default => { Visualizer.toggle(); }
+                                    clicked => { Haptics.play(Feel.off); Visualizer.toggle(); }
+                                }
+                            }
+                        }
                         VerticalLayout {
                             alignment: center;
                             spacing: 2px;

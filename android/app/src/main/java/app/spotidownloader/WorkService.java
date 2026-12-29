@@ -61,7 +61,7 @@ public class WorkService extends Service {
         return PendingIntent.getActivity(
                 context,
                 0,
-                new Intent(context, MainActivity.class),
+                new Intent(context, AppActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
     }
 

@@ -44,10 +44,14 @@ pub struct Settings {
     pub font: String,
     /// The color of buttons, like #1ed760; empty for the usual one.
     pub accent: String,
+    /// The icon of the app, like night; empty for the usual one.
+    pub icon: String,
     /// Show the big lyrics with moving colors and lines.
     pub lively_lyrics: bool,
     /// Show the moving pictures of songs in the big player.
     pub canvas: bool,
+    /// Show pictures that are made from the sound instead of the cover.
+    pub visualizer: bool,
     /// Let the phone answer touches.
     pub haptics: bool,
     /// 0 is light, 1 medium and 2 strong.
@@ -94,8 +98,10 @@ impl Default for Settings {
             volume: 1.0,
             font: String::new(),
             accent: String::new(),
+            icon: String::new(),
             lively_lyrics: true,
             canvas: true,
+            visualizer: false,
             haptics: true,
             haptic_strength: 1,
             haptic_scrolling: true,
@@ -159,8 +165,10 @@ mod tests {
             volume: 0.5,
             font: "Some Font".into(),
             accent: "#4c9dff".into(),
+            icon: "night".into(),
             lively_lyrics: false,
             canvas: false,
+            visualizer: true,
             haptics: false,
             haptic_strength: 2,
             haptic_scrolling: false,

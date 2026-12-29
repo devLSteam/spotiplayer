@@ -4,7 +4,7 @@ import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint
 import { Backup, Board, Client, Page, Sound, Wishes } from "client.slint";
 import { Feel, Haptics, Look } from "look.slint";
 import { Avatar, CreateSheet, Drawer, ArtistPage, HomePage, LibraryPage, RecentPage, SearchPage, Prompt, PromptPage, SearchInput } from "pages.slint";
-import { MiniPlayer, MiniWindow, PlayBar, Playback, PlayerPage } from "player.slint";
+import { MiniPlayer, MiniWindow, PlayBar, Playback, PlayerPage, Visualizer } from "player.slint";
 import { ListeningPage, Recap, StoryPage } from "recap.slint";
 import { Studio } from "studio.slint";
 import { ActionSheet, Icons, Sheet } from "sheet.slint";
@@ -14,7 +14,7 @@ import { DownloadList, DownloadsPage } from "downloads.slint";
 import { Mix, MixSong } from "mix.slint";
 import { Choices, CollectionPage, FormatChips, QualityChips } from "collection.slint";
 
-export { Action, Backup, Board, Client, Collection, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Wishes }
+export { Action, Backup, Board, Client, Collection, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Visualizer, Wishes }
 
 component Heading inherits Label {
     font-size: 28px;
@@ -237,6 +237,28 @@ component SettingsPage inherits PageScroll {
                     }
                 }
             }
+            Label { text: "App icon"; color: Theme.muted; font-size: 13px; }
+            HorizontalLayout {
+                alignment: space-between;
+                max-width: 440px;
+                for picture[i] in Look.icons: choice := TouchArea {
+                    width: 44px;
+                    height: 48px;
+                    accessible-role: button;
+                    accessible-label: i == 0 ? "Usual icon" : Look.icon-names[i] + " icon";
+                    accessible-action-default => { Look.set-icon(i); }
+                    clicked => { Haptics.play(Feel.tick); Look.set-icon(i); }
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 12px;
+                        border-width: Look.icon == i ? 2px : 0px;
+                        border-color: Theme.accent;
+                        opacity: choice.pressed ? 0.6 : 1;
+                        Image { source: picture; width: 36px; height: 36px; }
+                    }
+                }
+            }
             Label { text: "Font"; color: Theme.muted; font-size: 13px; }
             VerticalLayout {
                 for font[i] in Look.fonts: FontRow {
@@ -253,6 +275,7 @@ component SettingsPage inherits PageScroll {
             }
             Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
             Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
+            Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
             // Only phones can.
             if !root.folder-is-path: Toggle { text: "Haptic feedback"; checked: Haptics.on; toggled => { Haptics.toggle(); } }
             if !root.folder-is-path && Haptics.on: HorizontalLayout {
@@ -561,7 +584,7 @@ component Banner inherits Rectangle {
 
 export component App inherits Window {
     title: "spotiplayer";
-    icon: @image-url("icons/app.svg");
+    icon: Look.icons[Look.icon];
     background: Theme.bar;
     default-font-family: Theme.font;
     preferred-width: 1280px;
@@ -684,7 +707,7 @@ export component App inherits Window {
     property <length> player-y: Playback.open && root.compact ? root.pulled : root.height;
     animate player-y { duration: pull-player.swiping ? 0ms : 320ms; easing: Theme.ease; }
     Timer {
-        interval: Playback.show-lyrics ? 200ms : 500ms;
+        interval: Playback.show-lyrics || Visualizer.on || Playback.has-canvas ? 200ms : 500ms;
         running: Playback.playing;
         triggered => { Playback.tick(); }
     }

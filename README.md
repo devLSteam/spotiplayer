@@ -16,7 +16,7 @@
 
 - **Downloads** of songs, albums, playlists, artists, podcasts and liked songs, as
   Spotify streams them (Ogg, MP3 or FLAC), with cover, tags and lyrics
-- **Player** for the whole library, with queue, lyrics, crossfade, equalizer,
+- **Player** for the whole library, with queue, lyrics, visualizer, crossfade, equalizer,
   Smart Shuffle, sleep timer and lossless streaming
 - **Sound** studio with slowed, nightcore and reverb, and 3D sound for headphones
 - **Audio dramas** that remember their place

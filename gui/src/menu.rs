@@ -241,6 +241,11 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
             }
         }
     } else {
+        let text = match app.global::<crate::Visualizer>().get_on() {
+            true => "Turn off visualizer",
+            false => "Visualizer",
+        };
+        menu.add("visualizer", icons.get_quality(), text);
         menu.add("sleep", icons.get_timer(), "Sleep timer");
     }
     if song {
@@ -319,6 +324,7 @@ fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, actio
                 }
             }
         }
+        "visualizer" => crate::visualizer::toggle(c, app),
         "sleep" => sleep_menu(app),
         "block" | "allow" => {
             let name = format!("{} – {}", item.title, item.artist);

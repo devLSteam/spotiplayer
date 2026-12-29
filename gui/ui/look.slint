@@ -3,6 +3,10 @@ export global Look {
     out property <[color]> accents: [#1ed760, #35d0ba, #5aa9ff, #a78bfa, #ff7eb6, #ff7a70, #ff9f45, #ffd54a, #ffffff];
     out property <[string]> accent-names: ["Green", "Teal", "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "White"];
     in property <int> accent;
+    // The names are also in the settings, and the pictures in android/.
+    out property <[string]> icon-names: ["", "play", "classic", "night", "snow", "sunset", "violet"];
+    out property <[image]> icons: [@image-url("icons/app.svg"), @image-url("icons/app-play.svg"), @image-url("icons/app-classic.svg"), @image-url("icons/app-night.svg"), @image-url("icons/app-snow.svg"), @image-url("icons/app-sunset.svg"), @image-url("icons/app-violet.svg")];
+    in property <int> icon;
     in property <[string]> fonts: ["Figtree"];
     in property <int> font;
     // Where the fonts of the user begin.
@@ -18,6 +22,7 @@ export global Look {
     callback set-rate(int);
     callback toggle-stats();
     callback set-accent(int);
+    callback set-icon(int);
     callback set-font(int);
     callback add-font();
     callback remove-font(int);
