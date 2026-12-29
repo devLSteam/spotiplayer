@@ -1,0 +1,172 @@
+// Your Library.
+
+import { Client, Wishes } from "client.slint";
+import { Avatar, Chip, EntryList } from "entries.slint";
+import { Feel, Haptics } from "look.slint";
+import { SearchInput } from "search.slint";
+import { Sheet } from "sheet.slint";
+import { Icon, Label, RoundButton, SideScroll, Theme } from "theme.slint";
+
+export component LibraryPage inherits Rectangle {
+    // Beside the page instead of being one.
+    in property <bool> beside;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in property <bool> busy;
+    in property <string> summary;
+    callback downloads();
+    init => { Client.show-library(); }
+    property <bool> note: root.busy && Client.library-query == "";
+    property <bool> folder: Client.folder != "";
+    // Folders do without the kinds.
+    property <length> head: root.inset-top + (root.folder ? 60px : 112px);
+    property <[string]> kinds: ["Playlist", "Podcast", "Album", "Artist", "Audiobook", "Downloaded"];
+    property <[string]> names: ["Playlists", "Podcasts", "Albums", "Artists", "Audiobooks", "Downloaded"];
+    property <[string]> orders: ["Recents", "Recently added", "Alphabetical", "Creator"];
+    EntryList {
+        y: root.head;
+        height: root.height - root.head;
+        entries: Client.library;
+        grid: Client.grid;
+        inset-bottom: root.inset-bottom;
+        top: root.note ? 104px : 48px;
+        offset <=> Client.library-y;
+        Rectangle {
+            x: 16px;
+            y: 0;
+            width: root.width - 32px;
+            height: 48px;
+            order := TouchArea {
+                mouse-cursor: pointer;
+                x: 0;
+                width: 180px;
+                accessible-role: button;
+                accessible-label: "Sort by: " + root.orders[Client.sort];
+                clicked => { Haptics.play(Feel.tick); Client.sort = mod(Client.sort + 1, 4); Client.library-y = 0; Client.show-library(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    opacity: order.pressed ? 0.6 : 1;
+                    VerticalLayout { alignment: center; Icon { source: @image-url("icons/arrow-down-up.svg"); width: 16px; height: 16px; } }
+                    Label { text: root.orders[Client.sort]; font-size: 13px; font-weight: 700; }
+                }
+            }
+            RoundButton {
+                x: parent.width - 34px;
+                icon: Client.grid ? @image-url("icons/list.svg") : @image-url("icons/layout-grid.svg");
+                tint: Theme.text;
+                label: Client.grid ? "Show as list" : "Show as grid";
+                clicked => { Client.grid = !Client.grid; Client.library-y = 0; Client.show-library(); }
+            }
+        }
+        if root.note: Rectangle {
+            x: 16px;
+            y: 48px;
+            width: root.width - 32px;
+            height: 48px;
+            border-radius: 6px;
+            background: note.pressed ? #333333 : #2a2a2a;
+            accessible-role: button;
+            accessible-label: "Downloads: " + root.summary;
+            accessible-action-default => { root.downloads(); }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Icon { source: @image-url("icons/circle-arrow-down.svg"); tint: Theme.accent; } }
+                Label { text: root.summary; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Icon { source: @image-url("icons/chevron-right.svg"); tint: Theme.muted; } }
+            }
+            note := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.downloads(); } }
+        }
+        if Client.library.length == 0: VerticalLayout {
+            x: 32px;
+            y: 80px;
+            width: root.width - 64px;
+            height: 160px;
+            alignment: center;
+            spacing: 8px;
+            Label { text: Client.syncing ? "Loading your library…" : Client.library-query != "" || Client.filter != "" ? "Nothing found" : root.folder ? "This folder is empty" : "Your library is empty"; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+        }
+    }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: root.head;
+        background: Theme.background;
+        if root.folder: HorizontalLayout {
+            x: 4px;
+            y: root.inset-top + 4px;
+            width: parent.width - 8px;
+            height: 48px;
+            spacing: 4px;
+            RoundButton { icon: @image-url("icons/arrow-left.svg"); icon-size: 24px; tint: Theme.text; label: "Back"; clicked => { Client.close-folder(); } }
+            Label { text: Client.folder-name; font-size: 24px; font-weight: 700; horizontal-stretch: 1; }
+            RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); icon-size: 24px; tint: Theme.text; label: "Menu of the folder"; clicked => { Client.folder-menu(); } }
+        }
+        if !root.folder && !Client.library-search: HorizontalLayout {
+            x: 16px;
+            y: root.inset-top + 4px;
+            width: parent.width - 20px;
+            height: 48px;
+            spacing: 8px;
+            if !root.beside: Avatar { }
+            Label { text: "Your Library"; font-size: 24px; font-weight: 700; horizontal-stretch: 1; }
+            RoundButton { icon: @image-url("icons/search.svg"); icon-size: 24px; tint: Theme.text; label: "Search in your library"; clicked => { Client.library-search = true; } }
+            RoundButton { icon: @image-url("icons/plus.svg"); icon-size: 26px; tint: Theme.text; label: "Create or add"; clicked => {
+                Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height);
+                Client.create = true;
+            } }
+        }
+        if !root.folder && Client.library-search: HorizontalLayout {
+            x: 16px;
+            y: root.inset-top + 4px;
+            width: parent.width - 20px;
+            height: 48px;
+            spacing: 4px;
+            field := SearchInput {
+                horizontal-stretch: 1;
+                height: 44px;
+                placeholder: "Search in Your Library";
+                text: Client.library-query;
+                init => { self.activate(); }
+                edited(text) => { Client.library-query = text; Client.library-y = 0; Client.show-library(); }
+            }
+            RoundButton { icon: @image-url("icons/x.svg"); tint: Theme.text; label: "Close search"; clicked => { Client.library-search = false; Client.library-query = ""; Client.show-library(); } }
+        }
+        if !root.folder: SideScroll {
+            x: 0;
+            y: root.inset-top + 56px;
+            width: 100%;
+            height: 48px;
+            content-width: chips.preferred-width;
+            chips := HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                alignment: start;
+                if Client.filter != "": Rectangle {
+                    width: 32px;
+                    Rectangle { width: 32px; height: 32px; border-radius: 16px; background: #2a2a2a; Icon { source: @image-url("icons/x.svg"); width: 18px; height: 18px; } }
+                    TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Client.filter = ""; Client.show-library(); } }
+                }
+                for name[i] in root.names: Rectangle {
+                    property <bool> on: Client.filter == root.kinds[i];
+                    property <bool> shown: (self.on || Client.filter == "") && (i != 1 || !Wishes.hide-podcasts);
+                    width: self.shown ? chip.width : 0px;
+                    visible: self.shown;
+                    chip := Chip {
+                        text: name;
+                        selected: parent.on;
+                        clicked => {
+                            Client.filter = parent.on ? "" : root.kinds[i];
+                            Client.library-y = 0;
+                            Client.show-library();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

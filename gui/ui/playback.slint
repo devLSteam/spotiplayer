@@ -1,0 +1,243 @@
+// What plays, and the buttons for it.
+
+import { Feel, Haptics } from "look.slint";
+import { Icon, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+// The state of the player and what can be done with it. Set from Rust.
+// A word of the line that is sung, with its times in that line.
+export struct SungWord { text: string, spaced: bool, start: int, length: int }
+
+export global Playback {
+    // There is a track, playing or not.
+    in property <bool> active;
+    in property <string> uri;
+    in property <string> title;
+    in property <string> artist;
+    in property <image> cover;
+    // Moves behind the big player instead of the cover.
+    in property <image> canvas;
+    in property <bool> has-canvas;
+    in property <color> tint: #333333;
+    in property <string> context-uri;
+    in property <string> context-kind;
+    in property <string> context-title;
+    in property <bool> playing;
+    // Wants to play but has no sound yet.
+    in property <bool> loading;
+    in property <float> progress;
+    in property <string> position;
+    in property <string> duration;
+    in property <bool> shuffle;
+    // With suggestions in between, and the current song is one.
+    in property <bool> smart;
+    in property <bool> suggested;
+    // 0 is off, 1 the list and 2 the track.
+    in property <int> repeat;
+    in-out property <float> volume: 1;
+
+    // An episode or a part of an audio drama, which have other buttons.
+    in property <bool> podcast;
+    // The three detectives play.
+    in property <bool> questions;
+    in property <bool> liked;
+    // Counts the tracks, and the way the last one came.
+    in property <int> uri-hash;
+    in property <bool> backwards;
+    // What the big player shows below the buttons.
+    in property <[string]> lyrics;
+    in property <bool> lyrics-synced;
+    in property <int> lyrics-line: -1;
+    // Empty if they cannot be shown one by one.
+    in property <[[SungWord]]> lyrics-words;
+    // Where the line will be at the next tick, in milliseconds.
+    in property <int> lyrics-ms;
+    in property <string> about-uri;
+    in property <string> about-name;
+    in property <string> about-text;
+    in property <image> about-cover;
+    in property <bool> about-followed;
+    // What comes next: first what the user queued, then the list.
+    in property <[Entry]> queue;
+    in property <int> queued;
+    in property <int> queue-more;
+    in property <string> speed: "1×";
+    // Such as "128 BPM • 5B" in a mix, and "" anywhere else.
+    in property <string> tempo;
+    // Time until the music stops, or "" if it does not.
+    // The cover, but nothing to recognize.
+    in property <image> backdrop;
+    in property <string> sleep;
+    // There are other devices, and the name of the one that plays.
+    in property <bool> can-connect;
+    // Only the small player, above all other windows.
+    in property <bool> mini;
+    callback toggle-mini();
+    // The big player fills the whole screen of a computer.
+    in-out property <bool> full;
+    // It was opened for that, so it closes again.
+    property <bool> only-full;
+    public function toggle-full() {
+        if (root.full) {
+            root.full = false;
+            if (root.only-full) { root.open = false; }
+        } else if (root.active) {
+            root.only-full = !root.open;
+            root.full = true;
+            root.open = true;
+        }
+    }
+    changed open => { if (!root.open) { root.full = false; } }
+    in property <string> device;
+    // Others listen along.
+    in property <bool> jam;
+
+    // The big player was opened or closed, or shows the words.
+    in-out property <bool> open;
+    in-out property <bool> show-lyrics;
+    in-out property <bool> show-queue;
+
+    callback opened();
+    callback toggle-liked();
+    callback skip(int);
+    callback lyrics-jump(int);
+    // Of the song that plays, as a picture.
+    callback save-cover();
+    callback queue-jump(int);
+    callback queue-remove(int);
+    callback queue-move(int, int);
+    callback cycle-speed();
+    callback sleep-menu();
+    callback device-menu();
+    callback open-jam();
+    callback menu();
+    callback share();
+    callback open-about();
+    callback follow-about();
+    callback open-context();
+
+    callback toggle();
+    callback next();
+    callback previous();
+    // Like previous, but never only starts the track over.
+    callback back();
+    // To a part of the track.
+    callback seek(float);
+    // What the time would be there.
+    pure callback time-at(float) -> string;
+    callback set-volume(float);
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback tick();
+    // By the ids of the library.
+    callback play-collection(int);
+    callback play-track(int);
+}
+
+// Shuffle and repeat: green with a dot below while they are on.
+export component ModeButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    in property <Feel> feel: root.on ? Feel.off : Feel.on;
+    in property <length> size: Theme.touch;
+    in property <length> icon-size: 24px;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    Icon {
+        source: root.icon;
+        width: root.icon-size;
+        height: self.width;
+        tint: root.on ? Theme.accent : touch.has-hover ? Theme.text : #ffffffd0;
+        opacity: touch.pressed ? 0.6 : 1;
+    }
+    if root.on: Rectangle {
+        y: parent.height / 2 + root.icon-size / 2 + 3px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.feel); root.clicked(); } }
+}
+
+export component ShuffleButton inherits ModeButton {
+    label: Playback.smart ? "Smart Shuffle" : "Shuffle";
+    icon: Playback.smart ? @image-url("icons/shuffle-smart.svg") : @image-url("icons/shuffle.svg");
+    on: Playback.shuffle;
+    // Playlists have one more step.
+    feel: Playback.shuffle && Playback.smart ? Feel.off : Feel.on;
+    clicked => { Playback.toggle-shuffle(); }
+}
+
+// The white circle that starts and pauses.
+export component PlayButton inherits Rectangle {
+    in property <length> size: 64px;
+    width: root.size;
+    height: root.size;
+    accessible-role: button;
+    accessible-label: Playback.playing ? "Pause" : "Play";
+    accessible-enabled: Playback.active;
+    accessible-action-default => { Playback.toggle(); }
+    property <float> scale: touch.pressed ? 0.93 : 1;
+    animate scale { duration: 120ms; easing: ease-out; }
+    Rectangle {
+        width: root.size * root.scale;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Playback.active ? #ffffff : #7f7f7f;
+        opacity: Playback.loading ? 0.7 : 1;
+        animate opacity { duration: Theme.fade; }
+        Icon {
+            source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            tint: #000000;
+            width: root.size * 0.44;
+            height: self.width;
+        }
+    }
+    touch := TouchArea {
+        enabled: Playback.active;
+        mouse-cursor: pointer;
+        clicked => { Haptics.play(Playback.playing ? Feel.pause : Feel.play); Playback.toggle(); }
+    }
+}
+
+// A plus, or a green check mark for what is liked.
+export component LikeButton inherits Rectangle {
+    in property <length> icon-size: 28px;
+    width: Theme.touch;
+    height: Theme.touch;
+    accessible-role: button;
+    accessible-label: Playback.liked ? "Remove from Liked Songs" : "Add to Liked Songs";
+    accessible-action-default => { Playback.toggle-liked(); }
+    // Jumps a little when it changes.
+    property <float> size: touch.pressed ? 0.8 : 1;
+    animate size { duration: 220ms; easing: cubic-bezier(0.3, 2.2, 0.5, 1); }
+    Icon {
+        source: Playback.liked ? @image-url("icons/check-badge.svg") : @image-url("icons/circle-plus.svg");
+        tint: Playback.liked ? Theme.accent : #ffffffd0;
+        width: root.icon-size * root.size;
+        height: self.width;
+    }
+    touch := TouchArea { clicked => { Haptics.play(Playback.liked ? Feel.unlike : Feel.like); Playback.toggle-liked(); } }
+}
+
+export component SmallButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <color> tint: #ffffffd0;
+    in property <length> icon-size: 24px;
+    callback clicked();
+    width: 44px;
+    height: 44px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Icon { source: root.icon; tint: root.tint; width: root.icon-size; height: self.width; opacity: touch.pressed ? 0.6 : 1; }
+    touch := TouchArea { clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}

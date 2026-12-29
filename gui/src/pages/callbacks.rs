@@ -1,0 +1,201 @@
+//! What the buttons of the pages do.
+
+use std::rc::Rc;
+
+use slint::{ComponentHandle, ModelRc, Timer};
+use spotiplayer_core::browse::{Edit, Found};
+
+use super::artist::{show_followed, shown_artist};
+use super::home::{load_home, show_home};
+use super::playlists::{ask_name, create_folder, create_playlist, edit_playlist};
+use super::saved::show_library;
+use super::search::{search, show_hits, show_searches};
+use super::{
+    back, client, enqueue, go, open_entry, open_folder, open_uri, play_entry, refresh_account,
+    share, show, show_open, show_recent, shown_list, signed_in, with, Pages, Place, PAGES,
+};
+use crate::covers::EntryModel;
+use crate::{account, boards, covers, library, App, Client, Controller, Page, Prompt};
+
+pub fn connect(app: &App, c: &Rc<Controller>) {
+    let pages = Pages {
+        way: vec![Place::Tab(0)],
+        tiles: EntryModel::new(covers::ROW),
+        library: EntryModel::new(covers::CARD / 2),
+        found: EntryModel::new(covers::ROW),
+        searches: EntryModel::new(covers::ROW),
+        recent: EntryModel::new(covers::CARD / 2),
+        shelves: Vec::new(),
+        artist_shelves: Vec::new(),
+        asked: false,
+        episodes: Vec::new(),
+        similar: None,
+        typing: Timer::default(),
+        search: 0,
+        found_id: 0,
+        hits: Found::default(),
+        artist: None,
+        refreshing: false,
+        library_y: 0.0,
+    };
+    let client = client(app);
+    client.set_tiles(ModelRc::from(pages.tiles.clone()));
+    client.set_library(ModelRc::from(pages.library.clone()));
+    client.set_found(ModelRc::from(pages.found.clone()));
+    client.set_searches(ModelRc::from(pages.searches.clone()));
+    client.set_recent(ModelRc::from(pages.recent.clone()));
+    PAGES.set(Some(pages));
+    show_searches();
+    let shared = c.worker.handle();
+    covers::on_load(move |url, size| {
+        shared.load_image(url.clone(), size, move |_, art| {
+            covers::loaded(url, size, art)
+        });
+    });
+
+    let board = app.global::<crate::Board>();
+    let (shared, weak) = (c.clone(), app.as_weak());
+    board.on_load_categories(move || {
+        if let Some(app) = weak.upgrade() {
+            boards::load_categories(&shared, &app);
+        }
+    });
+    let (shared, weak) = (c.clone(), app.as_weak());
+    board.on_act(move |action| {
+        if let Some(app) = weak.upgrade() {
+            boards::chosen(&shared, &app, &action);
+        }
+    });
+
+    macro_rules! on {
+        ($setter:ident, |$c:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
+            let $c = c.clone();
+            client.$setter(move |$($arg),*| {
+                let Some($app) = $c.app.upgrade() else { return };
+                let _ = &$app;
+                $body;
+            });
+        }};
+    }
+    on!(on_open, |c, app, entry| open_entry(&c, &app, &entry));
+    on!(on_play, |c, app, entry| play_entry(&c, &app, &entry));
+    on!(on_menu, |c, app, entry| crate::menu::entry_menu(
+        &app, &entry
+    ));
+    on!(on_back, |c, app| back(&c, &app));
+    on!(on_close_folder, |c, app| match app.get_wide() {
+        true => open_folder(&app, ""),
+        false => back(&c, &app),
+    });
+    on!(on_change_cover, |c, app, uri| crate::menu::change_cover(
+        &c, &uri
+    ));
+    on!(on_visit, |c, app, page| {
+        let place = match page {
+            Page::Recent => Place::Recent,
+            Page::Listening => Place::Listening,
+            Page::Downloads => Place::Downloads,
+            Page::Settings => Place::Settings,
+            _ => Place::Tab(0),
+        };
+        go(&c, &app, place)
+    });
+    on!(on_switch_tab, |c, app, tab| {
+        covers::retry();
+        with(|pages| pages.way = vec![Place::Tab(tab)]);
+        app.global::<Client>().set_tab(tab);
+        show(&c, &app, &Place::Tab(tab))
+    });
+    on!(on_show_home, |c, app| {
+        show_home(&app);
+        signed_in(&c, &app);
+        load_home(&c, &app)
+    });
+    on!(on_show_library, |c, app| {
+        show_library(&app);
+        refresh_account(&c, &app, false)
+    });
+    on!(on_show_recent, |c, app| show_recent());
+    on!(on_open_page, |c, app, uri| {
+        let own = uri.is_empty().then(boards::own_profile);
+        let uri = own.unwrap_or(uri.into());
+        // Not known before the first look at the account.
+        if !uri.is_empty() {
+            open_uri(&c, &app, &uri, "")
+        }
+    });
+    on!(on_start_blend, |c, app| crate::sharing::blend(&c, &app));
+    on!(on_toggle_private, |c, app| crate::private::toggle(&app));
+    on!(on_show_drawer, |c, app| crate::private::show(&app));
+    on!(on_refresh, |c, app| {
+        if app.get_signed_in() {
+            refresh_account(&c, &app, true)
+        } else {
+            app.invoke_login()
+        }
+    });
+    on!(on_search, |c, app, text| search(&c, &app, &text));
+    on!(on_filter_search, |c, app, filter| {
+        app.global::<Client>().set_search_filter(filter);
+        show_hits(&app)
+    });
+    on!(on_forget_searches, |c, app| {
+        account::forget_searches();
+        show_searches()
+    });
+    on!(on_follow_artist, |c, app| {
+        let artist = shown_artist(&app);
+        let saved = account::is_saved(&artist.uri);
+        account::set_saved(&c, &app, &artist, !saved);
+        show_followed(&app)
+    });
+    on!(on_artist_menu, |c, app| crate::menu::artist_menu(&app));
+    on!(on_save_open, |c, app| {
+        let list = shown_list(&app);
+        let saved = account::is_saved(&list.uri);
+        account::set_saved(&c, &app, &list, !saved);
+        show_open(&app, app.get_open().id)
+    });
+    on!(on_share_open, |c, app| share(&app, &app.get_open().uri));
+    on!(on_open_artist_of, |c, app, id| {
+        let artist = library::first_track(id)
+            .and_then(|uri| library::links(&uri))
+            .and_then(|links| links.artists.into_iter().next());
+        if let Some(artist) = artist {
+            open_uri(&c, &app, &artist.uri, &artist.name)
+        }
+    });
+    on!(on_new_playlist, |c, app| create_playlist(
+        &c,
+        &app,
+        Vec::new()
+    ));
+    on!(on_new_folder, |c, app| create_folder(&c, &app, None));
+    on!(on_start_jam, |c, app| crate::jam::show(&c, &app));
+    crate::jam::connect(app, c);
+    on!(on_folder_menu, |c, app| {
+        let uri = app.global::<Client>().get_folder();
+        crate::menu::folder_menu(&app, &uri)
+    });
+    on!(on_paste_link, |c, app| {
+        let c2 = c.clone();
+        ask_name(&app, "Add a Spotify link", "Add", "", move |app, text| {
+            c2.add_links(app, &text)
+        });
+        app.global::<Prompt>()
+            .set_placeholder("https://open.spotify.com/…".into())
+    });
+    on!(on_sort_open, |c, app| crate::menu::sort_menu(
+        &app,
+        app.get_open().id
+    ));
+    on!(on_enqueue, |c, app, uri| enqueue(&c, &app, &uri));
+    on!(on_find_tracks, |c, app, text| library::filter(&app, &text));
+    on!(on_move_track, |c, app, from, to| {
+        let id = app.get_open().id;
+        if let Some(uri) = library::move_track(id, from as usize, to as usize) {
+            let (from, to) = (from as usize, to as usize);
+            edit_playlist(&c, id, Edit::Move { from, to, uri })
+        }
+    });
+}

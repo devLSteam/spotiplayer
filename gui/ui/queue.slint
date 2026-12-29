@@ -1,0 +1,145 @@
+// What plays next.
+
+import { Feel, Haptics, ScrollFeel } from "look.slint";
+import { OverlayHeader } from "lyrics.slint";
+import { PlayButton, Playback } from "playback.slint";
+import { Cover, Icon, Label, RoundButton, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+component QueueRow inherits Rectangle {
+    in property <Entry> data;
+    in property <bool> floating;
+    in property <bool> removable: true;
+    in property <bool> movable: true;
+    callback chosen();
+    callback remove();
+    callback grab-start(length);
+    callback grab-moved(length);
+    callback grab-end();
+    height: 64px;
+    background: root.floating ? #333333 : touch.pressed ? #ffffff14 : transparent;
+    touch := TouchArea {
+        clicked => { Haptics.play(Feel.play); root.chosen(); }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 4px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Cover { size: 48px; source: root.data.cover; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: root.data.title; font-size: 16px; }
+                Label { text: root.data.subtitle; font-size: 13px; color: Theme.muted; }
+            }
+            if root.removable: VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/minus.svg"); label: "Remove from queue"; clicked => { root.remove(); } } }
+            if root.movable: grip := TouchArea {
+                width: 48px;
+                Icon { source: @image-url("icons/menu.svg"); tint: grip.pressed ? Theme.text : Theme.muted; width: 22px; height: 22px; }
+                moved => { root.grab-moved(self.absolute-position.y + self.mouse-y); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) { root.grab-start(self.absolute-position.y + self.mouse-y); }
+                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) { root.grab-end(); }
+                }
+            }
+        }
+    }
+}
+
+// The song that plays, on top of the queue.
+export component NowRow inherits Rectangle {
+    // With a button for it.
+    in property <bool> pausing;
+    height: 64px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Cover { size: 48px; source: Playback.cover; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: Playback.title; font-size: 16px; color: Theme.accent; }
+            Label { text: Playback.artist; font-size: 13px; color: Theme.muted; }
+        }
+        if root.pausing: VerticalLayout { alignment: center; PlayButton { size: 36px; } }
+    }
+}
+
+// Everything that comes next. What is grabbed can be moved.
+export component QueueRows inherits Rectangle {
+    in property <bool> removable: true;
+    in property <bool> movable: true;
+    out property <bool> moving: root.held >= 0;
+    // The row that is being moved.
+    property <int> held: -1;
+    property <length> from-y;
+    property <length> by;
+    property <int> target: root.held < 0 ? -1 : clamp(round((root.row-y(root.held) + root.by - root.row-y(0)) / 64px), 0, Playback.queue.length - 1);
+    changed target => { if (root.held >= 0 && root.target != root.held) { Haptics.play(Feel.step); } }
+    pure function row-y(i: int) -> length {
+        return (Playback.queued > 0 ? 40px : 0px) + i * 64px + (i >= Playback.queued ? 40px : 0px);
+    }
+    height: root.row-y(Playback.queue.length) + (Playback.queue-more > 0 ? 48px : 0px);
+    if Playback.queued > 0: Label { x: 16px; y: 0; height: 32px; text: "Next in queue"; font-size: 16px; font-weight: 700; }
+    if Playback.queue.length > Playback.queued: Label {
+        x: 16px;
+        y: root.row-y(Playback.queued) - 36px;
+        width: root.width - 32px;
+        height: 32px;
+        text: Playback.context-title == "" ? "Next up" : "Next from: " + Playback.context-title;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    for entry[i] in Playback.queue: QueueRow {
+        // Makes room for the one that is moved.
+        property <int> place: root.held < 0 || i == root.held ? i
+            : i > root.held && i <= root.target ? i - 1 : i < root.held && i >= root.target ? i + 1 : i;
+        x: 0;
+        y: root.row-y(self.place);
+        width: root.width;
+        opacity: i == root.held ? 0 : 1;
+        animate y { duration: root.held < 0 ? 0ms : 180ms; easing: Theme.ease; }
+        data: entry;
+        removable: root.removable;
+        movable: root.movable;
+        chosen => { Playback.queue-jump(i); }
+        remove => { Playback.queue-remove(i); }
+        grab-start(y) => { root.from-y = y; root.by = 0px; root.held = i; Haptics.play(Feel.hold); }
+        grab-moved(y) => { root.by = y - root.from-y; }
+        grab-end => {
+            if (root.held >= 0) {
+                if (root.target != root.held) { Playback.queue-move(root.held, root.target); }
+                Haptics.play(Feel.drop);
+                root.held = -1;
+            }
+        }
+    }
+    if root.held >= 0: QueueRow { x: 0; y: root.row-y(root.held) + root.by; width: root.width; floating: true; removable: root.removable; data: Playback.queue[root.held]; }
+    if Playback.queue-more > 0: Label { x: 16px; y: root.row-y(Playback.queue.length); height: 40px; text: "and " + Playback.queue-more + " more"; color: Theme.muted; }
+}
+
+export component QueuePage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    background: Theme.background;
+    out property <bool> at-top: flick.content-y >= -1px && !rows.moving;
+    TouchArea { }
+    OverlayHeader { x: 0; y: root.inset-top; width: 100%; title: "Queue"; close => { Playback.show-queue = false; } }
+    flick := Flickable {
+        flicked => { Haptics.moved(); }
+        ScrollFeel { position: flick.content-y; way: flick.content-height - flick.height; }
+        y: root.inset-top + 56px;
+        width: 100%;
+        height: root.height - self.y;
+        interactive: !rows.moving;
+        content-width: self.width;
+        content-height: rows.y + rows.height + root.inset-bottom + 32px;
+        Label { x: 16px; y: 4px; height: 32px; text: "Now playing"; font-size: 16px; font-weight: 700; }
+        NowRow { x: 0; y: 40px; width: root.width; }
+        rows := QueueRows { x: 0; y: 124px; width: root.width; }
+    }
+}

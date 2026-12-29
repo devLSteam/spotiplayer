@@ -1,0 +1,407 @@
+// Playlists, albums, artists and shows as rows, cards and shelves.
+
+import { Client } from "client.slint";
+import { Feel, Haptics } from "look.slint";
+import { Playback } from "playback.slint";
+import { Sheet } from "sheet.slint";
+import { BackButton, Cover, Icon, Label, PageScroll, Progress, QueueSwipe, SideScroll, Theme } from "theme.slint";
+import { Entry, Shelf } from "types.slint";
+
+export component Avatar inherits Rectangle {
+    width: 36px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: "Account and settings";
+    accessible-action-default => { root.open(); }
+    function open() {
+        Sheet.open-below(root.absolute-position.x + root.width, root.absolute-position.y + root.height);
+        Client.drawer = true;
+    }
+    Rectangle {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: #4c5fd5;
+        clip: true;
+        if Client.picture.width == 0: Label {
+            text: Client.initial;
+            horizontal-alignment: center;
+            font-weight: 700;
+        }
+        if Client.picture.width == 0 && Client.name == "": Icon { source: @image-url("icons/user.svg"); width: 18px; height: 18px; }
+        if Client.picture.width > 0: Image { source: Client.picture; width: 32px; height: 32px; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.open(); } }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <color> base: #2a2a2a;
+    callback clicked();
+    width: label.preferred-width + 32px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        height: 32px;
+        border-radius: 16px;
+        background: root.selected ? Theme.accent : touch.has-hover && Theme.wide ? root.base.brighter(30%) : root.base;
+        opacity: touch.pressed ? 0.7 : 1;
+        animate background { duration: Theme.fade; }
+        label := Label { text: root.text; font-size: 13px; color: root.selected ? #000000 : Theme.text; horizontal-alignment: center; overflow: clip; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+// Liked Songs have no cover of their own.
+export component EntryCover inherits Rectangle {
+    in property <Entry> data;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    if root.data.kind == "Liked": Rectangle {
+        border-radius: 4px;
+        background: @linear-gradient(135deg, #450af5 0%, #c4efd9 100%);
+        Icon { source: @image-url("icons/heart-filled.svg"); width: root.size * 0.42; height: self.width; }
+    }
+    if root.data.kind == "Folder": Rectangle {
+        border-radius: 4px;
+        background: #282828;
+        Icon { source: @image-url("icons/folder.svg"); tint: Theme.muted; width: root.size * 0.42; height: self.width; }
+    }
+    if root.data.kind != "Liked" && root.data.kind != "Folder": Cover {
+        size: root.size;
+        source: root.data.cover;
+        border-radius: root.data.kind == "Artist" || root.data.kind == "Profile" ? root.size / 2 : 4px;
+    }
+}
+
+// Tapping and holding, like everywhere in the original. The right button of a
+// mouse does the same as holding.
+export component EntryTouch inherits TouchArea {
+    in property <Entry> data;
+    property <bool> held;
+    out property <bool> down: self.pressed && !root.held;
+    // Below a mouse.
+    out property <bool> over: self.has-hover && Theme.wide;
+    mouse-cursor: pointer;
+    function show-menu() {
+        root.held = true;
+        Haptics.play(Feel.hold);
+        Sheet.open-at(root.absolute-position.x + root.mouse-x, root.absolute-position.y + root.mouse-y);
+        Client.menu(root.data);
+    }
+    clicked => {
+        if (!root.held) { Haptics.play(Feel.tick); Client.open(root.data); }
+        root.held = false;
+    }
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down) {
+            root.held = false;
+            if (event.button == PointerEventButton.right && root.data.uri != "") { root.show-menu(); }
+        }
+    }
+    Timer {
+        interval: 450ms;
+        running: root.pressed && !root.held && root.data.uri != "";
+        triggered => { root.show-menu(); }
+    }
+}
+
+export component Playing inherits Rectangle {
+    width: 16px;
+    height: 16px;
+    property <int> beat;
+    Timer {
+        interval: 150ms;
+        running: Playback.playing;
+        triggered => { root.beat = mod(root.beat + 1, 12); }
+    }
+    for i in 3: Rectangle {
+        x: i * 6px;
+        y: parent.height - self.height;
+        width: 3px;
+        height: Playback.playing ? 5px + (i == 1 ? 11px : 5px) * self.beat : 4px;
+        background: Theme.accent;
+        property <float> beat: 0.6 + 0.4 * sin(360deg * (root.beat / 12 + i / 3));
+        // Without an animation, as that would draw 60 times a second for as
+        // long as music plays.
+    }
+}
+
+// Starts or stops something below the mouse. Goes inside its EntryTouch, so that
+// this one still has the mouse.
+export component EntryPlay inherits Rectangle {
+    in property <Entry> data;
+    in property <length> size: 48px;
+    // Dims the cover it lies on instead of being a green circle.
+    in property <bool> plain;
+    in property <bool> shown;
+    property <bool> able: root.data.uri != "" && root.data.kind != "Folder" && root.data.kind != "Category" && root.data.kind != "Profile";
+    property <bool> current: Playback.active && (Playback.context-uri == root.data.uri || Playback.uri == root.data.uri);
+    width: root.size;
+    height: root.size;
+    visible: root.shown && root.able;
+    border-radius: root.plain ? 4px : root.size / 2;
+    background: root.plain ? #000000a0 : touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent;
+    drop-shadow-blur: root.plain ? 0px : 12px;
+    drop-shadow-offset-y: root.plain ? 0px : 4px;
+    drop-shadow-color: root.plain ? transparent : #00000080;
+    Icon {
+        source: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+        tint: root.plain ? #ffffff : #000000;
+        width: root.size * 0.42;
+        height: self.width;
+    }
+    touch := TouchArea {
+        enabled: root.shown && root.able;
+        mouse-cursor: pointer;
+        clicked => {
+            Haptics.play(Feel.play);
+            if (root.current) { Playback.toggle(); } else { Client.play(root.data); }
+        }
+    }
+}
+
+export component EntryRow inherits QueueSwipe {
+    in property <Entry> data;
+    in property <length> cover-size: 64px;
+    property <bool> current: Playback.active && root.data.uri != "" && Playback.context-uri == root.data.uri;
+    enabled: root.data.kind == "Track" || root.data.kind == "Episode";
+    queued => { Client.enqueue(root.data.uri); }
+    height: root.cover-size + 16px;
+    background: touch.down && !Theme.wide ? #ffffff14 : transparent;
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { Client.open(root.data); }
+    if touch.over: Rectangle { x: 8px; width: parent.width - 16px; border-radius: 6px; background: touch.down ? #ffffff24 : #ffffff14; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; EntryCover { size: root.cover-size; data: root.data; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: root.data.title; font-size: 16px; color: root.current ? Theme.accent : Theme.text; }
+            HorizontalLayout {
+                spacing: 4px;
+                if root.data.pinned: VerticalLayout {
+                    alignment: center;
+                    Icon { source: @image-url("icons/pin.svg"); tint: Theme.accent; width: 14px; height: 14px; }
+                }
+                if root.data.saved: VerticalLayout {
+                    alignment: center;
+                    Icon { source: @image-url("icons/circle-arrow-down.svg"); tint: Theme.accent; width: 14px; height: 14px; }
+                }
+                Label { text: root.data.subtitle; font-size: 13px; color: Theme.muted; horizontal-stretch: 1; }
+            }
+            if root.data.busy: Rectangle { height: 1px; }
+            if root.data.busy: Progress { value: root.data.progress; height: 3px; }
+        }
+        if root.current && Playback.playing: VerticalLayout { alignment: center; Playing { } }
+    }
+    touch := EntryTouch {
+        data: root.data;
+        EntryPlay { x: 16px; size: root.cover-size; plain: true; data: root.data; shown: touch.over; }
+    }
+}
+
+component EntryCard inherits Rectangle {
+    in property <Entry> data;
+    in property <length> size: 152px;
+    // Centred text below a round picture.
+    property <bool> person: root.data.kind == "Artist" || root.data.kind == "Profile";
+    width: root.size;
+    height: root.size + 48px;
+    opacity: touch.down ? 0.6 : 1;
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { Client.open(root.data); }
+    if touch.over: Rectangle { x: -6px; y: -6px; width: parent.width + 12px; height: parent.height + 8px; border-radius: 8px; background: #ffffff14; }
+    EntryCover { x: 0; y: 0; size: root.size; data: root.data; }
+    Label {
+        x: 0;
+        y: root.size + 8px;
+        width: 100%;
+        height: 18px;
+        text: root.data.title;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: root.person ? center : left;
+    }
+    Label {
+        x: 0;
+        y: root.size + 27px;
+        width: 100%;
+        height: 17px;
+        text: root.data.subtitle;
+        font-size: 13px;
+        color: Theme.muted;
+        horizontal-alignment: root.person ? center : left;
+    }
+    touch := EntryTouch {
+        data: root.data;
+        EntryPlay {
+            property <length> edge: root.size > 120px ? 8px : 4px;
+            size: root.size > 120px ? 48px : 32px;
+            x: root.size - self.size - self.edge;
+            y: root.size - self.size - self.edge;
+            data: root.data;
+            shown: touch.over;
+        }
+    }
+}
+
+// A new episode, wide and with a button to play it.
+component EpisodeCard inherits Rectangle {
+    in property <Entry> data;
+    height: 128px;
+    border-radius: 8px;
+    background: touch.over ? #333333 : #282828;
+    opacity: touch.down ? 0.7 : 1;
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { Client.open(root.data); }
+    touch := EntryTouch { data: root.data; }
+    EntryCover { x: 12px; y: 12px; size: 104px; data: root.data; }
+    Label { x: 128px; y: 12px; width: parent.width - 140px; height: 38px; text: root.data.title; font-weight: 700; wrap: word-wrap; vertical-alignment: top; }
+    Label { x: 128px; y: 52px; width: parent.width - 140px; height: 17px; text: root.data.subtitle; font-size: 12px; color: Theme.muted; }
+    if root.data.progress > 0: Progress { x: 128px; y: 100px; width: parent.width - 196px; value: root.data.progress; }
+    Rectangle {
+        x: parent.width - 48px;
+        y: parent.height - 48px;
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: #ffffff;
+        property <bool> current: root.data.uri != "" && Playback.playing && (Playback.uri == root.data.uri || Playback.context-uri == root.data.uri);
+        accessible-role: button;
+        accessible-label: self.current ? "Pause" : "Play";
+        accessible-action-default => { Client.play(root.data); }
+        Icon { source: parent.current ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: #000000; width: 18px; height: 18px; }
+        TouchArea { x: -6px; y: -6px; width: 48px; height: 48px; mouse-cursor: pointer; clicked => { Haptics.play(Feel.play); Client.play(root.data); } }
+    }
+}
+
+// Scrolls sideways. Only cards that can be seen exist.
+export component ShelfRow inherits Rectangle {
+    in property <Shelf> data;
+    property <bool> episodes: root.data.style == "episodes";
+    property <length> least: root.episodes ? 304px : 152px;
+    // Wide pages are filled with whole cards.
+    property <int> fitting: max(1, floor((root.width - 16px) / (root.least + 16px)));
+    property <length> card: root.width < 600px ? root.least : (root.width - 16px) / root.fitting - 16px;
+    property <length> pitch: root.card + 16px;
+    property <int> slots: ceil(root.width / root.pitch) + 1;
+    property <int> first: max(0, floor((-side.position - 16px) / root.pitch));
+    height: 44px + (root.episodes ? 128px : root.card + 48px);
+    Label { x: 16px; y: 0; width: parent.width - 32px; height: 28px; text: root.data.title; font-size: 20px; font-weight: 700; }
+    side := SideScroll {
+        x: 0;
+        // With room for what shows below the mouse.
+        y: 36px;
+        width: 100%;
+        height: parent.height - 36px;
+        content-width: root.data.entries.length * root.pitch + 16px;
+        step: root.pitch;
+        leap: root.fitting * root.pitch;
+        arrow-y: 8px + (root.episodes ? 64px : root.card / 2);
+        for slot in min(root.slots, root.data.entries.length): Rectangle {
+            property <int> index: root.first + mod(slot - root.first, root.slots);
+            visible: self.index < root.data.entries.length;
+            x: 16px + self.index * root.pitch;
+            y: 8px;
+            width: root.card;
+            height: side.height - 8px;
+            if root.episodes: EpisodeCard { width: root.card; data: root.data.entries[parent.index]; }
+            if !root.episodes: EntryCard { y: 0; size: root.card; data: root.data.entries[parent.index]; }
+        }
+    }
+}
+
+export component Shelves inherits VerticalLayout {
+    in property <[Shelf]> shelves;
+    spacing: 28px;
+    for shelf in root.shelves: ShelfRow { data: shelf; }
+}
+
+// Rows or a grid of any length.
+export component EntryList inherits Rectangle {
+    in property <[Entry]> entries;
+    in property <bool> grid;
+    in property <length> inset-bottom;
+    // Room for what the parent puts above the first row.
+    in property <length> top;
+    in-out property <length> offset <=> scroll.content-y;
+    property <int> columns: root.grid ? max(3, floor((root.width - 20px) / 172px)) : 1;
+    property <length> cell-width: root.grid ? (root.width - 32px + 12px) / root.columns : root.width;
+    property <length> cell-height: root.grid ? root.cell-width - 12px + 60px : 80px;
+    property <int> rows: ceil(root.height / root.cell-height) + 2;
+    property <int> slots: root.rows * root.columns;
+    property <int> first: max(0, floor((-scroll.content-y - root.top) / root.cell-height)) * root.columns;
+    clip: true;
+    scroll := PageScroll {
+        step: root.cell-height;
+        content-width: self.visible-width;
+        content-height: root.top + ceil(root.entries.length / root.columns) * root.cell-height + 16px + root.inset-bottom;
+        @children
+        for slot in min(root.slots, root.entries.length): Rectangle {
+            property <int> index: root.first + mod(slot - root.first, root.slots);
+            visible: self.index < root.entries.length;
+            x: root.grid ? 16px + mod(self.index, root.columns) * root.cell-width : 0px;
+            y: root.top + floor(self.index / root.columns) * root.cell-height;
+            width: root.cell-width;
+            height: root.cell-height;
+            if !root.grid: EntryRow { width: 100%; data: root.entries[parent.index]; }
+            if root.grid: EntryCard { x: 0; y: 0; size: root.cell-width - 12px; data: root.entries[parent.index]; }
+        }
+    }
+}
+
+// All of a few entries, as many beside each other as fit.
+export component CardGrid inherits Rectangle {
+    in property <[Entry]> entries;
+    // The first ones are shown elsewhere.
+    in property <int> skip;
+    property <int> count: max(0, root.entries.length - root.skip);
+    property <int> columns: max(2, floor((root.width - 16px) / 168px));
+    property <length> pitch: (root.width - 16px) / root.columns;
+    height: ceil(root.count / root.columns) * (root.pitch + 48px);
+    for i in root.count: EntryCard {
+        x: 16px + mod(i, root.columns) * root.pitch;
+        y: floor(i / root.columns) * (root.pitch + 48px);
+        size: root.pitch - 16px;
+        data: root.entries[root.skip + i];
+    }
+}
+
+export component RecentPage inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    callback back();
+    init => { Client.show-recent(); }
+    HorizontalLayout {
+        x: 8px;
+        y: root.inset-top + 4px;
+        width: parent.width - 24px;
+        height: 48px;
+        spacing: 8px;
+        padding-left: Theme.wide ? 8px : 0px;
+        if !Theme.wide: VerticalLayout { alignment: center; BackButton { plain: true; clicked => { root.back(); } } }
+        Label { text: "Recently played"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+    }
+    EntryList {
+        y: root.inset-top + 60px;
+        height: root.height - self.y;
+        entries: Client.recent;
+        grid: root.width >= 600px;
+        inset-bottom: root.inset-bottom;
+        if Client.recent.length == 0: Label { x: 32px; y: 80px; width: root.width - 64px; text: "Nothing yet"; color: Theme.muted; horizontal-alignment: center; }
+    }
+}

@@ -1,0 +1,117 @@
+// The first page.
+
+import { Client, Wishes } from "client.slint";
+import { Avatar, Chip, EntryCover, EntryPlay, EntryTouch, Playing, Shelves } from "entries.slint";
+import { Playback } from "playback.slint";
+import { Icon, Label, PageScroll, Pill, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+component HomeTile inherits Rectangle {
+    in property <Entry> data;
+    property <bool> current: Playback.active && root.data.uri != "" && Playback.context-uri == root.data.uri;
+    height: 48px;
+    border-radius: 4px;
+    clip: true;
+    background: touch.down || touch.over ? #3d3d3d : #2a2a2a;
+    accessible-role: button;
+    accessible-label: root.data.title;
+    accessible-action-default => { Client.open(root.data); }
+    HorizontalLayout {
+        spacing: 8px;
+        padding-right: 8px;
+        EntryCover { size: 48px; data: root.data; }
+        Label { text: root.data.title; font-size: 13px; font-weight: 700; wrap: word-wrap; horizontal-stretch: 1; preferred-width: 0px; max-height: 48px; }
+        if root.current && !touch.over: VerticalLayout { alignment: center; Playing { } }
+    }
+    if root.data.progress > 0: Rectangle {
+        x: 56px;
+        y: parent.height - 5px;
+        width: parent.width - 64px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: #5a5a5a;
+        Rectangle { x: 0; width: parent.width * clamp(root.data.progress, 0, 1); background: Theme.accent; border-radius: 1.5px; }
+    }
+    touch := EntryTouch {
+        data: root.data;
+        EntryPlay { x: parent.width - 40px; size: 32px; data: root.data; shown: touch.over; }
+    }
+}
+
+export component HomePage inherits Rectangle {
+    // The window has a bar with the account and the search.
+    in property <bool> beside;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    callback paste();
+    init => { Client.show-home(); }
+    property <int> columns: root.width < 560px ? 2 : root.width < 860px ? 3 : 4;
+    property <length> tile-width: (root.width - 24px) / root.columns - 8px;
+    // Full rows.
+    property <int> tiles: Client.home-filter == 2 ? 0 : min(root.columns == 3 ? 6 : 8, Client.tiles.length);
+    property <bool> empty: Client.tiles.length == 0 && Client.shelves.length == 0;
+    moving := PageScroll {
+        content-width: self.visible-width;
+        content-y <=> Client.home-y;
+        VerticalLayout {
+            width: root.width;
+            padding-top: root.inset-top + 64px;
+            padding-bottom: root.inset-bottom + 16px;
+            spacing: 28px;
+            alignment: start;
+            if root.tiles > 0: Rectangle {
+                height: ceil(root.tiles / root.columns) * 56px - 8px;
+                for entry[i] in Client.tiles: Rectangle {
+                    x: 16px + mod(i, root.columns) * (root.tile-width + 8px);
+                    y: floor(i / root.columns) * 56px;
+                    width: root.tile-width;
+                    height: 48px;
+                    if i < root.tiles: HomeTile { width: 100%; data: entry; }
+                }
+            }
+            if Client.shelves.length > 0: Shelves { shelves: Client.shelves; }
+        }
+    }
+    if root.empty: VerticalLayout {
+        padding: 32px;
+        alignment: center;
+        spacing: 12px;
+        HorizontalLayout { alignment: center; Icon { source: @image-url("icons/music.svg"); tint: Theme.accent; width: 56px; height: 56px; } }
+        Label { text: Client.signed-in ? "Nothing here yet" : "Your music in one place"; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
+        Label {
+            text: Client.signed-in ? "" : "Log in with Spotify Premium";
+            color: Theme.muted;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if !Client.signed-in: Pill { text: "Log in"; primary: true; clicked => { Client.refresh(); } }
+            Pill { text: "Paste link"; primary: Client.signed-in; clicked => { root.paste(); } }
+        }
+    }
+    // Stays while the page scrolls below.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: root.inset-top + 56px;
+        background: Theme.background;
+        HorizontalLayout {
+            x: 16px;
+            y: root.inset-top + 4px;
+            width: parent.width - 32px;
+            height: 48px;
+            spacing: 8px;
+            alignment: start;
+            if !root.beside: Avatar { }
+            for name[i] in Wishes.hide-podcasts ? [] : ["All", "Music", "Podcasts"]: Chip {
+                text: name;
+                base: #333333;
+                selected: Client.home-filter == i;
+                clicked => { Client.home-filter = i; Client.home-y = 0; Client.show-home(); }
+            }
+        }
+    }
+}
