@@ -8,13 +8,21 @@ const smooth = (from, to, v) => { const t = clamp((v - from) / (to - from)); ret
 const mix = (a, b, t) => a + (b - a) * t;
 document.documentElement.classList.add('js');
 
-/* ---- Light: a brightness for every point, turned into colours ---- */
+/* ---- Light: a brightness for every point, turned into colours ----
+   Every scene is a dark shape, known by the distance to its edge, and the light flows around it.
+   Between two scenes one shape becomes the other. */
 
+const MOST = 12;
+const LAYER = [768, 224];
+const PAD = 70;
 const SHADER = `#version 300 es
 precision highp float;
-uniform vec2 size; uniform float time, scale;
-uniform float flow, ripple, rings, gain, foot, head, phase;
-uniform vec3 disc; uniform vec3 ramp[6]; uniform sampler2D words;
+precision highp sampler2DArray;
+uniform vec2 size; uniform float time, scale, phase, morph, swell, soft, down;
+uniform float flow, ripple, rings, base, wave, fall, cut, lift, gain, foot, head, turn, angle;
+uniform vec3 ramp[6]; uniform vec3 hub;
+uniform int kind[2], count[2]; uniform vec4 box[${MOST * 2}], info[${MOST * 2}], more[2], area[3]; uniform float join[2];
+uniform sampler2DArray words; uniform vec4 spots[2]; uniform float spot;
 out vec4 color;
 float liquid(vec2 p){
   float t = time * .16;
@@ -26,15 +34,92 @@ float liquid(vec2 p){
 }
 float crescent(float x, float away){
   float far = length(vec2(x * .62, away + .1));
-  float wave = .5 + .5 * cos(far * 19. - time * .8);
+  float w = .5 + .5 * cos(far * 19. - time * .8);
   float fan = x / max(.12, 1.05 - away * 1.15);
-  return wave * exp(-away * 2.2) * exp(-fan * fan * 1.5) * 1.35 * smoothstep(.78, .3, away);
+  return w * exp(-away * 2.2) * exp(-fan * fan * 1.5) * 1.35 * smoothstep(.78, .3, away);
 }
 vec3 shade(float v){
   float at = clamp(v, 0., 1.) * 5.;
   vec3 c = ramp[0];
   for (int i = 0; i < 5; i++) c = mix(c, ramp[i + 1], smoothstep(0., 1., at - float(i)));
   return c;
+}
+float melt(float a, float b, float k){
+  float h = max(k - abs(a - b), 0.) / max(k, .001);
+  return min(a, b) - h * h * k * .25;
+}
+// Letters as distances that were worked out before, stretched like the letters
+float letters(vec2 p, vec4 r, vec4 it){
+  vec2 pull = r.zw / it.yz;
+  vec2 at = (p - r.xy) / pull + ${PAD}.;
+  vec2 whole = it.yz + ${PAD * 2}.;
+  vec2 room = vec2(${LAYER});
+  float unit = max(whole.x / room.x, whole.y / room.y);
+  vec2 safe = clamp(at, vec2(unit * 2.5), whole - unit * 2.5);
+  vec4 t = texture(words, vec3(safe / unit / room, it.x));
+  // On the way to another shape letters get as soft as wax
+  float melting = smoothstep(0., .3, morph) * smoothstep(1., .7, morph);
+  return mix(t.r, t.a, melting) / mix(max(length(t.gb / pull), .8 / max(pull.x, pull.y)), 1. / sqrt(pull.x * pull.y), melting) + length((at - safe) * pull);
+}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// The outline of a song, with a strong beat every four
+float song(float x){
+  return .1 + .9 * pow(.5 + .5 * cos(x * 6.2832), 2.) * (.42 + .58 * pow(.5 + .5 * cos(x * 1.5708), 2.));
+}
+float shape(int s, vec2 p, out float strong){
+  int from = s * ${MOST};
+  float d = 1e4;
+  float sum = 1e-4, all = 0.;
+  if (kind[s] < 2) {
+    for (int i = from; i < from + count[s]; i++) {
+      vec4 r = box[i], it = info[i];
+      float e;
+      if (kind[s] == 0) e = letters(p, r, it);
+      else {
+        vec2 q = abs(p - r.xy - r.zw * .5) - r.zw * .5 + it.x;
+        e = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - it.x;
+      }
+      float w = exp(-clamp(e, 0., 900.) / 45.) + 1e-5;
+      sum += w;
+      all += w * it.w;
+      d = join[s] > 0. ? melt(d, e, join[s]) : min(d, e);
+    }
+    strong = all / sum;
+    return d;
+  }
+  strong = 1.;
+  vec4 e = more[s];
+  if (kind[s] == 2) {
+    // Many records: middle of one, their distance, and how different they are
+    vec2 q = (p - e.xy) / e.z;
+    float row = floor(q.y / .88 + .5);
+    for (float j = -1.; j < 2.; j++) {
+      float y = row + j;
+      float half_ = mod(abs(y), 2.) * .5;
+      float near = floor(q.x - half_ + .5);
+      for (float i = -1.; i < 2.; i++) {
+        vec2 id = vec2(near + i, y);
+        float big = id == vec2(0.) ? 1. : 1. - e.w * hash(id);
+        d = melt(d, length(q - vec2(id.x + half_, id.y * .88)) / big - ${(0.46 * 0.32).toFixed(4)}, join[s]);
+      }
+    }
+    return d * e.z;
+  }
+  // Two songs as waves
+  for (int i = 0; i < 2; i++) {
+    vec4 r = box[from + i], it = info[from + i];
+    float x = (p.x - it.x) / it.y;
+    float high = song(x) * r.w;
+    float slope = (song(x + .04) - song(x - .04)) * r.w / (.08 * it.y);
+    float far = abs(p.y - r.y) - high;
+    far /= sqrt(1. + slope * slope * .7 * exp(-max(far, 0.) / 40.));
+    float w = exp(-clamp(far, 0., 900.) / 45.) + 1e-5;
+    sum += w;
+    all += w * it.w;
+    d = min(d, far);
+  }
+  strong = all / sum;
+  return d;
 }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
@@ -45,17 +130,44 @@ void main(){
     float x = (p.x - size.x * .5) / unit * 1.9;
     v += ripple * (crescent(x, p.y / unit * 1.9) + crescent(x, (size.y - p.y) / unit * 1.9));
   }
-  if (rings > 0.) {
-    float far = length(p / scale - disc.xy) / disc.z - 1.;
-    v += rings * (.5 + .5 * cos(far * 11. - phase)) * exp(-max(far, 0.) * 2.3) * smoothstep(-.12, .02, far);
+  vec2 at = p / scale - vec2(0., down);
+  float strong = 1., d = 1e4;
+  // Both shapes are looked at in the room between them
+  vec2 own = (at - area[2].xy) / area[2].zw;
+  if (morph < 1.) d = shape(0, area[0].xy + own * area[0].zw, strong);
+  if (morph > 0.) {
+    float other = 1., e = shape(1, area[1].xy + own * area[1].zw, other);
+    vec2 a = area[2].zw / area[0].zw, b = area[2].zw / area[1].zw;
+    d *= sqrt(a.x * a.y);
+    e *= sqrt(b.x * b.y);
+    d = morph < 1. ? mix(max(d, -90. * soft), max(e, -90. * soft), morph) - morph * (1. - morph) * swell * soft : e;
+    strong = mix(strong, other, morph);
   }
+  float out_ = max(d, 0.);
+  float ring = mix(base, 1., .5 + .5 * cos(out_ * 6.2832 / wave - phase)) * exp(-out_ / fall);
+  if (turn > 0.) {
+    vec2 q = at - hub.xy;
+    float c = cos(angle), s = sin(angle);
+    q = vec2(q.x * c + q.y * s, q.y * c - q.x * s);
+    float far = length(q);
+    // One side is brighter, and a dark line runs outwards
+    ring *= mix(1., .62 + .38 * q.x / max(far, 1.), turn);
+    ring *= 1. - turn * step(0., q.x) * smoothstep(hub.z * .034, hub.z * .018, abs(q.y));
+  }
+  v += rings * strong * ring;
+  if (cut > 0.) v *= 1. - smoothstep(.8, 1., d * cut);
   v *= gain;
   v *= mix(1., smoothstep(0., .2, (size.y - p.y) / size.y - foot), step(.001, foot));
   v *= mix(1., smoothstep(-.02, .16, p.y / size.y), head);
-  // Letters lift the light around them, and it falls to dark at their edge
-  vec2 near = texture(words, p / size).rg;
-  v = max(v, smoothstep(.02, .5, near.r) * .92);
-  v *= 1. - smoothstep(.04, .5, near.g);
+  // The light rises at the edge of the shape, and inside it is dark
+  float near = lift * strong * .9 * (1. - smoothstep(0., 58. * soft, d));
+  v = max(v, near) + .3 * min(v, near);
+  v *= smoothstep(-1., 13. * soft, d);
+  // The same touch in the phone and on the screen
+  if (spot > 0.) for (int i = 0; i < 2; i++) {
+    float far = length(at - spots[i].xy) / spots[i].z;
+    v = max(v, spot * spots[i].w * (.62 + .38 * cos(far * 8. - phase)) * exp(-far * far * 1.6) * smoothstep(-3., -22., d));
+  }
   color = vec4(shade(v), 1.);
 }`;
 
@@ -64,14 +176,13 @@ const RAMPS = [
   ['#121212', '#5a45d6', '#7db4e8', '#5f8a00', '#b9e8b0', '#e4fff2'],
 ].map((ramp) => ramp.flatMap((c) => [1, 3, 5].map((n) => parseInt(c.slice(n, n + 2), 16) / 255)));
 
-const look = (ramp, values) => ({ flow: 0, ripple: 0, rings: 0, gain: 1, foot: 0, head: 0, ...values, ramp: RAMPS[ramp] });
+const look = (ramp, values) => ({ flow: 0, ripple: 0, rings: 0, base: 0, wave: 170, fall: 130, cut: 0, lift: 0, turn: 0, gain: 1, foot: 0, head: 0, ...values, ramp: RAMPS[ramp] });
 const LOOKS = {
-  flow: look(0, { flow: 1, foot: 0.12 }),
-  flow2: look(0, { flow: 1, foot: 0.16 }),
-  flow3: look(0, { flow: 1, foot: 0.3 }),
-  ripple: look(1, { ripple: 0.9, foot: 0.22 }),
-  deep: look(1, { ripple: 0.6, foot: 0.3 }),
-  record: look(1, { rings: 1, foot: 0.08 }),
+  flow: look(0, { flow: 1, lift: 1, foot: 0.12 }),
+  flow2: look(0, { flow: 1, lift: 1, foot: 0.16 }),
+  flow3: look(0, { flow: 1, lift: 1, foot: 0.3 }),
+  quiet: look(1, { rings: 0.95, foot: 0.13 }),
+  still: look(1, { ripple: 0.9, foot: 0.22 }),
 };
 function between(a, b, t) {
   if (t <= 0) return a;
@@ -81,41 +192,126 @@ function between(a, b, t) {
   return c;
 }
 
-// A word as two soft shadows: a wide one in red and a narrow one in green.
-function shadowOf(word, wide, high, scale) {
-  const box = word.viewBox.baseVal;
-  scale = Math.min(scale, 1100 / Math.max(wide, high));
-  const pad = Math.ceil(70 * scale);
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(wide * scale) + pad * 2;
-  c.height = Math.ceil(high * scale) + pad * 2;
-  const g = c.getContext('2d');
-  const path = new Path2D(word.firstElementChild.getAttribute('d'));
-  const away = c.width * 2;
-  g.globalCompositeOperation = 'lighter';
-  const soft = clamp(Math.min(high / 260, wide / 800), 0.4, 1);
-  for (const [colour, blur] of [['#f00', 52 * soft], ['#0f0', 13 * soft]]) {
-    g.setTransform(wide * scale / box.width, 0, 0, high * scale / box.height, pad - away, pad);
-    g.translate(-box.x, -box.y);
-    g.shadowColor = colour;
-    g.shadowBlur = blur * scale;
-    g.shadowOffsetX = away;
-    g.fill(path);
+// Distances to the edge along one line, squared (Felzenszwalb and Huttenlocher)
+function sweep(f, from, by, n, g, v, z) {
+  for (let q = 0; q < n; q++) g[q] = f[from + q * by];
+  let k = 0;
+  v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let s;
+    do { const r = v[k]; s = (g[q] - g[r] + q * q - r * r) / (q - r) / 2; } while (s <= z[k] && --k > -1);
+    k++;
+    v[k] = q; z[k] = s; z[k + 1] = 1e20;
   }
-  return { c, pad: pad / scale, wide, high, by: scale };
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const r = v[k];
+    f[from + q * by] = g[r] + (q - r) * (q - r);
+  }
+}
+// The mean of a square around every point
+function blur(from, w, h, r) {
+  let f = from;
+  for (const [lines, n, by, next] of [[h, w, 1, w], [w, h, w, 1]]) {
+    const to = new Float32Array(f.length);
+    for (let l = 0; l < lines; l++) {
+      const at = (k) => f[l * next + Math.min(n - 1, Math.max(0, k)) * by];
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += at(k);
+      for (let k = 0; k < n; k++) { to[l * next + k * by] = sum / (2 * r + 1); sum += at(k + r + 1) - at(k - r); }
+    }
+    f = to;
+  }
+  return f;
+}
+// What draw() paints in a room of wide x high, as the ink of every point
+function paint(wide, high, draw) {
+  const unit = Math.max((wide + PAD * 2) / LAYER[0], (high + PAD * 2) / LAYER[1]);
+  const w = Math.min(LAYER[0], Math.ceil((wide + PAD * 2) / unit));
+  const h = Math.min(LAYER[1], Math.ceil((high + PAD * 2) / unit));
+  const c = paint.c ??= Object.assign(document.createElement('canvas'), { width: LAYER[0], height: LAYER[1] });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, ...LAYER);
+  g.setTransform(1 / unit, 0, 0, 1 / unit, PAD / unit, PAD / unit);
+  draw(g);
+  const all = g.getImageData(0, 0, w, h).data;
+  const ink = new Uint8Array(w * h);
+  for (let i = 0; i < ink.length; i++) ink[i] = all[i * 4 + 3];
+  return { w, h, unit, ink };
+}
+// The distance to the edge for every point, its direction, and the same distance as soft as wax
+function distances({ w, h, unit, ink }) {
+  const n = w * h;
+  const out = new Float32Array(n);
+  const inside = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = ink[i] / 255;
+    out[i] = a >= 1 ? 0 : a <= 0 ? 1e10 : Math.max(0, 0.5 - a) ** 2;
+    inside[i] = a <= 0 ? 0 : a >= 1 ? 1e10 : Math.max(0, a - 0.5) ** 2;
+  }
+  const room = [new Float64Array(w), new Int32Array(w), new Float64Array(w + 1)];
+  for (const f of [out, inside]) {
+    for (let x = 0; x < w; x++) sweep(f, x, w, h, ...room);
+    for (let y = 0; y < h; y++) sweep(f, y * w, 1, w, ...room);
+  }
+  for (let i = 0; i < n; i++) out[i] = (Math.sqrt(out[i]) - Math.sqrt(inside[i])) * unit;
+  // Soft, so that no creases show in the light
+  for (const [by, times] of [[1, 3], [w, 3]]) for (let k = 0; k < times; k++) {
+    inside.set(out);
+    for (let i = by; i < n - by; i++) { const x = i % w; if (by > 1 || (x && x < w - 1)) out[i] = (inside[i - by] + inside[i] * 2 + inside[i + by]) / 4; }
+  }
+  const wax = blur(blur(out, w, h, Math.round(16 / unit) + 1), w, h, Math.round(16 / unit) + 1);
+  const data = new Float32Array(n * 4);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    data[i * 4] = out[i];
+    data[i * 4 + 1] = (out[i + 1] - out[i - 1]) / unit / 2;
+    data[i * 4 + 2] = (out[i + w] - out[i - w]) / unit / 2;
+    data[i * 4 + 3] = wax[i];
+  }
+  return data;
+}
+// It is worked out beside the page, so that nothing stops
+let helper = null;
+try {
+  helper = new Worker(URL.createObjectURL(new Blob([`${sweep}${blur}${distances}onmessage = ({ data }) => { const done = distances(data); postMessage([data.key, data.wide, data.high, data.w, data.h, done], [done.buffer]); };`], { type: 'text/javascript' })));
+  helper.onmessage = ({ data: [key, wide, high, w, h, done] }) => {
+    const ink = page.inks.find((one) => one.key === key);
+    if (ink && !ink.done && ink.wide === wide && ink.high === high) page.keep(ink, w, h, done);
+  };
+  helper.onerror = () => { helper = null; page.inks.forEach((ink) => { ink.sent = false; }); };
+} catch { helper = null; }
+
+// A shape for the shader
+class Shape {
+  constructor() { this.box = new Float32Array(MOST * 4); this.info = new Float32Array(MOST * 4); this.more = new Float32Array(4); this.area = new Float32Array(4); }
+  begin(kind, x, y, w, h, join = 0) { this.kind = kind; this.count = 0; this.join = join; this.area.set([x, y, w, h]); return this; }
+  add(x, y, w, h, a = 0, b = 0, c = 0, strong = 1) {
+    const n = this.count++ * 4;
+    const { box, info } = this;
+    box[n] = x; box[n + 1] = y; box[n + 2] = w; box[n + 3] = h;
+    info[n] = a; info[n + 1] = b; info[n + 2] = c; info[n + 3] = strong;
+  }
+  word(ink, x, y, w, h, strong = 1) { if (h > 2 && w > 2) this.add(x, y, w, h, ink.layer, ink.wide, ink.high, strong); }
 }
 
 class Light {
   constructor(canvas, sharp) {
     this.canvas = canvas;
     this.sharp = sharp;
-    this.words = [];
-    this.disc = [0, 0, 1];
+    this.inks = [];
+    this.shapes = [new Shape(), new Shape()];
+    this.room = new Float32Array(12);
+    this.hub = [0, 0, 1];
+    this.spots = new Float32Array(8);
+    this.spot = 0;
+    this.angle = 0;
+    this.swell = 40;
     this.phase = 0;
-    this.mask = document.createElement('canvas');
-    this.pen = this.mask.getContext('2d');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; lit(); });
-    canvas.addEventListener('webglcontextrestored', () => { this.begin(); this.had = undefined; lit(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.begin(); lit(); });
     this.begin();
   }
   begin() {
@@ -131,54 +327,72 @@ class Light {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
     gl.useProgram(program);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
-    this.at = (name) => (this.places[name] ??= gl.getUniformLocation(program, name));
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA16F, ...LAYER, 22);
+    for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, name, gl.LINEAR);
+    for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, name, gl.CLAMP_TO_EDGE);
     this.places = {};
+    this.at = (name) => (this.places[name] ??= gl.getUniformLocation(program, name));
+    this.inks.forEach((ink) => { ink.done = ink.sent = false; });
     this.gl = gl;
   }
-  draw(now, time) {
-    const { gl, canvas, mask, pen } = this;
+  // Letters get their place at once and their distances when there is time
+  ink(key, wide, high, draw) {
+    let ink = this.inks.find((one) => one.key === key);
+    if (!ink) { ink = { key, layer: this.inks.length }; this.inks.push(ink); }
+    if (ink.wide !== wide || ink.high !== high) Object.assign(ink, { wide, high, draw, done: false, sent: false });
+    return ink;
+  }
+  prepare(needed) {
+    const ink = needed || this.inks.find((one) => !one.done && !one.sent);
+    if (!ink || !this.gl) return false;
+    const picture = paint(ink.wide, ink.high, ink.draw);
+    if (helper && !needed) { ink.sent = true; helper.postMessage({ key: ink.key, wide: ink.wide, high: ink.high, ...picture }); return true; }
+    this.keep(ink, picture.w, picture.h, distances(picture));
+    return true;
+  }
+  keep(ink, w, h, data) {
+    const { gl } = this;
+    if (!gl) { ink.sent = false; return; }
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, ink.layer, w, h, 1, gl.RGBA, gl.FLOAT, data);
+    ink.done = true;
+    dirty = true;
+  }
+  // Letters of the shapes that are shown now
+  needed() {
+    for (const one of this.shapes) if (one.kind === 0) for (let n = 0; n < one.count; n++) if (!this.inks[one.info[n * 4]].done) return this.inks[one.info[n * 4]];
+    return null;
+  }
+  draw(now, time, morph = 0, down = 0) {
+    const { gl, canvas, shapes, room } = this;
     if (!gl) return;
-    const wide = canvas.clientWidth;
-    const high = canvas.clientHeight;
-    const size = [Math.round(wide * this.sharp), Math.round(high * this.sharp)];
+    const size = [Math.round(this.wide * this.sharp), Math.round(this.high * this.sharp)];
     if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
-    // Letters need a finer picture than the light
-    const scale = Math.min(0.5, 640 / Math.max(wide, high));
-    const m = [Math.round(wide * scale), Math.round(high * scale)];
-    if (mask.width !== m[0] || mask.height !== m[1]) [mask.width, mask.height] = m;
-    pen.globalAlpha = 1;
-    pen.globalCompositeOperation = 'source-over';
-    pen.fillStyle = '#000';
-    pen.fillRect(0, 0, ...m);
-    pen.globalCompositeOperation = 'lighter';
-    const from = canvas.getBoundingClientRect();
-    let any = false;
-    for (const word of this.words) {
-      const box = word.getBoundingClientRect();
-      const strong = word.strong ?? 1;
-      if (box.height < 4 || !box.width || strong < 0.01 || box.right < from.left - 80 || box.left > from.right + 80 || box.bottom < from.top - 80 || box.top > from.bottom + 80) continue;
-      let s = word.shadow;
-      if (!s || s.scale !== scale || s.wide / box.width > 1.4 || box.width / s.wide > 1.4 || s.high / box.height > 1.4 || box.height / s.high > 1.4) {
-        s = word.shadow = shadowOf(word, box.width, box.height, scale);
-        s.scale = scale;
-      }
-      const tall = box.height / s.high;
-      const broad = box.width / s.wide;
-      const more = scale / s.by;
-      pen.globalAlpha = strong;
-      pen.drawImage(s.c, (box.left - from.left - s.pad * broad) * scale, (box.top - from.top - s.pad * tall) * scale, s.c.width * broad * more, s.c.height * tall * more);
-      any = true;
-    }
-    if (any || this.had !== false) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mask);
-    this.had = any;
     gl.viewport(0, 0, ...size);
     gl.uniform2f(this.at('size'), ...size);
     gl.uniform1f(this.at('scale'), this.sharp);
     gl.uniform1f(this.at('time'), time);
     gl.uniform1f(this.at('phase'), this.phase);
-    gl.uniform3f(this.at('disc'), ...this.disc);
+    gl.uniform1f(this.at('morph'), morph);
+    gl.uniform1f(this.at('down'), down);
+    gl.uniform1f(this.at('swell'), this.swell);
+    gl.uniform1f(this.at('soft'), clamp(this.wide / 1000, 0.5, 1));
+    gl.uniform1f(this.at('angle'), this.angle);
+    gl.uniform3f(this.at('hub'), ...this.hub);
+    gl.uniform4fv(this.at('spots'), this.spots);
+    gl.uniform1f(this.at('spot'), this.spot);
+    room.set(shapes[0].area, 0);
+    room.set(shapes[1].area, 4);
+    for (let n = 0; n < 4; n++) room[8 + n] = mix(shapes[0].area[n], shapes[morph ? 1 : 0].area[n], morph);
+    gl.uniform4fv(this.at('area'), room);
+    gl.uniform1iv(this.at('kind'), [shapes[0].kind, shapes[1].kind ?? 1]);
+    gl.uniform1iv(this.at('count'), [shapes[0].count, shapes[1].count ?? 0]);
+    gl.uniform1fv(this.at('join'), [shapes[0].join, shapes[1].join ?? 0]);
+    shapes.forEach((one, n) => {
+      gl.uniform4fv(this.at(`box[${n * MOST}]`), one.box);
+      gl.uniform4fv(this.at(`info[${n * MOST}]`), one.info);
+      gl.uniform4fv(this.at(`more[${n}]`), one.more);
+    });
     gl.uniform3fv(this.at('ramp'), now.ramp);
     for (const key in now) if (key !== 'ramp') gl.uniform1f(this.at(key), now[key]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -209,17 +423,45 @@ for (let n = 1; n < 4; n++) {
 all('.word', four).forEach((word) => word.style.setProperty('--s', 0.232));
 all('.sung p').forEach((p) => { p.innerHTML = p.textContent.split(' ').map((word) => `<span>${word}</span>`).join(' '); });
 
-page.words = all('h1 .word, .see .word, .slow .word, .time .word, .get .word');
 const scenes = all('[data-field]');
-const get = $('get');
+const record = $('record');
 
-/* ---- Small squares and dust, drawn over the light ---- */
+// Giant letters and lines of text, as something to draw
+function inkOfWord(word, wide, high) {
+  const d = word.firstElementChild.getAttribute('d');
+  const box = word.viewBox.baseVal;
+  return page.ink(d, Math.round(wide), Math.round(high), (g) => { g.scale(wide / box.width, high / box.height); g.translate(-box.x, -box.y); g.fill(new Path2D(d)); });
+}
+function inkOfText(key, one) {
+  const room = one.getBoundingClientRect();
+  const style = getComputedStyle(one);
+  const chars = [];
+  const walk = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node; (node = walk.nextNode());) for (let n = 0; n < node.length; n++) {
+    if (!node.data[n].trim()) continue;
+    range.setStart(node, n);
+    range.setEnd(node, n + 1);
+    const b = range.getBoundingClientRect();
+    chars.push([node.data[n], b.left - room.left, b.top - room.top + b.height / 2]);
+  }
+  const pictures = all('img', one).map((img) => { const b = img.getBoundingClientRect(); return [b.left - room.left, b.top - room.top, b.width]; });
+  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return page.ink(key, one.scrollWidth, room.height, (g) => {
+    g.font = font;
+    const m = g.measureText('H');
+    const drop = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+    for (const [c, x, y] of chars) g.fillText(c, x, y + drop);
+    for (const [x, y, side] of pictures) { g.beginPath(); g.roundRect(x, y, side, side, side * 0.25); g.fill(); }
+  });
+}
+
+/* ---- The code that becomes votes ---- */
 
 const bits = $('bits');
 const pen = bits.getContext('2d');
 let seed = 7;
 const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const DAYS = Array.from({ length: 365 }, () => 0.22 + 0.78 * random() ** 1.6);
 
 // Looks like a code to scan, and has as many dark squares as the votes need.
 const SIDE = 25;
@@ -235,19 +477,6 @@ function code(count) {
   }
   free.sort((a, b) => a[2] - b[2]);
   return dark.concat(free.slice(0, count - dark.length)).map(([x, y]) => [x, y, random()]);
-}
-
-// The squares of a drawing in the page: x, y, side, opacity, colour and a number of its own
-const squares = (svg) => all('path', svg).flatMap((path) => [...path.getAttribute('d').matchAll(/M(\S+) (\S+)h([\d.]+)/g)]
-  .map((m) => [+m[1], +m[2], +m[3], +path.getAttribute('opacity'), path.getAttribute('fill'), random()]));
-const SHELF = squares(all('.shelf')[0]);
-const DISC = squares($('disc'));
-const GRID = 25;
-function square(x, y, side, strong, colour) {
-  if (strong < 0.004 || x > show.W || y > show.H || x + side < 0 || y + side < 0) return;
-  pen.globalAlpha = strong;
-  pen.fillStyle = colour;
-  pen.fillRect(x, y, side, side);
 }
 
 /* ---- Votes ---- */
@@ -267,417 +496,448 @@ cols.forEach((one, n) => {
   };
 });
 
-/* ---- The story of the page: scenes lie on top of each other and follow the scroll position ---- */
+/* ---- The story of the page: a scene rests, then its shape becomes the next one ---- */
 
-const HALF = 0.3;
-const ease = (from, to, v) => smooth(from, to, v);
-const put = (one, x, y, scale = 1, more = '') => { one.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${scale.toFixed(4)}) ${more}`; };
-const seen = (one, v) => { one.style.opacity = v.toFixed(3); };
-const middle = (one, part = 0.5) => { const b = one.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2, b.width * part]; };
-const see = { from: LOOKS.flow, at: 0, turned: 1, all: [LOOKS.flow, look(1, { flow: 1, foot: 0.2 }), look(0, { ripple: 1, flow: 0.45, foot: 0.12 })] };
+const ease = smooth;
+const mod = (a, b) => ((a % b) + b) % b;
+const see = { from: LOOKS.flow, at: 0, turned: 1, all: [LOOKS.flow, look(1, { flow: 1, lift: 1, foot: 0.2 }), look(0, { ripple: 1, flow: 0.45, lift: 1, foot: 0.12 })] };
 $('effect').onclick = () => { see.from = see.now(); see.at = (see.at + 1) % see.all.length; see.turned = 0; dirty = true; };
 see.now = () => between(see.from, see.all[see.at], smooth(0, 1, see.turned));
+// Styles are only written when they change
+const style = (one, name, v) => { const had = one.had ??= {}; if (had[name] !== v) one.style[name] = had[name] = v; };
+const seen = (one, v) => { style(one, 'opacity', v.toFixed(3)); };
+const move = (one, x, y) => style(one, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`);
+// How much a shape grows together on its way to the next one
+const SWELL = { screens: 95, stats: 60, slow: 50, all: 45, lyrics: 45 };
+const MONTHS = [0.55, 0.42, 0.7, 0.5, 0.82, 0.64, 1, 0.76, 0.48, 0.6, 0.86, 0.72];
 
 const show = {
-  on: false, at: 0, W: 1, H: 1, tall: false,
-  // The name of a scene and how many screens it lasts
-  parts: [['hero', 1.2], ['screens', 1.7], ['lyrics', 1.9], ['see', 1.6], ['desk', 1.5], ['remote', 1.3], ['slow', 1.5], ['mix', 1.3], ['vote', 2.1], ['time', 1.5], ['stats', 1.6], ['all', 1.8]],
+  on: false, at: 0, W: 1, H: 1, tall: false, clear: true,
+  // The name of a scene, how many screens it rests and how many it takes to become the next
+  parts: [['hero', 0.9, 0.9], ['screens', 1, 0.9], ['lyrics', 1.3, 0.9], ['see', 1.4, 0.9], ['desk', 1.1, 0.9], ['remote', 1.1, 0.9], ['slow', 1.1, 0.9], ['mix', 1.1, 0.9], ['vote', 1.8, 0.9], ['time', 1.1, 0.9], ['stats', 1.1, 0.9], ['all', 1.2, 0.9], ['get', 0.3, 0]],
   set() {
     const on = !still.matches;
     document.documentElement.classList.toggle('moving', on);
     if (!this.list) {
       let from = 0;
-      this.list = this.parts.map(([name, long]) => {
-        const part = { name, long, from, box: all(`.scene.${name}`)[0] };
-        part.say = all('.say', part.box)[0];
-        part.words = all('.word', part.box);
-        from += long;
+      this.list = this.parts.map(([name, rest, way]) => {
+        const box = all(`.scene.${name}`)[0];
+        const part = { name, rest, way, from, box, say: all('.say', box)[0], words: all('.word', box) };
+        from += rest + way;
         return part;
       });
       this.long = from;
+      this.part = Object.fromEntries(this.list.map((part) => [part.name, part]));
     }
-    if (this.on && !on) all('#stage [style]').forEach((one) => { one.style.transform = one.style.opacity = one.style.top = ''; });
+    if (this.on && !on) all('#stage [style]').forEach((one) => { one.had = null; for (const name of ['transform', 'opacity', 'pointerEvents', 'height']) one.style[name] = ''; });
     this.on = on;
-    $('show').style.height = on ? `calc(var(--tall)*${this.long + 1})` : '';
+    this.list.forEach((part) => { part.active = undefined; });
+    $('show').style.height = on ? `calc(var(--tall)*${(this.long + 1).toFixed(2)})` : '';
     this.size();
     dirty = true;
   },
+  // Everything that has to be measured is measured here, and not while the page moves
   size() {
     this.W = $('stage').clientWidth;
     this.H = this.on ? $('stage').clientHeight : innerHeight;
     this.tall = this.W <= this.H;
+    this.fine = clamp(Math.min(this.W, this.H * 0.9) / 600, 0.55, 1);
+    page.wide = page.canvas.clientWidth;
+    page.high = page.canvas.clientHeight;
     const sharp = Math.min(2, devicePixelRatio || 1);
-    bits.width = this.W * sharp;
-    bits.height = this.H * sharp;
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
-    this.rowsWide = all('.all ul').map((ul) => ul.scrollWidth);
-    const p = all('.sung p');
-    this.lineHigh = p[0].offsetHeight;
+    const room = [Math.round(this.W * sharp), Math.round(this.H * sharp)];
+    if (bits.width !== room[0] || bits.height !== room[1]) {
+      [bits.width, bits.height] = room;
+      pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    }
     dirty = true;
+    // Drawn as large as they get
+    const most = { hero: 0.6, slow: 0.8, time: 0.24, get: this.tall ? 0.5 : 1 };
+    for (const part of this.list) {
+      const rows = all('.rows, .see .big', part.box).find((one) => one.offsetHeight);
+      if (rows) all('.word', rows).forEach((word) => {
+        const b = this.on ? null : word.getBoundingClientRect();
+        word.ink = inkOfWord(word, b ? b.width : rows.offsetWidth, b ? b.height : rows.offsetHeight * (most[part.name] ?? 1));
+      });
+    }
+    if (!this.on) return;
+    const stage = $('stage').getBoundingClientRect();
+    const of = (one) => { const b = one.getBoundingClientRect(); return { x: b.left - stage.left, y: b.top - stage.top, w: b.width, h: b.height }; };
+    for (const part of this.list) {
+      if (part.say) part.floor = part.say.offsetTop;
+      const rows = all('.rows, .see .big', part.box).find((one) => one.offsetHeight);
+      if (rows) { part.room = of(rows); part.shown = all('.word', rows); }
+    }
+    this.side = this.part.lyrics.say.offsetLeft;
+    const { lyrics, all: list, desk: deck } = this.part;
+    lyrics.lines = all('.sung p');
+    lyrics.high = lyrics.lines[0].offsetHeight;
+    lyrics.inks = lyrics.lines.map((p, n) => inkOfText(`sung${n}`, p));
+    lyrics.spans = lyrics.lines.map((p) => all('span', p));
+    list.rows = all('ul', list.box);
+    list.rows.forEach((ul) => { ul.had = null; ul.style.transform = ''; });
+    list.places = list.rows.map(of);
+    list.inks = list.rows.map((ul, n) => inkOfText(`all${n}`, ul));
+    deck.round = of(record);
+    this.count = all('.count')[0];
+    this.countHigh = this.count.offsetHeight;
+    this.countAt = this.count.offsetTop;
+  },
+  // Letters: the drawing on the page and the shape in the light have the same place
+  word(shape, part, word, x, y, w, h, strong = 1) {
+    const { room } = part;
+    shape.word(word.ink, x, y, w, h, strong);
+    style(word, 'transform', `translate(${(x - room.x).toFixed(2)}px,${(y - room.y).toFixed(2)}px) scale(${(w / room.w).toFixed(5)},${Math.max(0.0001, h / room.h).toFixed(5)})`);
+  },
+  rows(shape, part, weights, gap) {
+    const { x, y, w, h } = part.room;
+    const sum = weights.reduce((a, b) => a + b);
+    const room = 1 - gap * (weights.length - 1);
+    let at = 0;
+    shape.begin(0, x, y, w, h);
+    part.shown.forEach((word, n) => {
+      const s = weights[n] / sum * room;
+      this.word(shape, part, word, x, y + at * h, w, s * h);
+      at += s + gap;
+    });
   },
   step(step) {
-    const { H, W } = this;
-    const aim = clamp(scrollY / H, 0, this.long + 1.2);
+    const { H, W, list } = this;
+    const aim = clamp(scrollY / H, 0, this.long);
     // The wheel of a mouse jumps, the scenes glide after it
-    this.at = Math.abs(aim - this.at) > 4 ? aim : mix(this.at, aim, 1 - Math.exp(-step * 13));
+    const away = Math.abs(aim - this.at);
+    this.at = away > 4 || away < 0.0004 ? aim : this.at + Math.sign(aim - this.at) * Math.min(away * (1 - Math.exp(-step * 11)), Math.max(4.5, away * 3) * step);
     const at = this.at;
-    let now = null;
-    page.disc[2] ||= 1;
-    pen.clearRect(0, 0, W, H);
-    this.list.forEach((part, n) => {
-      const till = part.from + part.long;
-      const come = n ? smooth(part.from - HALF, part.from + HALF, at) : 1;
-      const go = n < this.list.length - 1 ? smooth(till - HALF, till + HALF, at) : 0;
-      const active = come > 0 && go < 1;
-      const target = part.name === 'see' ? see.now() : LOOKS[part.box.dataset.field];
-      if (come > 0) now = now ? between(now, target, come) : target;
-      if (part.name === 'desk') desk.seen = active;
-      if (active) {
-        this[part.name]((at - part.from) / part.long, come, go, part, step);
-        if (part.say) seen(part.say, smooth(0.5, 1, come) * (1 - smooth(0, 0.5, go)));
-      }
-      if (active !== part.active) {
-        part.active = active;
-        seen(part.box, active ? 1 : 0);
-        if (!active) part.words.forEach((word) => { word.strong = 0; });
-      }
-      part.box.classList.toggle('near', come > 0.5 && go < 0.5);
+    let n = list.length - 1;
+    while (n && at < list[n].from) n--;
+    const part = list[n];
+    const next = list[n + 1];
+    const way = next ? clamp((at - part.from - part.rest) / part.way) : 0;
+    if (!this.clear) { pen.clearRect(0, 0, W, H); this.clear = true; }
+    page.angle = desk.angle + desk.rolled;
+    page.spot = 0;
+    desk.rolled = (at - this.part.desk.from) * 3;
+    let now = this.play(part, page.shapes[0], clamp((at - part.from) / part.rest), 1 - way / 0.22, step, way, false);
+    let morph = 0;
+    if (way > 0) {
+      const other = this.play(next, page.shapes[1], 0, (way - 0.78) / 0.22, step, 1 - way, true);
+      morph = ease(0.04, 0.96, way);
+      page.swell = SWELL[part.name] ?? 35;
+      now = between(now, other, morph);
+    }
+    list.forEach((one, k) => {
+      const active = k === n || (k === n + 1 && way > 0);
+      if (one.active !== active) { one.active = active; seen(one.box, active ? 1 : 0); }
+      const near = k === (way > 0.5 ? n + 1 : n);
+      if (one.near !== near) { one.near = near; one.box.classList.toggle('near', near); }
     });
+    // Without the light the next scene comes up over the last one
+    if (way > 0) seen(next.box, page.gl ? 1 : smooth(0.15, 0.85, way));
+    // The middle of the record goes with its shape
+    if (part.name === 'desk' || (way > 0 && next.name === 'desk')) {
+      const [a, b] = page.shapes;
+      const middle = (i) => { const from = a.area[i] + a.area[i + 2] / 2; return morph ? mix(from, b.area[i] + b.area[i + 2] / 2, morph) : from; };
+      page.hub = [middle(0), middle(1), this.part.desk.round.w / 2];
+    }
+    this.morph = morph;
     return now;
   },
-  strong(part, v) { part.words.forEach((word) => { word.strong = v; }); },
+  // `name` is how far the name and the controls are there, `type` how far the drawn letters are.
+  // Letters are black on black: they take over from the shape when both are the same.
+  play(part, shape, q, name, step, left, enters) {
+    name = clamp(name);
+    if (part.say) seen(part.say, name);
+    const now = this[part.name](q, shape, part, name, clamp(1 - left / 0.08), step, left, enters);
+    // Finer waves on small screens
+    if (now.rings && !now.cut) { now.wave *= this.fine; now.fall *= this.fine; }
+    return now;
+  },
 
-  // The loud row takes all the room, and the way goes on through its O
-  hero(q, come, go, part, step) {
-    const rows = all('.rows', part.box).find((one) => one.offsetHeight);
-    const words = all('.word', rows);
-    const loud = ease(0.02, 0.62, q);
-    const wave = (n) => 1 + 0.4 * Math.sin((clock - 7) * 0.8 - n * 6.28 / words.length);
-    stack(words, words.map((_, n) => (n === words.length - 1 ? mix(wave(n), 1, loud) : wave(n) * (1 - loud))), 0.03 * (1 - loud));
-    const zoom = Math.exp(ease(0.58, 1.2, q) * 4.2);
-    rows.style.transformOrigin = '36.3% 50%';
-    put(rows, show.W * 0.137 * ease(0.58, 1, q), 0, zoom);
-    seen(rows, 1 - ease(0.6, 0.9, go));
-    this.strong(part, 1 - ease(1.3, 3.2, zoom));
-    const foot = all('.foot', part.box)[0];
-    seen(foot, 1 - ease(0.02, 0.2, q));
-    foot.style.pointerEvents = q > 0.2 ? 'none' : '';
+  // The loud row takes all the room
+  hero(q, shape, part, name, type) {
+    const loud = ease(0.3, 1, q);
+    const count = part.shown.length;
+    const calm = 1 - ease(0, 0.3, q);
+    this.rows(shape, part, part.shown.map((_, n) => {
+      const wave = 1 + 0.4 * calm * Math.sin((clock - 7) * 0.8 - n * 6.28 / count);
+      return n === count - 1 ? mix(wave, 1, loud) : wave * (1 - loud);
+    }), 0.03 * (1 - loud));
+    part.shown.forEach((word) => seen(word, type));
+    const foot = part.foot ??= all('.foot', part.box)[0];
+    const v = 1 - ease(0.1, 0.35, q);
+    seen(foot, v);
+    style(foot, 'pointerEvents', v > 0.3 ? '' : 'none');
+    return LOOKS.flow;
   },
-  // From one square back to all of them
-  screens(q, come, go, part) {
+  // From one record back to all of them
+  screens(q, shape, part) {
     const { W, H, tall } = this;
-    const [across, down] = tall ? [18, 36] : [36, 18];
-    const floor = part.say.offsetTop - 30;
-    const small = Math.min((W - 2 * part.say.offsetLeft) / across, (floor - 92) / down);
-    const large = Math.min(W, H) * 0.17;
-    const way = ease(0.05, 0.92, (q * part.long + HALF) / (part.long + HALF));
-    const cell = Math.exp(mix(Math.log(large), Math.log(small), way));
-    // Straight from the green square to the middle
-    const pan = (1 / cell - 1 / large) / (1 / small - 1 / large);
-    const one = SHELF.find((s) => s[4] === '#1ed760');
-    const at = [one[0] + 1.45, one[1] + 1.45];
-    const size = cell * (1 - 0.8 * go);
-    for (const [a, b, side, strong, colour, own] of SHELF) {
-      // Every square has a depth of its own until all are in place
-      const deep = 1 + (own - 0.3) * 1.1 * (1 - way) * (colour === one[4] ? 0 : 1);
-      const x = (a + side / 2 - mix(at[0], 18, pan)) * deep;
-      const y = (b + side / 2 - mix(at[1], 9, pan)) * deep;
-      const s = size * side * deep;
-      const [i, j] = tall ? [y, x] : [x, y];
-      square(W / 2 + i * size - s / 2, mix(H / 2, 92 + (floor - 92) / 2, way) - H * 0.3 * go + j * size - s / 2, s, strong * smooth(own * 0.4, 0.6 + own * 0.4, come) * (1 - smooth(own * 0.4, 0.5 + own * 0.4, go)), colour);
-    }
-    pen.globalAlpha = 1;
-    // Dark behind the name, as everywhere
-    const foot = pen.createLinearGradient(0, floor, 0, floor + 26);
-    foot.addColorStop(0, '#0000');
-    foot.addColorStop(1, '#000');
-    pen.globalCompositeOperation = 'destination-out';
-    pen.fillStyle = foot;
-    pen.fillRect(0, floor, W, H);
-    pen.globalCompositeOperation = 'source-over';
+    const small = tall ? W / 3.4 : Math.min(W / 7.5, H / 4.2);
+    const cell = Math.exp(mix(Math.log(Math.min(W, H) * 1.15), Math.log(small), ease(0, 0.72, q)));
+    shape.begin(2, 0, 0, W, H, 0.3);
+    shape.more.set([W / 2, part.floor * 0.51, cell, 0.34]);
+    const reach = cell * 0.46 * 0.68;
+    return look(1, { rings: 0.98, base: 0.2, wave: reach * 0.8, fall: reach * 2.4, cut: 1 / reach, foot: 0.17 });
   },
-  // The words fill while the page is scrolled
-  lyrics(q, come, go, part) {
-    const words = all('.sung span', part.box);
-    const sung = clamp((q - 0.06) / 0.84) * words.length;
-    words.forEach((word, n) => { word.style.setProperty('--f', clamp(sung - n).toFixed(3)); });
-    const lines = all('.sung p', part.box);
-    let first = 0;
+  // The lines fill while the page is scrolled
+  lyrics(q, shape, part, name, type) {
+    const { side } = this;
+    const { lines, spans, inks, high } = part;
+    const count = spans.flat().length;
+    const sung = clamp((q - 0.04) / 0.88) * count;
     let where = lines.length - 1;
-    for (let n = 0; n < lines.length; n++) {
-      const count = lines[n].children.length;
-      if (sung < first + count) { where = n + smooth(0.55, 1, (sung - first) / count); break; }
-      first += count;
+    for (let n = 0, before = 0; n < lines.length; before += spans[n++].length) {
+      if (sung < before + spans[n].length) { where = Math.min(where, n + smooth(0.55, 1, (sung - before) / spans[n].length)); break; }
     }
-    const block = all('.sung', part.box)[0];
-    put(block, 0, -(Math.min(where, lines.length - 1) * 0.5 + 1.4) * this.lineHigh + this.H * (0.55 * (1 - come) - 0.7 * go));
-    lines.forEach((one, n) => seen(one, clamp(1.15 - Math.abs(n - where) * 0.3) * smooth(0.3, 0.85, come) * (1 - smooth(0.1, 0.7, go))));
+    const top = part.floor * 0.52 - (where * 0.55 + 1.3) * high;
+    shape.begin(0, side, top, this.W - 2 * side, high * 4);
+    let first = 0;
+    lines.forEach((p, n) => {
+      const close = clamp(1.1 - Math.abs(n - where) * 0.42, 0.16);
+      shape.word(inks[n], side, top + n * high, inks[n].wide, inks[n].high, close);
+      move(p, side, top + n * high);
+      seen(p, type * mix(0.45, 1, close));
+      spans[n].forEach((word, k) => {
+        const f = clamp(sung - first - k).toFixed(3);
+        if (word.f !== f) { word.f = f; word.style.setProperty('--f', f); }
+      });
+      first += spans[n].length;
+    });
+    return look(1, { lift: 0.95, rings: 0.5, wave: 150, fall: 80, foot: 0.13 });
   },
   // One long line that passes by
-  see(q, come, go, part) {
-    const word = part.words[0];
-    const wide = word.parentNode.offsetWidth;
-    const { W } = this;
-    const way = clamp((q * part.long + HALF) / (part.long + 2 * HALF));
-    put(word.parentNode, mix(W * 1.05, -wide - W * 0.05, way), 0);
-    this.strong(part, 1);
+  see(q, shape, part, name, type) {
+    const { W, side } = this;
+    const { y, w, h } = part.room;
+    shape.begin(0, 0, y, W, h);
+    this.word(shape, part, part.shown[0], mix(side, W - side - w, ease(0.05, 0.95, q)), y, w, h);
+    seen(part.shown[0], type);
+    return see.now();
   },
-  // The record rolls in and turns with the page
-  desk(q, come, go, part) {
-    const { W, H } = this;
-    const x = W * 1.05 * (1 - come);
-    const size = record.offsetWidth;
-    desk.rolled = -x / (size / 2) + q * 4;
-    put($('deck'), x, 0);
-    seen($('beat'), 1 - smooth(0, 0.3, go));
-    const board = all('.board', part.box)[0];
-    put(board, 0, H * 0.25 * (1 - smooth(0.4, 1, come)));
-    seen(board, smooth(0.45, 1, come) * (1 - smooth(0, 0.5, go)));
-    page.disc = middle(record, 0.52);
-    this.round = page.disc;
-    pen.globalAlpha = 1 - smooth(0.1, 0.6, go);
-    pen.fillStyle = '#121212';
-    pen.beginPath();
-    pen.arc(...page.disc, 0, 7);
-    pen.fill();
-    if (!go) for (const [a, b, , strong, colour] of DISC) this.turned(...this.onDisc(a, b), strong, colour);
-    pen.globalAlpha = 1;
+  desk(q, shape, part, name) {
+    const { round } = part;
+    const r = round.w / 2;
+    const hole = r * 0.32;
+    shape.begin(1, round.x + r - hole, round.y + r - hole, hole * 2, hole * 2);
+    shape.add(round.x + r - hole, round.y + r - hole, hole * 2, hole * 2, hole);
+    desk.seen = name > 0;
+    part.board ??= all('.board', part.box)[0];
+    seen(part.board, name);
+    seen($('beat'), name);
+    return look(1, { rings: 1.12, base: 0.36, wave: r * 0.4, fall: r * 2.6, cut: 1 / (r * 0.68), turn: 1 });
   },
-  // Middle, side and turn of a square of the record
-  onDisc(a, b) {
-    const cell = record.offsetWidth / GRID;
-    const turn = desk.angle + desk.rolled;
-    const [x, y] = [(a + 0.5 - GRID / 2) * cell, (b + 0.5 - GRID / 2) * cell];
-    return [this.round[0] + x * Math.cos(turn) - y * Math.sin(turn), this.round[1] + x * Math.sin(turn) + y * Math.cos(turn), cell * 0.9, turn];
-  },
-  turned(x, y, side, turn, strong, colour) {
-    if (strong < 0.004 || x < -side || x > this.W + side) return;
-    const sharp = bits.width / this.W;
-    const c = Math.cos(turn) * sharp;
-    const s = Math.sin(turn) * sharp;
-    pen.setTransform(c, s, -s, c, x * sharp, y * sharp);
-    pen.globalAlpha = strong;
-    pen.fillStyle = colour;
-    pen.fillRect(-side / 2, -side / 2, side, side);
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
-  },
-  // The record becomes a phone, and a screen comes out of it. Both follow the same green square.
-  remote(q, come, go, part) {
-    const { W, H, tall } = this;
-    const floor = part.say.offsetTop - 30;
-    const left = part.say.offsetLeft;
-    const high = floor - 92;
-    const cell = tall ? Math.min(W * 0.4 / 9, high * 0.46 / 18) : Math.min(W * 0.17 / 9, high * 0.74 / 18);
-    const big = tall ? Math.min((W - 2 * left) / 24, high * 0.46 / 15) : Math.min((W * 0.88 - 2 * left - cell * 9) / 24, high / 15);
-    const apart = ease(0.12, 0.62, q);
-    // Left, top, columns, rows and side of both, in their last place
-    const both = cell * 9 + big * 24 + W * 0.07;
-    const phone = [mix((W - cell * 9) / 2, tall ? (W - cell * 9) / 2 : (W - both) / 2, apart), tall ? mix(92 + (high - cell * 18) / 2, floor - cell * 18, apart) : 92 + (high - cell * 18) / 2 + (big * 15 - cell * 18) / 2 * apart, 9, 18, cell];
-    const screen = [tall ? (W - big * 24) / 2 : (W + both) / 2 - big * 24, tall ? 92 : 92 + (high - big * 15) / 2, 24, 15, big];
-    const spot = [0.5 + 0.34 * Math.cos(q * 5 + 0.6), 0.5 + 0.3 * Math.sin(q * 5 + 0.6)];
-    const flat = (y) => mix(y, H / 2, smooth(0, 0.8, go));
-    const fade = 1 - smooth(0.2, 0.8, go);
-    let n = 0;
-    const cellOf = ([x0, y0, columns, rows, side], x, y) => {
-      const far = Math.hypot((x + 0.5 - spot[0] * columns) / rows, (y + 0.5 - spot[1] * rows) / rows);
-      const wave = mix(0.25, 1, 0.5 + 0.5 * Math.cos(far * 13 - clock * 1.6));
-      const me = smooth(1.05, 0.45, Math.max(Math.abs(x + 0.5 - spot[0] * columns), Math.abs(y + 0.5 - spot[1] * rows)));
-      return [x0 + (x + 0.45) * side, y0 + (y + 0.45) * side, side * 0.9, wave, me];
-    };
-    const draw = (slab, x, y, second) => {
-      if ((x === 0 || x === slab[2] - 1) && (y === 0 || y === slab[3] - 1)) return;
-      const from = DISC[(n * 167) % DISC.length];
-      const spare = n++ >= DISC.length;
-      const own = from[5];
-      let [px, py, side, wave, me] = cellOf(slab, x, y);
-      if (second) {
-        const home = cellOf(phone, Math.floor(x * 9 / 24), Math.floor(y * 18 / 15));
-        const out = smooth(own * 0.4, own * 0.4 + 0.6, apart);
-        [px, py, side] = [px, py, side].map((v, i) => mix(home[i], v, out));
-        wave *= out;
-      }
-      const f = smooth(own * 0.4, own * 0.4 + 0.6, come);
-      const [ax, ay, aside, turn] = this.onDisc(from[0], from[1]);
-      const strong = mix(spare ? 0 : from[3], wave, f) * fade;
-      const place = [mix(ax, px, f), flat(mix(ay, py, f)), mix(aside, side, f), (turn % 1.5708) * (1 - f)];
-      this.turned(...place, strong * (1 - me * f), from[4] === '#1ed760' && f < 1 ? from[4] : '#a79df5');
-      this.turned(...place, me * f * fade * (second ? apart : 1), '#1ed760');
-    };
-    for (let y = 0; y < 18; y++) for (let x = 0; x < 9; x++) draw(phone, x, y, false);
-    for (let y = 0; y < 15; y++) for (let x = 0; x < 24; x++) draw(screen, x, y, true);
-    pen.globalAlpha = 1;
-    const to = [phone[0] + cell * 4.5, phone[1] + cell * 9, cell * 9.4];
-    page.disc = this.round ? this.round.map((v, i) => mix(v, to[i], come)) : to;
+  // The phone comes out of the record, and the screen out of the phone
+  remote(q, shape, part, name) {
+    const { W, side, tall } = this;
+    const floor = part.floor - 34;
+    const high = floor - 104;
+    const out = ease(0, 0.45, q);
+    const wide = W - 2 * side - 24;
+    const sw = tall ? Math.min(wide, high * 0.36 * 1.6) : Math.min(wide * 0.62, high * 0.92 * 1.6);
+    const sh = sw / 1.6;
+    const ph = tall ? Math.min(high * 0.46, wide * 1.2) : Math.min(high * 0.86, W * 0.36);
+    const pw = ph * 0.48;
+    const gap = (wide - sw - pw) * 0.5;
+    const middle = 104 + (high - ph) / 2;
+    const px = mix(W / 2 - pw / 2, tall ? W / 2 - pw / 2 : W / 2 - (pw + gap + sw) / 2, out);
+    const py = mix(middle, tall ? floor - ph : middle, out);
+    const b = [
+      mix(px + pw * 0.1, tall ? W / 2 - sw / 2 : W / 2 + (pw + gap - sw) / 2, out),
+      mix(py + ph * 0.1, tall ? 104 : 104 + (high - sh) / 2, out),
+      mix(pw * 0.8, sw, out), mix(ph * 0.8, sh, out),
+    ];
+    const x = Math.min(px, b[0]);
+    const y = Math.min(py, b[1]);
+    shape.begin(1, x, y, Math.max(px + pw, b[0] + b[2]) - x, Math.max(py + ph, b[1] + b[3]) - y, 60 * this.fine);
+    shape.add(px, py, pw, ph, pw * 0.17);
+    shape.add(...b, Math.min(b[2], b[3]) * 0.07 + 6);
+    // One touch, and both follow
+    const u = 0.5 + 0.24 * Math.cos(q * 5 + 2.4);
+    const v = 0.5 + 0.24 * Math.sin(q * 5 + 2.4);
+    page.spots.set([px + pw * u, py + ph * v, pw * 0.62, 1, b[0] + b[2] * u, b[1] + b[3] * v, Math.min(b[2], b[3]) * 0.62, out]);
+    page.spot = name;
+    return look(1, { rings: 1, wave: 170, fall: 120, foot: 0.1 });
   },
   // One word gives its room to the other
-  slow(q, come, go, part) {
-    const fast = ease(0.18, 0.82, q);
-    stack(part.words, [mix(1, 0.07, fast), mix(0.07, 1, fast)], 0.03);
-    const rows = all('.rows', part.box)[0];
-    rows.style.transform = `scale(${mix(0.7, 1, come)},${Math.max(0.001, come * (1 - go))})`;
-    seen(rows, smooth(0.3, 0.6, come) * (1 - smooth(0.3, 0.75, go)));
-    this.strong(part, smooth(0.25, 0.7, come) * (1 - smooth(0.1, 0.75, go)));
+  slow(q, shape, part, name, type) {
+    const fast = ease(0.15, 0.85, q);
+    this.rows(shape, part, [mix(1, 0.07, fast), mix(0.07, 1, fast)], 0.03);
+    part.shown.forEach((word) => seen(word, type));
+    return LOOKS.flow2;
   },
   // The second song takes the tempo of the first
-  mix(q, come, go, part) {
-    const { W } = this;
-    const [one, two] = all('.lanes > div', part.box);
-    const x = -q * W * 0.9;
-    const tempo = ease(0.2, 0.62, q);
-    one.style.transform = `translateX(${x}px) scaleY(${come})`;
-    seen(one, come * mix(1, 0.12, ease(0.5, 0.95, q)) * (1 - go));
-    two.style.transform = `translateX(${x + BAR * 8 * W + W * 0.75 * (1 - ease(0, 0.4, q))}px) scale(${mix(1.3, 1, tempo)},${1 - go})`;
-    seen(two, mix(0.35, 1, tempo) * come);
+  mix(q, shape, part) {
+    const { W, tall } = this;
+    const room = part.floor - 30 - 92;
+    const pitch = tall ? W / 3.6 : W / 7;
+    const tempo = ease(0.08, 0.55, q);
+    const over = ease(0.55, 0.95, q);
+    const x = -(this.at - part.from) * W * 0.35;
+    const high = room * 0.2;
+    shape.begin(3, 0, 92, W, room);
+    // The song that ends gets flat, and the other one takes the room
+    shape.add(0, 92 + room * mix(0.27, 0.12, over), W, high * mix(1, 0.12, over), x, pitch, 0, mix(1, 0.55, over));
+    shape.add(0, 92 + room * mix(0.75, 0.56, over), W, high * mix(0.8, 1.55, over), x + pitch * (4 + 0.45 * (1 - tempo)), pitch * mix(1.36, 1, tempo), 0, mix(0.6, 1, tempo));
+    return look(1, { rings: 0.95, wave: 130, fall: 95, lift: 0.75, foot: 0.13 });
   },
   // The code falls apart into votes
-  vote(q, come, go, part, step) {
-    const { W, H, tall } = this;
+  vote(q, shape, part, name, type, step, left, enters) {
+    const { W, tall } = this;
     const across = tall ? 5 : 7;
     const down = tall ? 4 : 3;
     const each = across * down;
     const dots = (this.codes ??= {})[each] ??= code(15 * each);
-    const floor = part.say.offsetTop - 26;
+    const floor = part.floor - 40;
     const cell = Math.min(W * 0.17 / across, (floor - 84 - 56) / (8.2 * down));
     const wide = cell * across;
     const step4 = Math.min(W * 0.225, Math.max(76, wide * 1.45));
-    const left = (n) => W / 2 + (n - 1.5) * step4 - wide / 2;
-    const big = Math.min(W * 0.66, floor - 130) / SIDE;
-    const fall = ease(0.22, 0.5, q);
-    const swap = ease(0.6, 0.88, q);
-    let order = 0;
+    const columnAt = (n) => W / 2 + (n - 1.5) * step4 - wide / 2;
+    const big = Math.min(W * 0.62, floor - 140) / SIDE;
+    const fall = ease(0.2, 0.48, q);
+    const swap = ease(0.58, 0.84, q);
+    const middle = 92 + (floor - 92) / 2;
+    // The dark behind the code parts into four
+    const pad = mix(big * 1.6, 12, fall);
+    const plate = big * SIDE + pad * 2;
+    let top = floor;
+    shape.begin(1, 0, 0, 1, 1);
+    for (let n = 0; n < 4; n++) {
+      mineNow[n] = mix(mineNow[n], mine[n], 1 - Math.exp(-step * 9));
+      const high = (mix(BEFORE[n], AFTER[n], swap) + mineNow[n]) * down * cell + pad * 2;
+      const y = mix(middle - plate / 2, floor - high + pad, fall);
+      top = Math.min(top, y);
+      shape.add(mix(W / 2 - plate / 2 + n * plate / 4 - (n ? 16 : 0), columnAt(n) - pad, fall), y, mix(plate / 4 + (n % 3 ? 32 : 16), wide + pad * 2, fall), mix(plate, high, fall), 14);
+    }
+    const x0 = mix(W / 2 - plate / 2, columnAt(0) - pad, fall);
+    shape.area.set([x0, top, W - 2 * x0, mix(middle + plate / 2, floor + pad, fall) - top]);
     // Where a square is when the votes are like this
     const place = (votes, index) => {
       let n = 0;
       let i = index;
       while (i >= votes[n] * each) { i -= votes[n] * each; n++; }
-      return [n, left(n) + (i % across) * cell, floor - (Math.floor(i / across) + 1) * cell];
+      return [columnAt(n) + (i % across) * cell, floor - (Math.floor(i / across) + 1) * cell];
     };
+    // Squares grow out of the dark and go back into it
+    const grown = clamp(1 - left / 0.5);
+    this.clear = false;
     pen.fillStyle = '#a79df5';
-    for (const [cx, cy, own] of dots) {
-      const [, ax, ay] = place(BEFORE, order);
-      const [, bx, by] = place(AFTER, order);
-      order++;
+    if (grown > 0) dots.forEach(([cx, cy, own], order) => {
+      const [ax, ay] = place(BEFORE, order);
+      const [bx, by] = place(AFTER, order);
       const f = smooth(own * 0.45, own * 0.45 + 0.55, fall);
       const s = smooth(own * 0.4, own * 0.4 + 0.6, swap);
-      const c = smooth(own * 0.5, own * 0.5 + 0.5, come);
-      const g = smooth(own * 0.5, own * 0.5 + 0.5, go);
-      const x = mix(mix(W / 2 + (cx - SIDE / 2) * big + (own - 0.5) * W * (1 - c), ax, f), bx, s);
-      const y = mix(mix(84 + (floor - 84) / 2 + (cy - SIDE / 2) * big + (1 - c) * H * 0.5 * (own - 0.3), ay, f), by, s) - Math.sin(s * 3.14) * 40 * own + g * H * 0.9;
+      const x = mix(mix(W / 2 + (cx - SIDE / 2) * big, ax, f), bx, s);
+      const y = mix(mix(middle + (cy - SIDE / 2) * big, ay, f), by, s) - Math.sin(s * 3.14) * 40 * own;
+      const far = enters ? Math.hypot(cx - SIDE / 2, cy - SIDE / 2) / (SIDE * 0.71) : own;
       const side = mix(big, cell, f) * 0.9;
-      pen.globalAlpha = c;
-      pen.fillRect(x, y, side, side);
-    }
-    pen.globalAlpha = smooth(0.5, 0.56, q) * (1 - go);
+      const g = smooth(far * 0.6, far * 0.6 + 0.4, grown);
+      pen.fillRect(x + side * (1 - g) / 2, y + side * (1 - g) / 2, side * g, side * g);
+    });
+    const chips = smooth(0.46, 0.52, q) * name;
+    pen.fillStyle = '#1ed760';
     cols.forEach((one, n) => {
-      mineNow[n] = mix(mineNow[n], mine[n], 1 - Math.exp(-step * 9));
       const votes = mix(BEFORE[n], AFTER[n], swap);
-      const top = floor - Math.ceil(votes * down) * cell;
-      pen.fillStyle = '#1ed760';
-      if (mineNow[n] > 0.01) for (let i = 0; i < each; i++) pen.fillRect(left(n) + (i % across) * cell, top - (Math.floor(i / across) + 1) * cell - (1 - mineNow[n]) * 60, cell * 0.9, cell * 0.9 * mineNow[n]);
-      const y = top - mineNow[n] * down * cell - 52;
-      one.style.transform = `translate(${(left(n) + wide / 2 - W * 0.085).toFixed(1)}px,${y.toFixed(1)}px)`;
-      one.style.height = `${floor - y}px`;
+      const edge = floor - Math.ceil(votes * down) * cell;
+      const g = mineNow[n] * grown;
+      if (g > 0.01) for (let i = 0; i < each; i++) pen.fillRect(columnAt(n) + (i % across) * cell, edge - (Math.floor(i / across) + 1) * cell - (1 - mineNow[n]) * 60, cell * 0.9, cell * 0.9 * g);
+      move(one, columnAt(n) + wide / 2 - W * 0.085, edge - mineNow[n] * down * cell - 66);
+      if (swap === 0 || swap === 1) style(one, 'height', `${Math.round(floor - edge + mine[n] * down * cell + 66)}px`);
       const text = Math.round(votes) + mine[n];
       if (one.firstChild.textContent !== String(text)) { one.firstChild.textContent = text; one.setAttribute('aria-label', `Vote, ${text} so far`); }
-      one.classList.toggle('next', swap > 0.9 && AFTER[n] + mine[n] === Math.max(...AFTER.map((v, i) => v + mine[i])));
-      seen(one, smooth(0.5, 0.56, q) * (1 - smooth(0, 0.4, go)));
+      const first = swap > 0.9 && AFTER[n] + mine[n] === Math.max(...AFTER.map((v, i) => v + mine[i]));
+      if (one.first !== first) { one.first = first; one.classList.toggle('next', first); }
+      seen(one, chips);
     });
-    pen.globalAlpha = 1;
+    return look(1, { rings: 0.95, wave: 150, fall: 95, foot: 0.13 });
   },
   // Four devices fall into time
-  time(q, come, go, part) {
+  time(q, shape, part, name, type) {
     const { W } = this;
-    const late = 1 - ease(0.05, 0.72, q);
-    part.words.forEach((word, n) => {
-      const own = [0.5, -0.65, 0.8, -0.4][n];
-      const x = own * W * (late + (1 - come) * 1.4) + Math.sin(clock * 1.7 + n * 1.9 * late) * W * 0.012;
-      word.style.setProperty('--x', `${x.toFixed(1)}px`);
-      const tall = 0.232 * (1 - go);
-      word.style.setProperty('--s', tall);
-      word.style.setProperty('--y', n * 0.256 + (0.232 - tall) / 2);
+    const { x, y, w, h } = part.room;
+    const late = 1 - ease(0.05, 0.62, q);
+    shape.begin(0, 0, y, W, h);
+    part.shown.forEach((word, n) => {
+      const off = [0.3, -0.36, 0.42, -0.26][n] * W * late + Math.sin(clock * 1.7 + n * 1.9 * late) * W * 0.01;
+      this.word(shape, part, word, x + off, y + h * n * 0.256, w, h * 0.232);
+      seen(word, type);
     });
-    seen(all('.rows', part.box)[0], 1 - smooth(0.3, 0.75, go));
-    this.strong(part, 1 - smooth(0.1, 0.75, go));
+    return LOOKS.flow2;
   },
-  // A year, day by day
-  stats(q, come, go, part) {
-    const { W, H } = this;
-    const days = Math.round(365 * clamp(q / 0.82));
-    const text = $('day');
-    if (text.textContent !== String(days)) text.textContent = days;
-    const side = parseFloat(getComputedStyle(part.box).paddingLeft);
-    const floor = part.say.offsetTop - 30;
-    const count = all('.count', part.box)[0];
-    const high = count.offsetHeight;
-    const room = [W - 2 * side, Math.min(H * 0.36, floor - 92 - high - 40)];
-    const across = Math.ceil(Math.sqrt(365 * room[0] / room[1]));
-    const cell = room[0] / across;
-    const top = floor - Math.ceil(365 / across) * cell;
-    for (let n = 0; n < 365; n++) {
-      const born = clamp((365 * clamp(q / 0.82) - n) / 9);
-      const x = side + (n % across) * cell;
-      const y = top + Math.floor(n / across) * cell + go * H * 0.6 * DAYS[n];
-      const s = cell * 0.84 * mix(0.35, 1, born);
-      pen.globalAlpha = smooth(0.3, 1, come) * (1 - go) * mix(0.18, DAYS[n], born);
-      pen.fillStyle = '#a79df5';
-      pen.fillRect(x + (cell - s) / 2, y + (cell - s) / 2, s, s);
-    }
-    pen.globalAlpha = 1;
-    count.style.top = `${top - high - 32}px`;
-    put(count, 0, H * 0.2 * (1 - come) - H * 0.2 * go);
-    seen(count, smooth(0.3, 1, come) * (1 - smooth(0, 0.7, go)));
+  // A year, and its months grow
+  stats(q, shape, part, name) {
+    const { W, side } = this;
+    const days = Math.round(365 * ease(0, 0.8, q));
+    if (part.days !== days) $('day').textContent = part.days = days;
+    seen(this.count, name);
+    const floor = part.floor - 26;
+    const room = floor - this.countAt - this.countHigh - 70;
+    const each = (W - 2 * side) / 12;
+    const wide = each * 0.62;
+    shape.begin(1, side, floor - room, W - 2 * side, room);
+    MONTHS.forEach((v, n) => {
+      const born = smooth(n / 12 * 0.6, n / 12 * 0.6 + 0.4, clamp(q / 0.8));
+      const high = Math.max(wide, room * mix(0.12, v, born));
+      shape.add(side + n * each + (each - wide) / 2, floor - high, wide, high, wide / 2);
+    });
+    return look(1, { rings: 1, wave: each * 1.1 + 40, fall: each * 0.35 + 36, foot: 0.13 });
   },
   // Lines that pass each other
-  all(q, come, go, part) {
-    all('ul', part.box).forEach((ul, n) => {
-      const over = Math.max(0, this.rowsWide[n] - this.W);
-      const t = clamp((q - 0.1) / 0.85);
-      put(ul, -over * (n % 2 ? 1 - t : t) + (n % 2 ? -1 : 1) * this.W * (1 - come), 0);
-      seen(ul, smooth(0.1, 0.8, come));
+  all(q, shape, part, name) {
+    const { W } = this;
+    const { rows, places, inks } = part;
+    const last = places.at(-1);
+    shape.begin(0, 0, places[0].y, W, last.y + last.h - places[0].y);
+    rows.forEach((ul, n) => {
+      const over = Math.max(0, inks[n].wide - W);
+      const x = -over * (n % 2 ? 1 - q : q);
+      shape.word(inks[n], x, places[n].y, inks[n].wide, inks[n].high);
+      move(ul, x, 0);
+      seen(ul, name);
     });
+    return look(1, { lift: 0.24, rings: 0.12, base: 1, fall: 70 });
+  },
+  get(q, shape, part, name, type) {
+    this.rows(shape, part, part.shown.map(() => 1), 0.03);
+    part.shown.forEach((word) => seen(word, type));
+    part.more ??= all('.files, .get > p', part.box);
+    part.more.forEach((one) => seen(one, name));
+    return LOOKS.flow3;
   },
 };
 
-// Rows share the height as they weigh.
-function stack(words, weights, gap) {
-  const sum = weights.reduce((a, b) => a + b);
-  const room = 1 - gap * (words.length - 1);
-  let y = 0;
-  words.forEach((word, n) => {
-    const s = weights[n] / sum * room;
-    word.style.setProperty('--y', y);
-    word.style.setProperty('--s', s);
-    y += s + gap;
-  });
-}
-
-// Two songs as bars, with a strong one on every beat.
-const BAR = 0.0325;
-all('.lanes div').forEach((lane, song) => {
-  let path = '';
-  for (let n = 0; n < 160; n++) {
-    const beat = n % 4 === 0;
-    const h = beat ? 96 : (song ? 22 : 30) + 38 * random();
-    path += `M${n * 10 + 2} ${50 - h / 2}h5v${h}h-5z`;
+// The songs of the mix, for pages that stand still.
+all('.lanes div').forEach((lane) => {
+  const high = (x) => 48 * (0.1 + 0.9 * (0.5 + 0.5 * Math.cos(x * 6.2832)) ** 2 * (0.42 + 0.58 * (0.5 + 0.5 * Math.cos(x * 1.5708)) ** 2));
+  let over = 'M0 50';
+  let under = '';
+  for (let x = 0; x <= 1600; x += 5) {
+    over += `L${x} ${(50 - high(x / 130)).toFixed(1)}`;
+    under = `L${x} ${(50 + high(x / 130)).toFixed(1)}${under}`;
   }
-  lane.innerHTML = `<svg viewBox="0 0 1600 100" preserveAspectRatio="none"><path d="${path.replace(/(\.\d)\d+/g, '$1')}"/></svg>`;
+  lane.innerHTML = `<svg viewBox="0 0 1600 100" preserveAspectRatio="none"><path d="${over}${under}z"/></svg>`;
 });
 
 // Who moves with the keyboard gets to the scene of what has the focus.
+const goTo = (part, q = 0.9) => scrollTo(0, (part.from + part.rest * q) * show.H);
 $('stage').addEventListener('focusin', (e) => {
   const part = show.list.find((one) => one.box.contains(e.target));
-  if (show.on && part && !part.box.classList.contains('near') && part.name !== 'hero') scrollTo(0, (part.from + part.long * 0.6) * show.H);
-  if (show.on && part?.name === 'hero') scrollTo(0, 0);
+  if (show.on && part && !part.near) goTo(part, part.name === 'hero' ? 0 : 0.9);
 });
+all('a[href="#get"]').forEach((a) => a.addEventListener('click', (e) => { if (show.on) { e.preventDefault(); goTo(show.part.get, 1); } }));
 
-// Scenes one below the other: the light changes where they meet.
+// Scenes one below the other: the light changes where they meet, and flows around the letters.
 function pageLook(high) {
-  let now = LOOKS[scenes[0].dataset.field];
+  const lookOf = (scene) => (scene.classList.contains('see') ? see.now() : LOOKS[scene.dataset.field]);
+  let now = lookOf(scenes[0]);
   for (const scene of scenes.slice(1)) {
     const box = scene.getBoundingClientRect();
     if (box.top >= high - 2) break;
-    now = between(now, scene.classList.contains('see') ? see.now() : LOOKS[scene.classList.contains('remote') ? 'ripple' : scene.dataset.field], smooth(high * 0.95, high * 0.3, box.top));
-    if (scene.classList.contains('desk')) page.disc = middle(record);
+    now = between(now, lookOf(scene), smooth(high * 0.95, high * 0.3, box.top));
+  }
+  const shape = page.shapes[0].begin(0, 0, 0, page.wide, page.high);
+  for (const part of show.list) for (const word of part.words) {
+    const b = word.getBoundingClientRect();
+    if (word.ink && b.width && b.bottom > -80 && b.top < high + 80 && shape.count < MOST) shape.word(word.ink, b.left, b.top, b.width, b.height);
   }
   return now;
 }
@@ -700,13 +960,20 @@ function frame(now) {
   see.turned = show.on ? Math.min(1, see.turned + step / 1.4) : 1;
   desk.step(step, high);
   if (show.on) {
-    let aim = Math.min(show.at, scrollY / show.H) < show.long + 1.1 ? show.step(step) : LOOKS.deep;
-    aim = between(aim, LOOKS.flow3, smooth(high * 0.95, high * 0.35, get.getBoundingClientRect().top));
+    const aim = show.step(step);
+    // The letters that are needed come first, and later one more in every picture
+    let ink = page.needed();
+    if (ink) while (ink && page.prepare(ink)) ink = page.needed();
+    else page.prepare();
     // However fast somebody scrolls, the light only changes softly
-    light = light ? between(light, aim, 1 - Math.exp(-step * 4)) : aim;
+    light = light ? between(light, aim, 1 - Math.exp(-step * 6)) : aim;
     page.phase += step * 1.3;
-    page.draw(light, clock);
-  } else if (dirty || desk.busy) page.draw(pageLook(high), clock);
+    page.draw(light, clock, show.morph, Math.min(0, show.long * show.H - scrollY));
+  } else if (dirty || desk.busy) {
+    const now = pageLook(high);
+    for (let ink; (ink = page.needed()) && page.prepare(ink););
+    page.draw(now, clock);
+  }
   dirty = false;
 }
 
@@ -793,8 +1060,9 @@ const desk = {
     else if (this.ctx) sample(this.ctx, this.nodes.out, name);
   },
   step(step, high) {
-    const box = $('record').getBoundingClientRect();
+    const box = show.on ? null : record.getBoundingClientRect();
     const seen = show.on ? this.seen : box.top < high && box.bottom > 0;
+    this.seen = false;
     // The beat ends with its scene
     if (this.playing && !seen) this.play(false);
     const alive = this.playing || this.grab || Math.abs(this.rate) > 0.005;
@@ -820,8 +1088,8 @@ const desk = {
       this.source.playbackRate.value = Math.abs(this.rate) < 0.01 ? 0 : Math.abs(this.rate);
       if (this.on.Gate) this.nodes.gate.gain.setTargetAtTime(this.place % 0.25 < 0.125 ? 1 : 0.05, this.ctx.currentTime, 0.004);
     }
-    $('disc').style.transform = `rotate(${this.angle + this.rolled}rad)`;
-    if (seen && !still.matches) page.phase += this.rate * step * 5;
+    if (!show.on || !page.gl) $('disc').style.transform = `rotate(${this.angle + this.rolled}rad)`;
+    if (seen && !still.matches) page.phase += this.rate * step * 2.2;
   },
 };
 
@@ -908,7 +1176,6 @@ $('beat').onclick = () => desk.play(!desk.playing);
 $('filter').oninput = () => { desk.sound(); desk.apply(); };
 $('filter').ondblclick = () => { $('filter').value = 0; desk.apply(); };
 
-const record = $('record');
 const angleOf = (e) => { const b = record.getBoundingClientRect(); return Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2); };
 record.tabIndex = 0;
 record.setAttribute('role', 'button');
@@ -945,6 +1212,10 @@ fetch('https://gitlab.com/api/v4/projects/lsdevteam%2Fspotiplayer/releases/perma
   })
   .catch(() => {});
 
-if (document.fonts) document.fonts.ready.then(() => show.size());
 show.set();
+// Text is measured again with its own font
+if (document.fonts) Promise.all([document.fonts.load('900 40px Broad'), document.fonts.ready]).then(() => {
+  page.inks.forEach((ink) => { if (/^(sung|all)\d/.test(ink.key)) ink.wide = 0; });
+  show.size();
+}).catch(() => {});
 requestAnimationFrame(frame);
