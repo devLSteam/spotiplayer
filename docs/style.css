@@ -155,7 +155,7 @@ footer p:first-child{max-width:72ch}
 .board{width:100%}
 .pads button{height:clamp(36px,7.4vh,80px);border-radius:12px;font-size:14px}
 .top{margin-bottom:12px}
-.all ul{font-size:clamp(34px,min(12vw,8.6vh),90px);line-height:1.42}
+.all ul{font-size:clamp(28px,min(9.6vw,7.4vh),90px);line-height:1.5}
 .files{grid-template-columns:1fr;gap:8px}.files a{padding:14px 20px}.files i{width:32px;height:32px}
 .get>p{font-size:16px}#version{display:block;margin:0}
 }

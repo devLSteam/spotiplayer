@@ -881,20 +881,21 @@ const show = {
     });
     return look(1, { rings: 1, wave: each * 1.1 + 40, fall: each * 0.35 + 36, foot: 0.13 });
   },
-  // Lines that pass each other
+  // Lines that pass each other, on a dark band to be easy to read
   all(q, shape, part, name) {
     const { W } = this;
     const { rows, places, inks } = part;
     const last = places.at(-1);
-    shape.begin(0, 0, places[0].y, W, last.y + last.h - places[0].y);
+    const [top, high] = [places[0].y - 14, last.y + last.h - places[0].y + 28];
+    shape.begin(1, 0, top, W, high);
     rows.forEach((ul, n) => {
       const over = Math.max(0, inks[n].wide - W);
       const x = -over * (n % 2 ? 1 - q : q);
-      shape.word(inks[n], x, places[n].y, inks[n].wide, inks[n].high);
+      shape.add(-80, top + high * n / rows.length, W + 160, high / rows.length + 1, 0);
       move(ul, x, 0);
       seen(ul, name);
     });
-    return look(1, { lift: 0.24, rings: 0.12, base: 1, fall: 70 });
+    return look(1, { rings: 1, wave: 190, fall: 100 });
   },
   get(q, shape, part, name, type) {
     this.rows(shape, part, part.shown.map(() => 1), 0.03);
