@@ -712,7 +712,8 @@ fn call_with_text(method: &str, value: Option<&str>) -> std::result::Result<(), 
 /// The icon in the list of apps.
 pub fn set_icon(name: &str) {
     let alias = match name {
-        "play" => "IconPlay",
+        // Not named after its picture, as names must not change.
+        "first" => "IconPlay",
         "classic" => "IconClassic",
         "night" => "IconNight",
         "snow" => "IconSnow",

@@ -104,7 +104,7 @@
             android:name=".IconPlay"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/icon_play"
+            android:icon="@drawable/icon_first"
             android:targetActivity=".AppActivity">
             <meta-data
                 android:name="android.app.lib_name"

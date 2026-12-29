@@ -549,7 +549,7 @@ static ICON: Mutex<&str> = Mutex::new(include_str!("../../ui/icons/app.svg"));
 #[cfg(target_os = "linux")]
 pub fn set_icon(name: &str) {
     let picture = match name {
-        "play" => include_str!("../../ui/icons/app-play.svg"),
+        "first" => include_str!("../../ui/icons/app-first.svg"),
         "classic" => include_str!("../../ui/icons/app-classic.svg"),
         "night" => include_str!("../../ui/icons/app-night.svg"),
         "snow" => include_str!("../../ui/icons/app-snow.svg"),

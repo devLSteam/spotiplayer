@@ -1,6 +1,11 @@
 <!-- The logo in one color. Android only uses what is not transparent. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M1,12A11,11 0 1 1 23,12A11,11 0 1 1 1,12ZM17.62,14.27L16.43,14.59 15.17,14.79 13.83,14.84 12.41,14.77 10.91,14.55 9.33,14.20 7.68,13.70 5.94,13.05A0.94,0.94 0 0 0 5.24,14.79L7.08,15.47 8.86,16.01 10.57,16.39 12.23,16.63 13.82,16.72 15.35,16.65 16.82,16.43 18.22,16.04A0.94,0.94 0 0 0 17.62,14.27ZM17.19,11.22L16.12,11.50 15.00,11.66 13.82,11.70 12.60,11.61 11.32,11.40 9.98,11.05 8.59,10.58 7.14,9.97A0.76,0.76 0 0 0 6.50,11.36L8.04,12.01 9.54,12.52 11.00,12.89 12.41,13.13 13.79,13.23 15.13,13.19 16.42,13.00 17.66,12.68A0.76,0.76 0 0 0 17.19,11.22ZM17.00,8.30L15.98,8.56 14.94,8.70 13.88,8.74 12.80,8.67 11.69,8.50 10.56,8.21 9.40,7.81 8.22,7.30A0.62,0.62 0 0 0 7.69,8.41L8.95,8.96 10.20,9.39 11.44,9.70 12.66,9.90 13.86,9.98 15.05,9.93 16.21,9.77 17.36,9.48A0.62,0.62 0 0 0 17.00,8.30Z" />
+    android:viewportWidth="430" android:viewportHeight="430">
+    <group android:translateX="-85" android:translateY="-85">
+        <path android:pathData="M142 225L272 300L142 375Z" android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="36" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M294.8 210.4A129 129 0 0 1 294.8 389.6" android:strokeColor="#FFFFFF" android:strokeWidth="22" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M335.1 171.5A185 185 0 0 1 335.1 428.5" android:strokeColor="#FFFFFF" android:strokeWidth="30" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M381.1 127A249 249 0 0 1 381.1 473" android:strokeColor="#FFFFFF" android:strokeWidth="38" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
 </vector>
