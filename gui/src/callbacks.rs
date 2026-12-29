@@ -102,6 +102,7 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
         } else {
             account::forget();
             boards::forget(&app);
+            crate::people::forget();
             playback::forget_devices(&app);
             jam::forget(&app);
             pages::library_changed(&app)

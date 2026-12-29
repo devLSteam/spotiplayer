@@ -50,6 +50,8 @@ pub struct Activity {
     pub track: String,
     pub title: String,
     pub artist: String,
+    #[serde(default)]
+    pub track_cover: Option<String>,
     /// Where they play it from.
     pub context: String,
     pub context_name: String,
@@ -139,6 +141,7 @@ fn read_friends(value: &Value) -> Vec<Activity> {
             track: text(track, "uri"),
             title: text(track, "name"),
             artist: text(&track["artist"], "name"),
+            track_cover: picture(&text(track, "imageUrl")),
             context: text(&track["context"], "uri"),
             context_name: text(&track["context"], "name"),
             time,
@@ -338,6 +341,7 @@ impl Client {
             if let Some(track) = things.get(&friend.track) {
                 friend.title.clone_from(&track.title);
                 friend.artist.clone_from(&track.subtitle);
+                friend.track_cover.clone_from(&track.cover_url);
             }
             if let Some(context) = things.get(&friend.context) {
                 friend.context_name.clone_from(&context.title);
@@ -416,7 +420,8 @@ mod tests {
         let old = json!({ "friends": [
             { "timestamp": 1_700_000_000_000i64,
               "user": { "uri": "spotify:user:ida", "name": "Ida" },
-              "track": { "uri": "spotify:track:1", "name": "Tide", "artist": { "name": "Nova" },
+              "track": { "uri": "spotify:track:1", "name": "Tide",
+                         "imageUrl": "https://i.scdn.co/image/b", "artist": { "name": "Nova" },
                          "context": { "uri": "spotify:playlist:1", "name": "Kitchen" } } },
             { "user": {} },
         ]});
@@ -426,6 +431,7 @@ mod tests {
             (friends[0].time, friends[0].title.as_str()),
             (1_700_000_000, "Tide")
         );
+        assert!(friends[0].track_cover.is_some());
 
         let new = json!({ "entities": [
             { "userEntity": { "uri": "spotify:user:ida", "activity": {

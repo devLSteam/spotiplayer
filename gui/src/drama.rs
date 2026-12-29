@@ -602,6 +602,16 @@ pub fn note(album: &Entry, artist: &str) -> Option<String> {
     known.flatten().or_else(|| series().then(|| "New".into()))
 }
 
+/// The rows of an artist with these notes.
+pub fn noted(mut rows: Vec<Row>, artist: &str) -> Vec<Row> {
+    for row in &mut rows {
+        if let Some(note) = note(&row.entry, artist) {
+            row.note = note;
+        }
+    }
+    rows
+}
+
 /// Shows on the opened list where the user is.
 pub fn show(app: &App) {
     let open = app.get_open();

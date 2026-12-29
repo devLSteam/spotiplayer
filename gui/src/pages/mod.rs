@@ -507,6 +507,7 @@ pub fn show_shelves(
             title: title.as_str().into(),
             style: style.into(),
             entries: ModelRc::from(model.clone()),
+            all: Default::default(),
         });
         models.push((title, model));
     }

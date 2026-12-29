@@ -4,7 +4,7 @@ import { Entry } from "types.slint";
 import { Board } from "client.slint";
 import { Sheet } from "sheet.slint";
 import { Haptics } from "look.slint";
-import { EntryRow, ShelfRow } from "entries.slint";
+import { CardGrid, EntryRow, ShelfRow } from "entries.slint";
 import { CategoryTiles } from "search.slint";
 
 export component BoardPage inherits Rectangle {
@@ -83,9 +83,10 @@ export component BoardPage inherits Rectangle {
                 }
             }
             if Board.tiles.length > 0: CategoryTiles { width: root.width; tiles: Board.tiles; tints: Board.tile-tints; }
-            for shelf in Board.shelves: VerticalLayout {
+            for shelf in Board.shelves: part := VerticalLayout {
                 padding-top: 12px;
-                if shelf.style != "rows": ShelfRow { data: shelf; }
+                if shelf.style == "grid": CardGrid { width: root.width; entries: shelf.entries; passed: -scroll.content-y - part.y; seen: root.height; }
+                if shelf.style != "rows" && shelf.style != "grid": ShelfRow { data: shelf; }
                 if shelf.style == "rows" && shelf.title != "": HorizontalLayout {
                     height: 44px;
                     padding-left: 16px;

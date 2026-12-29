@@ -42,6 +42,7 @@ mod mini;
 mod mix;
 mod pages;
 mod party;
+mod people;
 mod platform;
 mod playback;
 mod private;
@@ -133,6 +134,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         desk::connect(&app, &controller);
         frame::connect(&app, &controller);
         party::connect(&app, &controller);
+        people::connect(&app, &controller);
         visualizer::connect(&app, &controller);
         mini::connect(&app);
         menu::connect(&app, &controller);

@@ -54,7 +54,7 @@ pub fn for_anything(app: &App, entry: Entry) {
     let icons = app.global::<Icons>();
     let mut menu = Menu(Vec::new());
     if entry.kind == Kind::Profile {
-        if let Some(activity) = boards::activity_of(&entry.uri) {
+        if let Some(activity) = people::activity_of(&entry.uri) {
             if !activity.title.is_empty() {
                 menu.add(
                     "friend-song",
@@ -67,6 +67,7 @@ pub fn for_anything(app: &App, entry: Entry) {
                 menu.add("friend-list", icons.get_list(), &text);
             }
         }
+        menu.add("profile", icons.get_artist(), "Go to profile");
         menu.add("share", icons.get_share(), "Share");
         menu.show(app, Target::Entry(entry));
         return;
@@ -120,7 +121,7 @@ pub fn for_entry(c: &Rc<Controller>, app: &App, entry: &Entry, action: &str) {
     }
     match action {
         "friend-song" | "friend-list" => {
-            let Some(activity) = boards::activity_of(&entry.uri) else {
+            let Some(activity) = people::activity_of(&entry.uri) else {
                 return;
             };
             if action == "friend-song" {
@@ -129,6 +130,7 @@ pub fn for_entry(c: &Rc<Controller>, app: &App, entry: &Entry, action: &str) {
                 pages::open_uri(c, app, &activity.context, &activity.context_name);
             }
         }
+        "profile" => pages::open_uri(c, app, &entry.uri, &entry.title),
         "save" | "unsave" => account::set_saved(c, app, entry, action == "save"),
         "delete" => account::set_saved(c, app, entry, false),
         "rename" => rename(c, app, &entry.uri, &entry.title),

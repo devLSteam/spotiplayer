@@ -146,9 +146,14 @@ fn connect_account(app: &App, c: &Rc<Controller>) {
         c,
         |c, app| crate::private::toggle(&app)
     );
-    on!(client.on_show_drawer, c, |c, app| crate::private::show(
-        &app
-    ));
+    on!(client.on_show_drawer, c, |c, app| {
+        crate::private::show(&app);
+        crate::people::load_friends(&c, &app)
+    });
+    on!(client.on_show_all, c, |c, app, uri| {
+        let artist = app.global::<Client>().get_artist();
+        open_uri(&c, &app, &uri, &artist)
+    });
     on!(client.on_refresh, c, |c, app| {
         if app.get_signed_in() {
             refresh_account(&c, &app, true)

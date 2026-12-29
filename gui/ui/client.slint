@@ -153,6 +153,8 @@ export global Client {
     callback start-blend();
     // The page with this address, or the own profile without one.
     callback open-page(string);
+    // All of a shelf of the artist.
+    callback show-all(string);
     // Nothing of what plays is remembered or shown to others.
     in property <bool> private;
     callback toggle-private();

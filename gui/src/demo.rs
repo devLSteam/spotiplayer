@@ -249,7 +249,13 @@ fn detail(job: &Job) -> Option<Details> {
     let song = song(number);
     let person = ARTISTS.iter().position(|name| *name == song.artist)?;
     details.known.title = song.title;
-    details.known.artist = song.artist.into();
+    let mut people = vec![person];
+    // Some are by two.
+    if number % 9 == 1 {
+        people.push((person + 3) % ARTISTS.len());
+    }
+    let names: Vec<&str> = people.iter().map(|person| ARTISTS[*person]).collect();
+    details.known.artist = names.join(", ");
     details.known.album.clone_from(&song.album);
     details.duration_ms = song.duration_ms;
     details.cover_url = Some(song.cover);
@@ -258,10 +264,11 @@ fn detail(job: &Job) -> Option<Details> {
         uri: format!("spotify:album:{}", id(ALBUMS + album_with(number))),
         name: song.album,
     });
-    details.artists = vec![Link {
+    let link = |person: usize| Link {
         uri: format!("spotify:artist:{}", id(PEOPLE + person as u32)),
-        name: song.artist.into(),
-    }];
+        name: ARTISTS[person].into(),
+    };
+    details.artists = people.into_iter().map(link).collect();
     Some(details)
 }
 
@@ -507,14 +514,33 @@ pub fn search(query: &str) -> Found {
     }
 }
 
-pub fn artist(uri: &str) -> ArtistPage {
-    let index = number_of(uri).unwrap_or(PEOPLE).saturating_sub(PEOPLE) % 8;
-    let entry = person(index);
-    let by = |n: &u32| song(n * 9).artist == entry.title;
+fn index_of(artist: &str) -> u32 {
+    number_of(artist).unwrap_or(PEOPLE).saturating_sub(PEOPLE) % 8
+}
+
+pub fn releases(artist: &str, singles: bool) -> Vec<Entry> {
+    let index = index_of(artist);
+    let name = person(index).title;
+    let by = |n: &u32| song(n * 9).artist == name;
     let mut albums: Vec<Entry> = (0..400).filter(by).map(album).collect();
     if index as usize == STORYTELLER {
         albums.splice(0..0, (STORY..STORY + 3).rev().map(album));
     }
+    if singles {
+        albums.drain(..8.min(albums.len()));
+    }
+    albums
+}
+
+pub fn pictures(uris: &[String]) -> HashMap<String, String> {
+    let picture = |uri: &String| Some((uri.clone(), person(index_of(uri)).cover_url?));
+    uris.iter().filter_map(picture).collect()
+}
+
+pub fn artist(uri: &str) -> ArtistPage {
+    let index = index_of(uri);
+    let entry = person(index);
+    let albums = releases(uri, false);
     let songs = (0..3600).filter(|n| song(*n).artist == entry.title);
     ArtistPage {
         about: format!(
@@ -808,6 +834,7 @@ pub fn friends() -> Vec<Activity> {
             track: format!("spotify:track:{}", id(number)),
             title: song.title,
             artist: song.artist.into(),
+            track_cover: Some(song.cover),
             context: album.uri,
             context_name: album.title,
             time: now() - i64::from(index * index * index) * 3000,

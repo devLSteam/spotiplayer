@@ -301,7 +301,20 @@ export component ShelfRow inherits Rectangle {
     property <int> slots: ceil(root.width / root.pitch) + 1;
     property <int> first: max(0, floor((-side.position - 16px) / root.pitch));
     height: 44px + (root.episodes ? 128px : root.card + 48px);
-    Label { x: 16px; y: 0; width: parent.width - 32px; height: 28px; text: root.data.title; font-size: 20px; font-weight: 700; }
+    property <bool> more: root.data.all != "" && root.data.entries.length > root.fitting;
+    Label { x: 16px; y: 0; width: parent.width - 32px - (root.more ? 88px : 0px); height: 28px; text: root.data.title; font-size: 20px; font-weight: 700; }
+    if root.more: all := TouchArea {
+        x: parent.width - self.width;
+        y: -8px;
+        width: 96px;
+        height: 44px;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: "Show all, " + root.data.title;
+        accessible-action-default => { Client.show-all(root.data.all); }
+        clicked => { Haptics.play(Feel.tick); Client.show-all(root.data.all); }
+        Label { width: parent.width - 16px; text: "Show all"; font-size: 13px; font-weight: 700; color: all.pressed || all.has-hover ? Theme.text : Theme.muted; horizontal-alignment: right; overflow: clip; }
+    }
     side := SideScroll {
         x: 0;
         // With room for what shows below the mouse.
@@ -364,20 +377,29 @@ export component EntryList inherits Rectangle {
     }
 }
 
-// All of a few entries, as many beside each other as fit.
+// All entries, as many beside each other as fit.
 export component CardGrid inherits Rectangle {
     in property <[Entry]> entries;
     // The first ones are shown elsewhere.
     in property <int> skip;
+    // For many of them: how far it is scrolled, and how much of it is seen. Only
+    // cards that can be seen exist then.
+    in property <length> passed;
+    in property <length> seen;
     property <int> count: max(0, root.entries.length - root.skip);
     property <int> columns: max(2, floor((root.width - 16px) / 168px));
     property <length> pitch: (root.width - 16px) / root.columns;
-    height: ceil(root.count / root.columns) * (root.pitch + 48px);
-    for i in root.count: EntryCard {
-        x: 16px + mod(i, root.columns) * root.pitch;
-        y: floor(i / root.columns) * (root.pitch + 48px);
+    property <length> tall: root.pitch + 48px;
+    property <int> slots: root.seen == 0px ? root.count : (ceil(root.seen / root.tall) + 2) * root.columns;
+    property <int> first: root.seen == 0px ? 0 : max(0, floor(root.passed / root.tall)) * root.columns;
+    height: ceil(root.count / root.columns) * root.tall;
+    for slot in min(root.slots, root.count): EntryCard {
+        property <int> index: root.first + mod(slot - root.first, root.slots);
+        visible: self.index < root.count;
+        x: 16px + mod(self.index, root.columns) * root.pitch;
+        y: floor(self.index / root.columns) * root.tall;
         size: root.pitch - 16px;
-        data: root.entries[root.skip + i];
+        data: root.entries[root.skip + self.index];
     }
 }
 

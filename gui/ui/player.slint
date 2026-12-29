@@ -2,7 +2,7 @@
 
 import { Slide } from "bars.slint";
 import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
-import { Controls, LyricsLines, LyricsPage } from "lyrics.slint";
+import { Controls, LyricsLines, LyricsPage, SungLines } from "lyrics.slint";
 import { LikeButton, Playback, SmallButton } from "playback.slint";
 import { QueuePage } from "queue.slint";
 import { Sheet } from "sheet.slint";
@@ -62,6 +62,9 @@ export component PlayerPage inherits Rectangle {
     background: Theme.background;
     clip: true;
     property <length> side: 24px;
+    // What is sung now is on the picture, as the words below are not in sight.
+    property <bool> sings: root.behind && Playback.lyrics-synced;
+    property <length> sung-height: root.roomy ? 260px : 172px;
     property <length> room: root.height - root.inset-top - root.inset-bottom;
     property <length> cover-size: root.flat ? min(root.room - (root.roomy ? 96px : 48px), (root.width - root.inset-left - root.inset-right) * 0.38) : root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
     property <string> about: Playback.device != "" ? Playback.device : Playback.sleep != "" ? Playback.sleep : Playback.tempo;
@@ -114,7 +117,9 @@ export component PlayerPage inherits Rectangle {
             opacity: 1 - root.big;
             Image { width: 100%; height: 100%; source: Visualizer.picture; image-fit: cover; }
             if !Visualizer.whole: Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
-            if !Visualizer.whole: Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
+            if !Visualizer.whole: Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 30%, #000000b8 66%, Theme.background 100%); }
+            if root.sings && root.flat: Rectangle { background: @linear-gradient(180deg, #00000000 15%, #000000a0 60%, #000000b0 100%); }
+            if root.sings && !root.flat: Rectangle { background: @linear-gradient(180deg, #00000000 20%, #00000080 48%, #00000060 70%, #00000000 90%); }
         }
         if root.has-canvas: Rectangle {
             x: 0;
@@ -182,7 +187,7 @@ export component PlayerPage inherits Rectangle {
                             Rectangle {
                                 property <float> small: 1 - root.big;
                                 x: (root.flat ? root.cover-x : (parent.width - self.width) / 2) * root.big + (foot.x + root.side) * self.small + slide.offset;
-                                y: (root.flat ? root.inset-top + (root.room - self.height) / 2 : (parent.height - self.height) / 2) * root.big + (foot.y - place.y + (Playback.lyrics-synced ? 36px : 6px)) * self.small;
+                                y: (root.flat ? root.inset-top + (root.room - self.height) / 2 : (parent.height - self.height) / 2) * root.big + (foot.y - place.y + 6px) * self.small;
                                 width: root.cover-size * root.big + 48px * self.small;
                                 height: self.width;
                                 border-radius: 8px * root.big + 4px * self.small;
@@ -207,6 +212,15 @@ export component PlayerPage inherits Rectangle {
                         }
                     }
                 }
+                // Above the title, or beside it where it is wide.
+                if root.sings: SungLines {
+                    x: root.flat ? root.cover-x : root.side;
+                    y: root.flat ? foot.y + foot.height - self.height : foot.y - self.height - 28px;
+                    width: root.flat ? root.cover-size : root.width - 2 * root.side;
+                    height: root.sung-height;
+                    size: root.roomy ? 32px : 22px;
+                    opacity: 1 - root.big;
+                }
                 foot := VerticalLayout {
                     x: root.flat ? root.right-x - root.side : 0px;
                     y: root.flat ? head.y + head.height : stage.height - self.height;
@@ -214,19 +228,6 @@ export component PlayerPage inherits Rectangle {
                     height: self.preferred-height;
                     padding-left: root.side;
                     padding-right: root.side;
-                    // What is sung now, as the words below are not in sight.
-                    if root.behind && Playback.lyrics-synced: sung := Rectangle {
-                        height: 30px;
-                        opacity: 1 - root.big;
-                        property <string> line: Playback.lyrics-line >= 0 && Playback.lyrics-line < Playback.lyrics.length ? Playback.lyrics[Playback.lyrics-line] : "";
-                        Reveal {
-                            width: 100%;
-                            height: 100%;
-                            key: Playback.lyrics-line;
-                            from-y: 8px;
-                            Label { x: 0; width: 100%; text: sung.line; font-size: 15px; font-weight: 700; overflow: elide; }
-                        }
-                    }
                     if root.roomy: Rectangle { height: 24px; }
                     HorizontalLayout {
                         height: root.roomy ? 72px : 60px;
@@ -250,10 +251,17 @@ export component PlayerPage inherits Rectangle {
                             spacing: 2px;
                             horizontal-stretch: 1;
                             preferred-width: 0px;
-                            Label { text: Playback.title; font-size: root.roomy ? 32px : 20px; font-weight: 700; }
+                            Label {
+                                text: Playback.title;
+                                font-size: root.roomy ? 32px : 20px;
+                                font-weight: 700;
+                                opacity: title.pressed ? 0.6 : 1;
+                                title := TouchArea { mouse-cursor: pointer; accessible-role: button; accessible-label: "Go to album"; accessible-action-default => { Playback.open-album(); } clicked => { Haptics.play(Feel.tick); Playback.open-album(); } }
+                            }
                             artist := TouchArea {
                                 height: 22px;
-                                clicked => { Haptics.play(Feel.tick); Playback.open-about(); }
+                                mouse-cursor: pointer;
+                                clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height); Playback.open-artists(); }
                                 Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: #ffffffb3; opacity: artist.pressed ? 0.6 : 1; }
                             }
                         }

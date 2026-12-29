@@ -3,13 +3,13 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, Image, ModelRc};
+use slint::{ComponentHandle, Image, Model, ModelRc};
 use spotiplayer_core::browse::{Entry, Kind};
 use spotiplayer_core::Job;
 
 use super::home::TOP;
 use super::{client, rows, show_shelves, with};
-use crate::{account, covers, library, App, Client, Controller};
+use crate::{account, boards, covers, library, App, Client, Controller};
 
 // Artists.
 
@@ -91,17 +91,28 @@ pub(super) fn load_artist(c: &Rc<Controller>, app: &App, uri: &str) {
                 .into_iter()
                 .filter(|(_, entries)| !entries.is_empty())
                 .map(|(title, entries)| {
-                    let mut rows = rows(entries.iter().cloned(), year);
-                    for row in &mut rows {
-                        if let Some(note) = crate::drama::note(&row.entry, &page.name) {
-                            row.note = note;
-                        }
-                    }
-                    (title.to_string(), "cards", rows)
+                    let rows = rows(entries.iter().cloned(), year);
+                    (
+                        title.to_string(),
+                        "cards",
+                        crate::drama::noted(rows, &page.name),
+                    )
                 })
                 .collect();
             let shelves = with(|pages| show_shelves(&mut pages.artist_shelves, shelves));
-            client.set_artist_shelves(shelves.unwrap_or_default());
+            // They stay if only what is in them changed.
+            if let Some(shelves) = shelves {
+                for (index, mut shelf) in shelves.iter().enumerate() {
+                    let singles = match shelf.title.as_str() {
+                        "Albums" => false,
+                        "Singles and EPs" => true,
+                        _ => continue,
+                    };
+                    shelf.all = boards::releases_of(&wanted, singles).into();
+                    shelves.set_row_data(index, shelf);
+                }
+                client.set_artist_shelves(shelves);
+            }
             if let Some(url) = page.cover_url.clone() {
                 let wanted = wanted.clone();
                 shared.load_image(url, covers::WIDE, move |app, art| {

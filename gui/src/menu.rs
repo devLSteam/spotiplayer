@@ -13,9 +13,9 @@ use spotiplayer_player::{Command, Item};
 use crate::marks::Mark;
 use crate::tempo::Order;
 use crate::{
-    account, artwork, boards, cloud, covers, drama, jam, library, marks, mix, pages, platform,
-    playback, sharing, tempo, together, wishes, Action, App, Collection, Controller, Icons, Sheet,
-    TrackState,
+    account, artwork, boards, cloud, covers, drama, jam, library, marks, mix, pages, people,
+    platform, playback, sharing, tempo, together, wishes, Action, App, Collection, Controller,
+    Icons, Sheet, TrackState,
 };
 
 mod entries;

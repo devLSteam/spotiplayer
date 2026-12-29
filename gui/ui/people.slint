@@ -1,0 +1,183 @@
+// The artists of what plays, and what friends listen to. Set from Rust.
+
+import { Client } from "client.slint";
+import { EntryCover, Playing } from "entries.slint";
+import { Feel, Haptics, PullDown } from "look.slint";
+import { Playback } from "playback.slint";
+import { Sheet } from "sheet.slint";
+import { Cover, Floating, Icon, Label, SideScroll, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+export global People {
+    // Several artists to pick one from. Those the user follows are `saved`.
+    in-out property <bool> choosing;
+    in property <[Entry]> artists;
+    callback visit(Entry);
+    callback follow(Entry);
+
+    // With what they listen to as the subtitle; `busy` is now.
+    in property <[Entry]> friends;
+    // What that looks like, in the same order.
+    in property <[Entry]> songs;
+    callback friend(Entry);
+}
+
+component FollowPill inherits Rectangle {
+    in property <bool> on;
+    callback clicked();
+    width: label.preferred-width + 32px;
+    height: 48px;
+    accessible-role: button;
+    accessible-label: label.text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        height: 32px;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff : #ffffff80;
+        label := Label { text: root.on ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.on ? Feel.unlike : Feel.like); root.clicked(); } }
+}
+
+// From the bottom on phones, at the pointer elsewhere.
+export component ArtistSheet inherits Rectangle {
+    in property <bool> phone;
+    in property <float> shown;
+    in property <length> inset-bottom;
+    property <length> pitch: root.phone ? 72px : 60px;
+    property <length> top: root.phone ? 24px : 6px;
+    property <length> all: People.artists.length * root.pitch;
+    background: root.phone ? #000000.with-alpha(0.65 * root.shown) : transparent;
+    TouchArea { enabled: People.choosing; clicked => { Haptics.play(Feel.drop); People.choosing = false; } }
+    pull := PullDown {
+        enabled: root.phone && People.choosing;
+        ready: moving.content-y >= -1px;
+        closed => { People.choosing = false; }
+        body := Rectangle {
+            x: root.phone ? 0px : clamp(Sheet.x, 8px, max(8px, root.width - self.width - 8px));
+            y: root.phone ? parent.height - self.height * root.shown + pull.pulled : max(8px, min(Sheet.y, root.height - self.height - 8px)) - (1 - root.shown) * 8px;
+            width: root.phone ? parent.width : 340px;
+            height: min(root.top + root.all + (root.phone ? 12px + root.inset-bottom : 6px), root.height * 0.8);
+            opacity: root.phone ? 1 : root.shown;
+            Floating { y: 0; height: parent.height + (root.phone ? 16px : 0px); }
+            TouchArea { }
+            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            moving := Flickable {
+                x: 0;
+                y: root.top;
+                width: 100%;
+                height: parent.height - root.top;
+                content-height: root.all + (root.phone ? 12px + root.inset-bottom : 0px);
+                flicked => { Haptics.moved(); }
+                for artist[i] in People.artists: Rectangle {
+                    y: i * root.pitch;
+                    height: root.pitch;
+                    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+                    accessible-role: button;
+                    accessible-label: artist.title;
+                    accessible-action-default => { People.visit(artist); }
+                    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); People.visit(artist); } }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; EntryCover { size: root.pitch - 20px; data: artist; } }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            Label { text: artist.title; font-size: 16px; }
+                            Label { text: "Artist"; font-size: 13px; color: Theme.muted; }
+                        }
+                        VerticalLayout { alignment: center; FollowPill { on: artist.saved; clicked => { People.follow(artist); } } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Friend inherits TouchArea {
+    in property <string> name;
+    in property <string> song;
+    in property <bool> now;
+    in property <bool> known;
+    in property <image> picture;
+    in property <image> cover;
+    width: 88px;
+    height: 116px;
+    mouse-cursor: pointer;
+    accessible-role: button;
+    accessible-label: root.name + ", " + root.song;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        opacity: root.pressed ? 0.6 : 1;
+        Rectangle {
+            x: 12px;
+            y: 4px;
+            width: 64px;
+            height: 64px;
+            border-radius: 32px;
+            border-width: root.now ? 2px : 0px;
+            border-color: Theme.accent;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                clip: true;
+                background: #4c5fd5;
+                if root.picture.width == 0: Icon { source: @image-url("icons/user.svg"); width: 26px; height: 26px; }
+                if root.picture.width > 0: Image { source: root.picture; width: 100%; height: 100%; image-fit: ImageFit.cover; }
+            }
+        }
+        if root.cover.width > 0: Cover { x: 52px; y: 42px; size: 28px; source: root.cover; }
+        Label { x: 2px; y: 74px; width: parent.width - 4px; height: 18px; text: root.name; font-size: 13px; horizontal-alignment: center; }
+        // Bars and the song, in the middle together.
+        HorizontalLayout {
+            x: 2px;
+            y: 93px;
+            width: parent.width - 4px;
+            height: 16px;
+            spacing: 4px;
+            alignment: center;
+            if root.now && root.known: Rectangle { width: 10px; for i in 3: Rectangle { x: i * 4px; y: parent.height - self.height - 3px; width: 2px; height: i == 1 ? 10px : 6px; background: Theme.accent; } }
+            song := Label { max-width: root.width - (root.now && root.known ? 18px : 4px); text: root.song; font-size: 12px; color: root.now ? Theme.accent : Theme.muted; }
+        }
+    }
+}
+
+// Below the menu at the left: the user first, then their friends.
+export component FriendRow inherits Rectangle {
+    height: 124px;
+    side := SideScroll {
+        x: 0;
+        width: 100%;
+        height: 100%;
+        step: 88px;
+        content-width: (People.friends.length + 1) * 88px + 16px;
+        arrow-y: 36px;
+        Friend {
+            x: 8px;
+            y: 4px;
+            name: "Activity";
+            song: Client.private ? "Off" : "On";
+            now: !Client.private;
+            picture: Client.picture;
+            cover: Playback.cover;
+            clicked => { Haptics.play(Client.private ? Feel.on : Feel.off); Client.toggle-private(); }
+        }
+        for friend[i] in People.friends: Friend {
+            x: 8px + (i + 1) * 88px;
+            y: 4px;
+            name: friend.title;
+            song: friend.subtitle;
+            now: friend.busy;
+            known: true;
+            picture: friend.cover;
+            cover: People.songs[i].cover;
+            clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y); People.friend(friend); }
+        }
+    }
+}

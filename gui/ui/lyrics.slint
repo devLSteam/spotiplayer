@@ -28,6 +28,40 @@ export component LyricsLines inherits VerticalLayout {
     }
 }
 
+// The line that is sung and the next ones, as many as there is room for. They
+// move up as the song goes on.
+export component SungLines inherits Rectangle {
+    in property <length> size: 22px;
+    // Where the line that is sung begins.
+    property <length> sung;
+    property <int> song: Playback.uri-hash;
+    changed song => { root.sung = 0px; }
+    lines := VerticalLayout {
+        y: -root.sung;
+        animate y { duration: 350ms; easing: ease-out; }
+        width: 100%;
+        height: self.preferred-height;
+        spacing: root.size * 0.45;
+        for line[i] in Playback.lyrics: part := Rectangle {
+            property <bool> now: Playback.lyrics-line == i;
+            property <length> below: self.y - root.sung;
+            changed now => { if (self.now) { root.sung = self.y; } }
+            init => { if (self.now) { root.sung = self.y; } }
+            height: text.preferred-height;
+            text := Text {
+                width: 100%;
+                text: line == "" ? "♪" : line;
+                font-size: root.size;
+                font-weight: 700;
+                wrap: word-wrap;
+                color: part.now ? #ffffff : #ffffff99;
+                opacity: i >= Playback.lyrics-line && part.below + part.height <= root.height + 1px ? 1 : 0;
+                animate color, opacity { duration: 250ms; }
+            }
+        }
+    }
+}
+
 export component OverlayHeader inherits HorizontalLayout {
     in property <string> title;
     in property <string> subtitle;

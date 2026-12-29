@@ -16,6 +16,7 @@ import { LibraryPage } from "library.slint";
 import { Feel, Haptics, Look } from "look.slint";
 import { Mix, MixSong } from "mix.slint";
 import { Playback } from "playback.slint";
+import { ArtistSheet, People } from "people.slint";
 import { PlayerPage, Visualizer } from "player.slint";
 import { ListeningPage, Recap, StoryPage } from "recap.slint";
 import { SearchInput, SearchPage } from "search.slint";
@@ -26,7 +27,7 @@ import { Update, UpdatePage } from "update.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 
-export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Preferences, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Visualizer, Wishes }
+export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Visualizer, Wishes }
 
 enum Menu { none, format, quality }
 
@@ -284,6 +285,8 @@ export component App inherits Window {
     property <float> sheet-shown: Sheet.open ? 1 : 0;
     changed sheet-shown => { if (root.sheet-shown == 0) { Sheet.forget-place(); } }
     animate sheet-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
+    property <float> artists-shown: People.choosing ? 1 : 0;
+    animate artists-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
     property <float> jam-shown: JamState.open ? 1 : 0;
     animate jam-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
     // Above what plays.
@@ -387,6 +390,10 @@ export component App inherits Window {
             }
             if (back && Client.create) {
                 Client.create = false;
+                return accept;
+            }
+            if (back && People.choosing) {
+                People.choosing = false;
                 return accept;
             }
             if (back && Client.drawer) {
@@ -857,6 +864,15 @@ export component App inherits Window {
             height: 100%;
             phone: root.compact;
             shown: root.sheet-shown;
+            inset-bottom: root.bottom;
+        }
+        if root.artists-shown > 0: ArtistSheet {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            phone: root.compact;
+            shown: root.artists-shown;
             inset-bottom: root.bottom;
         }
         if root.menu-shown > 0: BottomMenu {

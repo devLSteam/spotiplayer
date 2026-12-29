@@ -528,6 +528,7 @@ impl Client {
         let addresses = |uris: Vec<&SpotifyUri>| -> Vec<String> {
             uris.into_iter().take(BATCH).map(|u| u.to_uri()).collect()
         };
+        // The rest is on pages of its own.
         let albums = addresses(artist.albums_current().collect());
         let singles = addresses(artist.singles_current().collect());
         let related = artist.related.iter().take(MAX_RELATED);
@@ -540,6 +541,25 @@ impl Client {
             related: self.in_order(&related).await.unwrap_or_default(),
             ..self.portrait(&uri, &artist)
         })
+    }
+
+    /// All albums or singles of an artist, the latest first.
+    pub async fn releases(&self, uri: &str, singles: bool) -> Result<Vec<Entry>> {
+        let artist = Artist::get(&self.session, &SpotifyUri::from_uri(uri)?).await?;
+        let uris: Vec<String> = match singles {
+            true => artist.singles_current().map(SpotifyUri::to_uri).collect(),
+            false => artist.albums_current().map(SpotifyUri::to_uri).collect(),
+        };
+        self.in_order(&uris).await
+    }
+
+    /// Where the pictures of artists, albums or podcasts are.
+    pub async fn pictures(&self, uris: &[String]) -> Result<HashMap<String, String>> {
+        let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
+        let entries = self.entries(&uris).await?.into_iter();
+        Ok(entries
+            .filter_map(|(uri, entry)| Some((uri, entry.cover_url?)))
+            .collect())
     }
 
     /// The name others see, for an account name.

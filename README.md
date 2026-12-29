@@ -56,7 +56,7 @@ cargo build --release                          # command line
 | `gui/` | The app, made with Slint |
 | `cli/` | The command line program |
 | `android/`, `linux/` | Packaging |
-| `docs/` | The website |
+| `docs/` | The website, <https://spotiplayer.pages.dev> |
 | `supabase/` | Tables and functions behind the account |
 | `tools/` | `metrics.html`: numbers for the developers |
 | `notes/` | How things work |

@@ -89,8 +89,11 @@ export struct Entry {
 export struct Shelf {
     title: string,
     // Cards, episodes or round.
+    // "grid" has all of them below each other.
     style: string,
     entries: [Entry],
+    // The page with all of it, if there is more.
+    all: string,
 }
 
 export struct Action {

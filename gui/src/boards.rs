@@ -13,13 +13,15 @@ use spotiplayer_core::people::{profile_of, Activity, Profile};
 
 use crate::covers::{self, EntryModel, Row};
 use crate::pages::{self, Shelves};
-use crate::{account, Action, App, Board, Controller, Icons};
+use crate::{account, drama, people, Action, App, Board, Controller, Icons};
 
 /// The pages made here have addresses, too.
 pub const FRIENDS: &str = "app:friends";
 const CREDITS: &str = "app:credits:";
 const FOLLOWERS: &str = "app:followers:";
 const FOLLOWING: &str = "app:following:";
+const ALBUMS: &str = "app:albums:";
+const SINGLES: &str = "app:singles:";
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -31,7 +33,6 @@ struct State {
     uri: String,
     shelves: Shelves,
     profile: Option<Profile>,
-    friends: Vec<Activity>,
     /// The categories of the search page were asked for.
     asked: bool,
 }
@@ -50,6 +51,11 @@ fn color([red, green, blue]: [u8; 3]) -> Color {
 
 pub fn credits_of(track: &str) -> String {
     format!("{CREDITS}{track}")
+}
+
+/// The page with all albums of an artist, or their singles.
+pub fn releases_of(artist: &str, singles: bool) -> String {
+    format!("{}{artist}", if singles { SINGLES } else { ALBUMS })
 }
 
 /// Whether this address is for a page of this kind.
@@ -160,6 +166,16 @@ pub fn load(c: &Rc<Controller>, app: &App, uri: &str, title: &str) {
         load!(DAY, |source| source.credits(&track), |_shared, app, all| {
             show_credits(app, all)
         });
+    } else if uri.starts_with(ALBUMS) || uri.starts_with(SINGLES) {
+        let singles = uri.starts_with(SINGLES);
+        board.set_title(if singles { "Singles and EPs" } else { "Albums" }.into());
+        board.set_note(title.into());
+        let artist = id(if singles { SINGLES } else { ALBUMS });
+        load!(
+            DAY,
+            |source| source.releases(&artist, singles),
+            |_shared, app, all| { show_releases(app, all) }
+        );
     } else if uri.starts_with(FOLLOWERS) || uri.starts_with(FOLLOWING) {
         let following = uri.starts_with(FOLLOWING);
         let title = if following { "Following" } else { "Followers" };
@@ -265,6 +281,15 @@ fn show_credits(app: &App, credits: Credits) {
         board(app).set_note(format!("{note}\nSource: {sources}").trim().into());
     }
     show_shelves(app, shelves);
+}
+
+fn show_releases(app: &App, releases: Vec<Entry>) {
+    let artist = board(app).get_note();
+    let rows = drama::noted(
+        pages::rows(releases, |entry| entry.kind.name().into()),
+        &artist,
+    );
+    show_shelves(app, vec![(String::new(), "grid", rows)]);
 }
 
 fn show_people(app: &App, people: Vec<Entry>) {
@@ -386,16 +411,7 @@ fn show_friends(app: &App, friends: Vec<Activity>) {
     };
     let rows = friends.iter().map(row).collect();
     show_shelves(app, vec![(String::new(), "rows", rows)]);
-    STATE.with_borrow_mut(|state| state.friends = friends);
-}
-
-/// What somebody on the friends page listens to.
-pub fn activity_of(uri: &str) -> Option<Activity> {
-    STATE.with_borrow(|state| {
-        let shown = state.uri == FRIENDS;
-        let mut friends = state.friends.iter();
-        friends.find(|friend| shown && friend.uri == uri).cloned()
-    })
+    people::keep_friends(friends);
 }
 
 /// One of the buttons of a profile.

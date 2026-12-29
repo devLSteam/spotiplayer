@@ -55,6 +55,16 @@ impl Source {
         ask!(self, client => client.artist(uri), Ok(demo::artist(uri)))
     }
 
+    /// All albums or singles of an artist.
+    pub async fn releases(&self, uri: &str, singles: bool) -> Result<Vec<Entry>> {
+        ask!(self, client => client.releases(uri, singles), Ok(demo::releases(uri, singles)))
+    }
+
+    /// Where the pictures of these are.
+    pub async fn pictures(&self, uris: &[String]) -> Result<HashMap<String, String>> {
+        ask!(self, client => client.pictures(uris), Ok(demo::pictures(uris)))
+    }
+
     /// The artist without their music.
     pub async fn about(&self, uri: &str) -> Result<ArtistPage> {
         ask!(self, client => client.about(uri), Ok(demo::artist(uri)))
