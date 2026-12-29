@@ -32,8 +32,8 @@ use crate::covers::{EntryModel, Row};
 use crate::platform::{NowPlaying, Remote};
 use crate::worker::Worker;
 use crate::{
-    account, canvas, connect, covers, drama, jam, library, mix, pages, platform, recap, tempo,
-    together, widgets, wishes, App, Controller, Playback,
+    account, canvas, connect, covers, drama, jam, library, mix, pages, party, platform, recap,
+    tempo, together, widgets, wishes, App, Controller, Playback,
 };
 
 pub use about::find_tempo;
@@ -180,6 +180,18 @@ pub fn show_tempo(app: &App) {
 pub fn cover_url() -> String {
     let url = with(|state| state.now.item.as_ref()?.cover_url.clone());
     url.flatten().unwrap_or_default()
+}
+
+/// What plays, where it is, what comes next and how much of that was queued.
+/// Nothing comes next if another device plays, as only that one knows.
+pub fn stage() -> Option<(Snapshot, u32, Vec<Item>, usize)> {
+    with(|state| {
+        let (next, queued) = match state.elsewhere {
+            None => (state.next.clone(), state.queued),
+            Some(_) => Default::default(),
+        };
+        (state.now.clone(), state.position_ms(), next, queued)
+    })
 }
 
 /// Where the song is.
@@ -679,6 +691,7 @@ pub fn details_changed(app: &App) {
 }
 
 pub fn tell_system() {
+    party::follow();
     with(|state| {
         let now = &state.now;
         if state.elsewhere.is_none() {
@@ -726,6 +739,7 @@ fn receive(app: &App, event: Event) {
             prepare_covers();
             show_queue(app);
             mix::follow();
+            party::follow();
             widgets::publish();
         }
         Event::Tempo(uri, bpm) => tempo::heard(app, uri, bpm),

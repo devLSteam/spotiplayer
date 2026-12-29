@@ -9,6 +9,7 @@ import { Desk, DeskPage, PairPage } from "desk.slint";
 import { Away, DownloadList, DownloadsPage } from "downloads.slint";
 import { CreateSheet, Drawer, Prompt, PromptPage } from "drawer.slint";
 import { Avatar, RecentPage } from "entries.slint";
+import { Frame, Grip, Tray } from "frame.slint";
 import { HomePage } from "home.slint";
 import { JamBar, JamPage, JamSheet, JamState } from "jam.slint";
 import { LibraryPage } from "library.slint";
@@ -18,14 +19,14 @@ import { Playback } from "playback.slint";
 import { PlayerPage, Visualizer } from "player.slint";
 import { ListeningPage, Recap, StoryPage } from "recap.slint";
 import { SearchInput, SearchPage } from "search.slint";
-import { SettingsPage } from "settings.slint";
+import { Preferences, SettingsPage } from "settings.slint";
 import { ActionSheet, Icons, Sheet } from "sheet.slint";
 import { Studio } from "studio.slint";
 import { Update, UpdatePage } from "update.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 
-export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Update, Visualizer, Wishes }
+export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, Playback, Preferences, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Visualizer, Wishes }
 
 enum Menu { none, format, quality }
 
@@ -266,6 +267,9 @@ export component App inherits Window {
     property <bool> compact: root.width < 760px || root.height < 480px;
     // The library makes room for the player if both do not fit.
     property <bool> aside: !root.compact && Playback.open && !root.full;
+    // The page keeps enough room, whatever was chosen in a larger window.
+    property <length> library-most: root.width - (root.aside ? 780px : 420px);
+    property <length> library-width: Frame.library == 0px ? (root.width < 1000px ? 260px : 320px) : clamp(Frame.library, 220px, max(220px, root.library-most));
     // The player on the whole screen. Phones always have it like that.
     property <bool> full: Playback.full && root.folder-is-path;
     // What the menu at the bottom of phones offers.
@@ -328,6 +332,10 @@ export component App inherits Window {
                 Playback.toggle-full();
                 return accept;
             }
+            if (event.modifiers.control && event.text == "q" && root.folder-is-path) {
+                Frame.quit();
+                return accept;
+            }
             // Both need the window behind it.
             if (root.full && event.modifiers.control && (event.text == "m" || event.text == "f" || event.text == "k")) { Playback.toggle-full(); }
             if (((event.text == Key.Back || event.text == Key.Escape) && Playback.mini) || (event.modifiers.control && event.text == "m" && root.folder-is-path)) {
@@ -362,7 +370,7 @@ export component App inherits Window {
                 return accept;
             }
             if (back && JamState.open && !Prompt.open) {
-                if (JamState.running && JamState.page != JamPage.main) {
+                if ((JamState.running || JamState.voting) && JamState.page != JamPage.main) {
                     JamState.page = JamState.page == JamPage.code ? JamPage.invite : JamPage.main;
                 } else {
                     JamState.open = false;
@@ -489,17 +497,31 @@ export component App inherits Window {
                 padding-right: root.compact ? 0px : 8px;
                 spacing: Theme.gap;
                 if !root.compact && !(root.aside && root.width < 1100px): Rectangle {
-                    width: root.width < 1000px ? 260px : 320px;
-                    border-radius: 8px;
-                    background: Theme.background;
-                    clip: true;
-                    LibraryPage {
+                    width: root.library-width;
+                    Rectangle {
                         width: 100%;
                         height: 100%;
-                        beside: true;
-                        busy: root.busy || root.failed-total > 0;
-                        summary: root.summary;
-                        downloads => { Client.visit(Page.downloads); }
+                        border-radius: 8px;
+                        background: Theme.background;
+                        clip: true;
+                        LibraryPage {
+                            width: 100%;
+                            height: 100%;
+                            beside: true;
+                            busy: root.busy || root.failed-total > 0;
+                            summary: root.summary;
+                            downloads => { Client.visit(Page.downloads); }
+                        }
+                    }
+                    Grip {
+                        x: parent.width;
+                        height: 100%;
+                        now: root.library-width;
+                        least: 220px;
+                        most: root.library-most;
+                        moved(width) => { Frame.library = width; }
+                        chosen => { Frame.library-chosen(); }
+                        reset => { Frame.library = 0px; Frame.library-chosen(); }
                     }
                 }
                 Rectangle {
@@ -653,6 +675,7 @@ export component App inherits Window {
                             pattern-hint: root.pattern-hint;
                             log: root.log;
                             version: root.version;
+                            back => { Client.back(); }
                             login => { root.login(); }
                             logout => { root.logout(); }
                             stop => { root.stop(); }

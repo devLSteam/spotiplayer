@@ -32,6 +32,7 @@ mod demo;
 mod desk;
 mod diary;
 mod drama;
+mod frame;
 mod jam;
 pub mod library;
 mod look;
@@ -40,6 +41,7 @@ mod menu;
 mod mini;
 mod mix;
 mod pages;
+mod party;
 mod platform;
 mod playback;
 mod private;
@@ -129,6 +131,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         recap::connect(&app, &controller);
         studio::connect(&app, &controller);
         desk::connect(&app, &controller);
+        frame::connect(&app, &controller);
+        party::connect(&app, &controller);
         visualizer::connect(&app, &controller);
         mini::connect(&app);
         menu::connect(&app, &controller);
@@ -174,7 +178,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
         playback.invoke_set_volume(playback.get_volume());
     }
 
+    #[cfg(target_os = "android")]
     app.run()?;
+    #[cfg(not(target_os = "android"))]
+    platform::run(&app)?;
     controller.stop();
     library::save();
     {

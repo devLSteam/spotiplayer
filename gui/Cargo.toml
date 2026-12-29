@@ -52,6 +52,7 @@ slint = { version = "1.19", default-features = false, features = [
     "accessibility",
     "backend-winit",
     "renderer-software",
+    "system-tray",
     # Only 1.19 is sure to have this version of its window library.
     "unstable-winit-030",
 ] }

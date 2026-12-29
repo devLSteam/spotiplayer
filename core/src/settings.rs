@@ -44,6 +44,10 @@ pub struct Settings {
     pub welcomed: bool,
     /// Other devices of the user may work this one.
     pub remote: bool,
+    /// Closing the window of a computer does not end the app.
+    pub stays: bool,
+    /// How wide the library beside the pages is; 0 for the usual width.
+    pub library_width: u32,
     /// The family of the font; empty for the usual one.
     pub font: String,
     /// The color of buttons, like #1ed760; empty for the usual one.
@@ -102,6 +106,8 @@ impl Default for Settings {
             volume: 1.0,
             welcomed: false,
             remote: false,
+            stays: true,
+            library_width: 0,
             font: String::new(),
             accent: String::new(),
             icon: String::new(),
@@ -171,6 +177,8 @@ mod tests {
             volume: 0.5,
             welcomed: true,
             remote: true,
+            stays: false,
+            library_width: 400,
             font: "Some Font".into(),
             accent: "#4c9dff".into(),
             icon: "night".into(),

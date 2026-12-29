@@ -18,7 +18,9 @@ use spotiplayer_core::uri::{normalize_uri, LIKED_SONGS};
 use spotiplayer_player::{Context, Item};
 
 use crate::covers::{EntryModel, Row};
-use crate::{account, boards, covers, library, playback, App, Client, Controller, Page, Shelf};
+use crate::{
+    account, boards, covers, library, playback, App, Client, Controller, Page, Preferences, Shelf,
+};
 
 pub use artist::shown_artist;
 pub use callbacks::connect;
@@ -214,6 +216,13 @@ fn push(place: Place) {
 }
 
 fn back(c: &Rc<Controller>, app: &App) {
+    // Settings have parts, and a search.
+    let preferences = app.global::<Preferences>();
+    let inside = preferences.get_searching() || preferences.get_part() > 0;
+    if inside && with(|pages| pages.way.last() == Some(&Place::Settings)) {
+        preferences.invoke_leave();
+        return;
+    }
     let place = with(|pages| {
         pages.way.pop();
         // Lists may be gone by now.

@@ -864,3 +864,6 @@ pub fn save_picture(jpeg: &[u8], name: &str) -> std::result::Result<String, Stri
         Ok(env.get_string(&JString::from(place))?.into())
     })
 }
+
+/// Closed windows are a matter of computers.
+pub fn set_stays(_on: bool) {}

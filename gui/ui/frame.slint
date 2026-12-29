@@ -1,0 +1,66 @@
+// The window itself, and its icon next to the clock. Set from Rust.
+
+import { Theme } from "theme.slint";
+
+export global Frame {
+    // How wide the library beside the pages was made; 0 for the usual width.
+    in-out property <length> library;
+    // Closing the window does not end the app.
+    in property <bool> stays;
+    callback library-chosen();
+    callback toggle-stays();
+    callback quit();
+}
+
+// Lies in the gap at the right of something and makes that wider.
+export component Grip inherits Rectangle {
+    in property <length> now;
+    in property <length> least;
+    in property <length> most;
+    callback moved(length);
+    callback chosen();
+    // The usual width again.
+    callback reset();
+    width: Theme.gap;
+    Rectangle {
+        width: 2px;
+        height: 100%;
+        border-radius: 1px;
+        background: touch.pressed ? Theme.text : touch.has-hover ? Theme.muted : transparent;
+        animate background { duration: Theme.fade; }
+    }
+    touch := TouchArea {
+        mouse-cursor: ew-resize;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) { root.chosen(); }
+        }
+        // It moves along, so this is always about the last place.
+        moved => { root.moved(clamp(root.now + self.mouse-x - self.pressed-x, root.least, max(root.least, root.most))); }
+        double-clicked => { root.reset(); }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <bool> active;
+    in property <bool> playing;
+    // Next to the pointer.
+    in property <string> what: "spotiplayer";
+    callback open();
+    callback toggle();
+    callback next();
+    callback previous();
+    callback quit();
+    icon: @image-url("icons/app.svg");
+    title: "spotiplayer";
+    tooltip: root.what;
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Open spotiplayer"; activated => { root.open(); } }
+        MenuSeparator { }
+        MenuItem { title: root.playing ? "Pause" : "Play"; enabled: root.active; activated => { root.toggle(); } }
+        MenuItem { title: "Next"; enabled: root.active; activated => { root.next(); } }
+        MenuItem { title: "Previous"; enabled: root.active; activated => { root.previous(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

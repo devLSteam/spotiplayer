@@ -17,6 +17,7 @@ mod links;
 mod mpris;
 #[cfg(windows)]
 mod smtc;
+mod tray;
 mod video;
 
 /// Folders are paths the user may also type in.
@@ -63,8 +64,11 @@ pub fn open_audio(chosen: Option<&Path>, file: &str) -> std::io::Result<std::fs:
 /// To the thread that talks to the system.
 static PLAYER: OnceLock<mpsc::Sender<Option<super::NowPlaying>>> = OnceLock::new();
 
+pub use tray::{run, set_stays};
+
 /// Shows what is playing in the media controls of the system.
 pub fn set_playback(now: Option<super::NowPlaying>) {
+    tray::show(now.as_ref());
     let Some(player) = PLAYER.get() else { return };
     #[cfg(windows)]
     smtc::attach(window_handle);
@@ -74,6 +78,7 @@ pub fn set_playback(now: Option<super::NowPlaying>) {
 
 /// Runs what media keys and the controls of the system ask for.
 pub fn on_player_command(run: fn(super::Remote)) {
+    tray::on_command(run);
     let (player, states) = mpsc::channel();
     if PLAYER.set(player).is_err() {
         return;
@@ -108,6 +113,12 @@ fn with_window<T>(run: impl FnOnce(&winit::window::Window) -> T) -> Option<T> {
 
 /// Brings the window to the front.
 fn raise() {
+    // It may have been closed.
+    if let Some(app) = APP.get().and_then(slint::Weak::upgrade) {
+        if let Err(e) = app.show() {
+            log::warn!("cannot show the window: {e}");
+        }
+    }
     with_window(|window| {
         window.set_minimized(false);
         window.focus_window();

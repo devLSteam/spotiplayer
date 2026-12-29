@@ -24,6 +24,7 @@ mod http;
 pub mod jam;
 mod lyrics;
 pub mod naming;
+pub mod party;
 pub mod people;
 mod pins;
 pub mod playlist;

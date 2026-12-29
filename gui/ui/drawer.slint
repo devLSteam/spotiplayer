@@ -2,6 +2,7 @@
 
 import { Client } from "client.slint";
 import { Desk } from "desk.slint";
+import { Frame } from "frame.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
 import { Sheet } from "sheet.slint";
 import { Floating, Icon, Label, Pill, Theme } from "theme.slint";
@@ -98,6 +99,7 @@ export component Drawer inherits Rectangle {
                 DrawerRow { icon: @image-url("icons/circle-arrow-down.svg"); text: "Downloads"; clicked => { Client.drawer = false; root.downloads(); } }
                 DrawerRow { icon: @image-url("icons/refresh-cw.svg"); text: root.checking || Client.syncing ? "Checking…" : "Check for new tracks"; clicked => { Client.drawer = false; root.check-new(); } }
                 DrawerRow { icon: @image-url("icons/settings.svg"); text: "Settings"; clicked => { Client.drawer = false; root.settings(); } }
+                if Frame.stays: DrawerRow { icon: @image-url("icons/log-out.svg"); text: "Quit"; clicked => { Frame.quit(); } }
             }
         }
     }

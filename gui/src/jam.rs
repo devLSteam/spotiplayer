@@ -19,8 +19,8 @@ use crate::menu::{Menu, Target};
 use crate::source::{Request, Source};
 use crate::worker::Handle;
 use crate::{
-    account, connect, demo, pages, platform, playback, sharing, together, App, Controller, Icons,
-    JamPage, JamState, Playback, Sheet,
+    account, connect, demo, pages, party, platform, playback, sharing, together, App, Controller,
+    Icons, JamPage, JamState, Playback, Sheet,
 };
 
 /// The Jam this account is in. Buttons outside of the app ask for it, too.
@@ -276,6 +276,7 @@ pub fn signed_in(c: &Rc<Controller>, app: &App) {
 
 /// After signing out.
 pub fn forget(app: &App) {
+    party::end(app);
     set(app, None);
 }
 
@@ -477,7 +478,7 @@ fn add_names(app: &App, named: &[Member]) {
 }
 
 /// As black squares on white, with the empty border that readers need.
-fn code(link: &str) -> Option<Image> {
+pub fn code(link: &str) -> Option<Image> {
     const BORDER: usize = 4;
     const SCALE: usize = 8;
     let code = QrCode::with_error_correction_level(link, EcLevel::M).ok()?;

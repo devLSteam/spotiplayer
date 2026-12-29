@@ -37,5 +37,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    // build.sh puts the Rust library into src/main/jniLibs.
+    // build.sh puts the Rust library into src/main/jniLibs. Compressed, the app
+    // is half as large to download.
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
 }

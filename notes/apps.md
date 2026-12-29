@@ -13,6 +13,10 @@ runs. *Open Spotify links here* in the settings makes it the app for `spotify:`
 links and gives them back when turned off. Media keys and the controls of the
 system work through MPRIS on Linux and SMTC on Windows.
 
+Closing the window leaves the app running with an icon next to the clock, or as a
+minimized window where the desktop has no such place. *Quit* in the menu of the icon
+or Ctrl+Q ends it. *Keep running when closed* in the settings turns this off.
+
 `linux/build-appimage.sh` packs it into a single AppImage for Linux.
 
 `spotiplayer-app --demo` runs the app with made-up music and without an
@@ -68,6 +72,12 @@ devices* in the menu for devices, *Let others play along* on the one that plays,
 and join it on the others. The devices talk on port 47831 (TCP and UDP) and only
 while this is on. If one is heard too late, such as with headphones on Bluetooth,
 the same menu moves it in steps of 10 ms.
+
+*Let guests vote* in the Jam shows a code. Whoever scans it in the same Wi-Fi gets a page
+from the app itself (`core/src/party.rs`, port 47832 or a free one), votes on what
+comes next and suggests songs. The address has a part that cannot be guessed, one
+device has one vote for each song, and nothing is open unless the voting is on.
+Spotify is asked for at most one search a second, and answers are kept.
 
 For Android Auto, allow *Unknown sources* in its developer settings, as the app is
 not from the Play Store. If the app was closed, the car may ask to open it on the

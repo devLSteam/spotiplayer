@@ -351,23 +351,67 @@ component DeskPicture inherits Rectangle {
     }
 }
 
-// Something goes from one device to the other.
-component WayPicture inherits Rectangle {
-    in property <image> what;
-    in property <bool> both;
-    property <float> way: mod(animation-tick(), 2000ms) / 2000ms;
-    property <float> there: root.both ? 0.5 - 0.5 * cos(root.way * 360deg) : root.way;
-    Icon { x: 16px; source: @image-url("icons/smartphone.svg"); tint: Theme.text; width: 72px; height: 72px; }
-    Icon { x: root.width - 104px; source: @image-url("icons/monitor.svg"); tint: Theme.text; width: 88px; height: 88px; }
-    Rectangle {
-        x: 86px + (root.width - 86px - 104px - self.width) * root.there;
-        width: 36px;
-        height: 36px;
-        border-radius: 18px;
-        background: Theme.accent;
-        opacity: root.both ? 1 : min(1, 6 * min(root.way, 1 - root.way));
-        Icon { source: root.what; tint: #000000; width: 20px; height: 20px; }
+// Songs are loaded one after the other.
+component LoadPicture inherits Rectangle {
+    // How many are there, with the part of the next one.
+    property <float> loaded: min(3, mod(animation-tick(), 5000ms) / 1200ms);
+    for tint[i] in [#e8658f, #f2a53c, #6d8cf5]: Rectangle {
+        property <float> part: clamp(root.loaded - i, 0, 1);
+        y: 22px + i * 54px;
+        width: 100%;
+        height: 48px;
+        border-radius: 8px;
+        background: #00000059;
+        Rectangle { x: 6px; width: 36px; height: 36px; border-radius: 4px; background: tint; }
+        Rectangle { x: 54px; y: 14px; width: 120px - i * 22px; height: 7px; border-radius: 3.5px; background: #ffffff; }
+        Rectangle {
+            x: 54px;
+            y: 29px;
+            width: 160px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffff33;
+            Rectangle { x: 0; width: parent.width * part; border-radius: 2px; background: Theme.accent; }
+        }
+        Icon { x: parent.width - 36px; source: @image-url("icons/circle-check.svg"); tint: Theme.accent; width: 22px; height: 22px; opacity: part == 1 ? 1 : 0; animate opacity { duration: 200ms; } }
     }
+}
+
+// What both devices show, as large as they are.
+component SameScreen inherits Rectangle {
+    in property <length> cover;
+    in property <color> tint;
+    border-radius: 10px;
+    border-width: 3px;
+    border-color: #ffffff;
+    background: #121212;
+    VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle { width: root.cover; height: root.cover; border-radius: 6px; background: root.tint; animate background { duration: 400ms; } }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.cover;
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffff40;
+                Rectangle { x: 0; width: 60%; border-radius: 2px; background: #ffffff; }
+            }
+        }
+    }
+}
+
+component SamePicture inherits Rectangle {
+    property <int> song: floor(mod(animation-tick(), 7500ms) / 2500ms);
+    property <color> tint: root.song == 0 ? #6d8cf5 : root.song == 1 ? #f2a53c : #e8658f;
+    SameScreen { x: 24px; y: 26px; width: 190px; height: 124px; cover: 70px; tint: root.tint; }
+    Rectangle { x: 109px; y: 150px; width: 20px; height: 14px; background: #ffffff; }
+    Rectangle { x: 84px; y: 162px; width: 70px; height: 5px; border-radius: 2.5px; background: #ffffff; }
+    SameScreen { x: 186px; y: 62px; width: 70px; height: 116px; cover: 44px; tint: root.tint; }
 }
 
 component DaysPicture inherits Rectangle {
@@ -417,8 +461,8 @@ component Tour inherits Rectangle {
             background: [#123d24, #12304d, #43213a, #4a3512][root.page];
             animate background { duration: 300ms; }
             if root.page == 0: DeskPicture { width: 280px; }
-            if root.page == 1: WayPicture { width: 280px; what: @image-url("icons/download.svg"); }
-            if root.page == 2: WayPicture { width: 280px; both: true; what: @image-url("icons/refresh-cw.svg"); }
+            if root.page == 1: LoadPicture { width: 260px; }
+            if root.page == 2: SamePicture { width: 280px; }
             if root.page == 3: DaysPicture { }
         }
         VerticalLayout {

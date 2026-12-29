@@ -15,7 +15,7 @@ use super::{
     share, show, show_open, show_recent, shown_list, signed_in, with, Pages, Place, PAGES,
 };
 use crate::covers::EntryModel;
-use crate::{account, boards, covers, library, App, Client, Controller, Page, Prompt};
+use crate::{account, boards, covers, library, App, Client, Controller, Page, Preferences, Prompt};
 
 pub fn connect(app: &App, c: &Rc<Controller>) {
     let pages = Pages {
@@ -86,6 +86,13 @@ fn connect_ways(app: &App, c: &Rc<Controller>) {
     on!(client.on_menu, c, |c, app, entry| crate::menu::entry_menu(
         &app, &entry
     ));
+    app.global::<Preferences>().on_matches(|name, words| {
+        let name = name.to_lowercase();
+        words
+            .to_lowercase()
+            .split_whitespace()
+            .all(|word| name.contains(word))
+    });
     on!(client.on_back, c, |c, app| back(&c, &app));
     on!(client.on_visit, c, |c, app, page| {
         let place = match page {

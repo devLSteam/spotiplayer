@@ -4,7 +4,7 @@ import { Playback } from "playback.slint";
 import { NowRow, QueueRows } from "queue.slint";
 import { Entry } from "types.slint";
 
-export enum JamPage { main, invite, code, settings }
+export enum JamPage { main, invite, code, settings, vote }
 
 // Listening together. Set from Rust.
 export global JamState {
@@ -29,6 +29,17 @@ export global JamState {
     in property <bool> can-share;
     // Links to Jams open elsewhere so far.
     in property <bool> offer-links;
+    // Guests vote in their browser on what comes next.
+    in property <bool> voting;
+    in property <string> vote-link;
+    in property <image> vote-code;
+    // How many are there.
+    in property <int> vote-guests;
+    in property <bool> guests-suggest;
+    callback vote();
+    callback end-vote();
+    callback share-vote();
+    callback toggle-suggest();
     callback start();
     callback join();
     callback end();
@@ -122,10 +133,11 @@ component Head inherits Rectangle {
 }
 
 component Code inherits Rectangle {
+    in property <image> code: JamState.code;
     border-radius: 8px;
     background: #ffffff;
     clip: true;
-    Image { width: 100%; height: 100%; source: JamState.code; image-fit: contain; accessible-role: image; accessible-label: "QR code"; }
+    Image { width: 100%; height: 100%; source: root.code; image-fit: contain; accessible-role: image; accessible-label: "QR code"; }
 }
 
 component Main inherits Rectangle {
@@ -272,6 +284,39 @@ component Invite inherits Rectangle {
         accessible-action-default => { JamState.page = JamPage.code; }
         TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); JamState.page = JamPage.code; } }
     }
+    if JamState.own: Wide { x: 16px; y: 304px; width: parent.width - 32px; text: "Let guests vote"; icon: @image-url("icons/check-badge.svg"); clicked => { JamState.vote(); } }
+}
+
+// What guests scan. They need no app and no account.
+component Vote inherits Rectangle {
+    property <length> code-size: min(root.width - 96px, 260px);
+    Head { text: "Let guests vote"; back => { JamState.page = JamPage.main; } }
+    Code { y: 64px; width: root.code-size; height: self.width; code: JamState.vote-code; }
+    Label {
+        y: 64px + root.code-size + 12px;
+        width: 100%;
+        height: 24px;
+        text: JamState.vote-guests == 0 ? "Guests scan this in your Wi-Fi" : JamState.vote-guests == 1 ? "1 guest" : JamState.vote-guests + " guests";
+        color: Theme.muted;
+        horizontal-alignment: center;
+    }
+    VerticalLayout {
+        x: 16px;
+        y: 64px + root.code-size + 44px;
+        width: parent.width - 32px;
+        spacing: 12px;
+        alignment: start;
+        Toggle { text: "Guests can suggest songs"; checked: JamState.guests-suggest; toggled => { JamState.toggle-suggest(); } }
+        Wide { text: JamState.can-share ? "Share link" : "Copy link"; icon: JamState.can-share ? @image-url("icons/share-2.svg") : @image-url("icons/link.svg"); clicked => { JamState.share-vote(); } }
+        Rectangle {
+            height: 40px;
+            accessible-role: button;
+            accessible-label: over.text;
+            accessible-action-default => { JamState.end-vote(); }
+            over := Label { text: "End the voting"; color: Theme.error; font-weight: 700; horizontal-alignment: center; overflow: clip; opacity: over-touch.pressed ? 0.6 : 1; }
+            over-touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.drop); JamState.end-vote(); } }
+        }
+    }
 }
 
 component Settings inherits Rectangle {
@@ -327,8 +372,9 @@ component Begin inherits Rectangle {
     Label { x: 16px; y: 40px; width: parent.width - 32px; height: 24px; text: JamState.busy ? "One moment…" : "Listen together"; color: Theme.muted; }
     Wide { x: 16px; y: 84px; width: parent.width - 32px; green: true; text: "Start a Jam"; icon: @image-url("icons/people.svg"); clicked => { JamState.start(); } }
     Wide { x: 16px; y: 144px; width: parent.width - 32px; text: "Join with a link"; icon: @image-url("icons/link.svg"); clicked => { JamState.join(); } }
+    Wide { x: 16px; y: 204px; width: parent.width - 32px; text: "Let guests vote"; icon: @image-url("icons/check-badge.svg"); clicked => { JamState.vote(); } }
     Rectangle {
-        y: 204px;
+        y: 264px;
         width: other.preferred-width + 32px;
         height: 48px;
         accessible-role: button;
@@ -345,15 +391,17 @@ export component JamSheet inherits Rectangle {
     in property <float> shown;
     in property <length> inset-top;
     in property <length> inset-bottom;
-    property <JamPage> page: JamState.running ? JamState.page : JamPage.main;
+    property <bool> voting: JamState.page == JamPage.vote && JamState.voting;
+    property <JamPage> page: JamState.running || root.voting ? JamState.page : JamPage.main;
     property <length> below: root.phone ? root.inset-bottom : 0px;
     property <length> most: root.phone ? root.height - root.inset-top - 24px : min(root.height - 48px, 680px);
-    property <length> body-height: !JamState.running ? 268px
-        : root.page == JamPage.invite ? 308px
+    property <length> body-height: root.voting ? min(body.width - 96px, 260px) + 64px + 44px + 176px
+        : !JamState.running ? 328px
+        : root.page == JamPage.invite ? (JamState.own ? 372px : 308px)
         : root.page == JamPage.code ? 420px
         : root.page == JamPage.settings ? (JamState.own ? 216px : 112px) + JamState.members.length * 64px
         : 10000px;
-    property <bool> at-top: !JamState.running ? true
+    property <bool> at-top: !JamState.running || root.voting ? true
         : root.page == JamPage.main ? main.at-top
         : root.page == JamPage.settings ? settings.at-top : true;
     background: #000000.with-alpha(0.65 * root.shown);
@@ -385,7 +433,8 @@ export component JamSheet inherits Rectangle {
                 height: parent.height - 24px;
                 clip: !root.phone;
                 border-radius: 16px;
-                if !JamState.running: Begin { width: 100%; height: 100%; }
+                if root.voting: Vote { width: 100%; height: 100%; }
+                if !JamState.running && !root.voting: Begin { width: 100%; height: 100%; }
                 // Always there, as pulling depends on where they are.
                 main := Main {
                     width: 100%;

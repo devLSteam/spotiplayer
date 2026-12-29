@@ -5,25 +5,58 @@ import { Backup, Client, Sound, Wishes } from "client.slint";
 import { FormatChips, QualityChips } from "rows.slint";
 import { Feel, Haptics, Look } from "look.slint";
 import { Visualizer } from "player.slint";
+import { Frame } from "frame.slint";
 import { Update } from "update.slint";
 import { AboutSlint } from "std-widgets.slint";
-import { Field, Icon, Label, PageScroll, Pill, RoundButton, Slider, Theme, Toggle } from "theme.slint";
+import { Field, Icon, Label, PageScroll, Pill, Reveal, RoundButton, Slider, Theme, Toggle } from "theme.slint";
+import { SearchInput } from "search.slint";
 
-component Heading inherits Label {
-    font-size: 28px;
-    font-weight: 900;
+export global Preferences {
+    // Which part is open, from 1; 0 shows all of them.
+    in-out property <int> part;
+    in-out property <bool> searching;
+    in-out property <string> words;
+    pure callback matches(string, string) -> bool;
+    // Out of the search, or else to the overview.
+    public function leave() {
+        if (!self.searching) { self.part = 0; }
+        self.searching = false;
+        self.words = "";
+    }
+    public function show(part: int) { self.leave(); self.part = part; }
 }
 
-component Section inherits Rectangle {
+struct Part { name: string, about: string, icon: image }
+// What a search finds. 1 is only there on phones, 2 only on computers.
+struct Found { name: string, part: int, where: int }
+
+component Section inherits VerticalLayout {
     in property <string> title;
-    background: Theme.card;
-    border-radius: 8px;
+    spacing: 12px;
+    if root.title != "": Label { text: root.title; font-size: 16px; font-weight: 700; }
+    @children
+}
+
+component PartRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> about;
+    callback clicked();
+    height: root.about == "" ? 56px : 76px;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Rectangle { x: -12px; width: parent.width + 24px; height: 100%; border-radius: 8px; background: touch.pressed || touch.has-hover ? #ffffff12 : transparent; }
+    Icon { x: 0; source: root.icon; tint: Theme.text; width: 26px; height: 26px; }
     VerticalLayout {
-        padding: 20px;
-        spacing: 12px;
-        Label { text: root.title; font-size: 16px; font-weight: 700; }
-        @children
+        x: 44px;
+        width: parent.width - 44px;
+        alignment: center;
+        spacing: 4px;
+        Label { text: root.name; font-size: 16px; }
+        if root.about != "": Label { text: root.about; color: Theme.muted; font-size: 13px; }
     }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
 
 component FontRow inherits Rectangle {
@@ -62,7 +95,7 @@ component QualityPills inherits VerticalLayout {
     }
 }
 
-export component SettingsPage inherits PageScroll {
+export component SettingsPage inherits Rectangle {
     in property <length> inset-top;
     in property <length> inset-bottom;
     in property <bool> compact;
@@ -86,7 +119,6 @@ export component SettingsPage inherits PageScroll {
     in property <string> log;
     in property <string> version;
     private property <bool> show-log;
-    private property <bool> show-equalizer;
     callback login();
     callback logout();
     callback stop();
@@ -104,350 +136,500 @@ export component SettingsPage inherits PageScroll {
     callback wifi-only-toggled();
     callback pattern-edited(string);
 
-    content-width: self.visible-width;
-    VerticalLayout {
-        width: root.visible-width;
-        // Rows are not too far from their buttons.
-        padding: root.compact ? 16px : max(32px, (root.visible-width - 800px) / 2);
-        padding-top: (root.compact ? 16px : 32px) + root.inset-top;
-        padding-bottom: (root.compact ? 16px : 32px) + root.inset-bottom;
-        spacing: 16px;
-        alignment: start;
-        Heading { text: "Settings"; }
-        Section {
-            title: "Spotify";
-            Label {
-                text: root.signing-in ? "Continue in your browser…"
-                    : root.signed-in ? "Signed in"
-                    : "Not signed in";
-                color: Theme.muted;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
+    callback back();
+    private property <[Part]> parts: [
+        { name: "Account", about: "Spotify • spotiplayer", icon: @image-url("icons/user.svg") },
+        { name: "Playback", about: "Crossfade • Equalizer", icon: @image-url("icons/volume-2.svg") },
+        { name: "Audio quality", about: root.folder-is-path ? "Streaming" : "Wi-Fi • Mobile data", icon: @image-url("icons/audio-lines.svg") },
+        { name: "Downloads", about: "Folder • Format • File names", icon: @image-url("icons/circle-arrow-down.svg") },
+        { name: "Appearance", about: "Color • App icon • Font", icon: @image-url("icons/image.svg") },
+        { name: "Content and display", about: "Lyrics • Canvas • Podcasts", icon: @image-url("icons/music.svg") },
+        { name: "This device", about: root.folder-is-path ? "Window • Links" : "Haptics • Frame rate • Links", icon: root.folder-is-path ? @image-url("icons/monitor.svg") : @image-url("icons/smartphone.svg") },
+        { name: "Storage and backup", about: "Cache • Save • Restore", icon: @image-url("icons/history.svg") },
+        { name: "About", about: "Version • Log", icon: @image-url("icons/info.svg") },
+    ];
+    private property <[Found]> all: [
+        { name: "Log out of Spotify", part: 1 },
+        { name: "spotiplayer account", part: 1 },
+        { name: "Sync", part: 1 },
+        { name: "Crossfade", part: 2 },
+        { name: "Equalizer", part: 2 },
+        { name: "Same volume for all songs", part: 2 },
+        { name: "Quality on Wi-Fi", part: 3, where: 1 },
+        { name: "Quality on mobile data", part: 3, where: 1 },
+        { name: "Streaming quality", part: 3, where: 2 },
+        { name: "Download folder", part: 4 },
+        { name: "Download format", part: 4 },
+        { name: "Download quality", part: 4 },
+        { name: "Tracks per list", part: 4 },
+        { name: "Folders and file names", part: 4 },
+        { name: "Tags and cover", part: 4 },
+        { name: "Lyrics in downloads", part: 4 },
+        { name: "Skip existing tracks", part: 4 },
+        { name: "Playlist file", part: 4 },
+        { name: "Pause between tracks", part: 4 },
+        { name: "Notify when finished", part: 4 },
+        { name: "Download on Wi-Fi only", part: 4, where: 1 },
+        { name: "Color", part: 5 },
+        { name: "App icon", part: 5 },
+        { name: "Font", part: 5 },
+        { name: "Spicy lyrics", part: 6 },
+        { name: "Canvas", part: 6 },
+        { name: "Visualizer", part: 6 },
+        { name: "Hide podcasts", part: 6 },
+        { name: "Never played", part: 6 },
+        { name: "Haptic feedback", part: 7, where: 1 },
+        { name: "Frame rate", part: 7, where: 1 },
+        { name: "Keep running when closed", part: 7, where: 2 },
+        { name: "Open Spotify links here", part: 7 },
+        { name: "Cache", part: 8 },
+        { name: "Backup", part: 8 },
+        { name: "Restore", part: 8 },
+        { name: "Version", part: 9 },
+        { name: "Log", part: 9 },
+    ];
+    private property <length> bar: root.inset-top + 56px;
+    init => { Preferences.show(0); }
+    clip: true;
+
+    Reveal {
+        width: 100%;
+        height: 100%;
+        key: Preferences.part;
+        from-x: 32px;
+        scroll := PageScroll {
+            property <int> part: Preferences.part;
+            changed part => { self.content-y = 0; }
+            y: root.bar;
+            width: 100%;
+            height: parent.height - root.bar;
+            content-width: self.visible-width;
+            VerticalLayout {
+                width: scroll.visible-width;
+                // Rows are not too far from their buttons.
+                padding: root.compact ? 16px : max(32px, (scroll.visible-width - 640px) / 2);
+                padding-top: Preferences.part == 0 ? 8px : 20px;
+                padding-bottom: (root.compact ? 16px : 32px) + root.inset-bottom;
                 alignment: start;
-                if root.signing-in: Pill {
-                    text: "Cancel";
-                    clicked => { root.stop(); }
-                }
-                if !root.signing-in && root.signed-in: Pill {
-                    text: "Log out";
-                    icon: @image-url("icons/log-out.svg");
-                    has-icon: true;
-                    enabled: !root.busy;
-                    clicked => { root.logout(); }
-                }
-                if !root.signing-in && !root.signed-in: Pill {
-                    text: "Log in";
-                    icon: @image-url("icons/log-in.svg");
-                    has-icon: true;
-                    primary: true;
-                    clicked => { root.login(); }
-                }
-            }
-        }
-        Section {
-            title: "spotiplayer account";
-            if Cloud.signed-in && Cloud.recovery-code != "": RecoveryCode { }
-            if Cloud.signed-in && Cloud.recovery-code == "": AccountRows { }
-            if !Cloud.signed-in: HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Pill { text: "Sign up"; primary: true; clicked => { Cloud.begin(true); } }
-                Pill { text: "Log in"; clicked => { Cloud.begin(false); } }
-            }
-        }
-        Section {
-            title: "Playback";
-            Label { text: root.folder-is-path ? "Quality" : "Quality on Wi-Fi"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                QualityPills { chosen: Sound.wifi; choose(i) => { Sound.set-wifi(i); } }
-            }
-            if !root.folder-is-path: Label { text: "Quality on mobile data"; color: Theme.muted; font-size: 13px; }
-            if !root.folder-is-path: HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                QualityPills { chosen: Sound.mobile; choose(i) => { Sound.set-mobile(i); } }
-            }
-            Label { text: "Cache"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                for name[i] in Sound.caches: Pill { text: name; selected: Sound.cache == i; clicked => { Sound.set-cache(i); } }
-            }
-            Label { text: "Crossfade (beta)"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                for name[i] in Sound.crossfades: Pill { text: name; selected: Sound.crossfade == i; clicked => { Sound.set-crossfade(i); } }
-            }
-            HorizontalLayout {
-                alignment: start;
-                Pill { text: root.show-equalizer ? "Hide equalizer" : "Equalizer (beta)"; clicked => { root.show-equalizer = !root.show-equalizer; } }
-            }
-            if root.show-equalizer: VerticalLayout {
-                spacing: 8px;
-                for row in 2: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    for column in 3: Pill {
-                        property <int> i: row * 3 + column;
-                        text: Sound.presets[self.i];
-                        selected: Sound.preset == self.i;
-                        clicked => { Sound.set-preset(self.i); }
+                if Preferences.part == 0 && Preferences.words == "": VerticalLayout {
+                    for part[i] in root.parts: PartRow {
+                        icon: part.icon;
+                        name: part.name;
+                        about: part.about;
+                        clicked => { Preferences.show(i + 1); }
+                    }
+                    if Update.version != "": PartRow { icon: @image-url("icons/refresh-cw.svg"); name: "Update to " + Update.version; clicked => { Update.open = true; } }
+                    if root.signed-in && !root.signing-in: HorizontalLayout {
+                        alignment: center;
+                        padding-top: 16px;
+                        Pill { text: "Log out"; primary: true; enabled: !root.busy; clicked => { root.logout(); } }
                     }
                 }
-                for band[i] in Sound.bands: HorizontalLayout {
-                    max-width: 440px;
-                    height: 40px;
-                    spacing: 12px;
-                    Label { width: 60px; text: band; font-size: 13px; }
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        gain := Slider {
-                            label: band;
-                            accent: true;
-                            value: (Sound.gains[i] + 12) / 24;
-                            changed-to(part) => { Sound.set-gain(i, part * 24 - 12); }
+                if Preferences.part == 0 && Preferences.words != "": VerticalLayout {
+                    for found in root.all: VerticalLayout {
+                        if found.where != (root.folder-is-path ? 1 : 2) && Preferences.matches(found.name, Preferences.words): PartRow {
+                            icon: root.parts[found.part - 1].icon;
+                            name: found.name;
+                            about: root.parts[found.part - 1].name;
+                            clicked => { Preferences.show(found.part); }
                         }
                     }
-                    Label { width: 48px; font-size: 13px; color: Theme.muted; horizontal-alignment: right; text: round(gain.dragging ? gain.dragged * 24 - 12 : Sound.gains[i]) + " dB"; }
+                }
+                if Preferences.part == 1: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        title: "Spotify";
+                        Label {
+                            text: root.signing-in ? "Continue in your browser…"
+                                : root.signed-in ? "Signed in"
+                                : "Not signed in";
+                            color: Theme.muted;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            if root.signing-in: Pill {
+                                text: "Cancel";
+                                clicked => { root.stop(); }
+                            }
+                            if !root.signing-in && root.signed-in: Pill {
+                                text: "Log out";
+                                icon: @image-url("icons/log-out.svg");
+                                has-icon: true;
+                                enabled: !root.busy;
+                                clicked => { root.logout(); }
+                            }
+                            if !root.signing-in && !root.signed-in: Pill {
+                                text: "Log in";
+                                icon: @image-url("icons/log-in.svg");
+                                has-icon: true;
+                                primary: true;
+                                clicked => { root.login(); }
+                            }
+                        }
+                    }
+                    Section {
+                        title: "spotiplayer";
+                        if Cloud.signed-in && Cloud.recovery-code != "": RecoveryCode { }
+                        if Cloud.signed-in && Cloud.recovery-code == "": AccountRows { }
+                        if !Cloud.signed-in: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Pill { text: "Sign up"; primary: true; clicked => { Cloud.begin(true); } }
+                            Pill { text: "Log in"; clicked => { Cloud.begin(false); } }
+                        }
+                    }
+                }
+                if Preferences.part == 2: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Label { text: "Crossfade (beta)"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for name[i] in Sound.crossfades: Pill { text: name; selected: Sound.crossfade == i; clicked => { Sound.set-crossfade(i); } }
+                        }
+                        Label { text: "Equalizer (beta)"; color: Theme.muted; font-size: 13px; }
+                        VerticalLayout {
+                            spacing: 8px;
+                            for row in 2: HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                for column in 3: Pill {
+                                    property <int> i: row * 3 + column;
+                                    text: Sound.presets[self.i];
+                                    selected: Sound.preset == self.i;
+                                    clicked => { Sound.set-preset(self.i); }
+                                }
+                            }
+                            for band[i] in Sound.bands: HorizontalLayout {
+                                max-width: 440px;
+                                height: 40px;
+                                spacing: 12px;
+                                Label { width: 60px; text: band; font-size: 13px; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    gain := Slider {
+                                        label: band;
+                                        accent: true;
+                                        value: (Sound.gains[i] + 12) / 24;
+                                        changed-to(part) => { Sound.set-gain(i, part * 24 - 12); }
+                                    }
+                                }
+                                Label { width: 48px; font-size: 13px; color: Theme.muted; horizontal-alignment: right; text: round(gain.dragging ? gain.dragged * 24 - 12 : Sound.gains[i]) + " dB"; }
+                            }
+                        }
+                        Toggle { text: "Same volume for all songs"; checked: Sound.normalise; toggled => { Sound.toggle-normalise(); } }
+                    }
+                }
+                if Preferences.part == 3: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Label { text: root.folder-is-path ? "Quality" : "Quality on Wi-Fi"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            QualityPills { chosen: Sound.wifi; choose(i) => { Sound.set-wifi(i); } }
+                        }
+                        if !root.folder-is-path: Label { text: "Quality on mobile data"; color: Theme.muted; font-size: 13px; }
+                        if !root.folder-is-path: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            QualityPills { chosen: Sound.mobile; choose(i) => { Sound.set-mobile(i); } }
+                        }
+                    }
+                }
+                if Preferences.part == 4: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Label { text: "Folder"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if !root.folder-is-path: Label { text: root.output; horizontal-stretch: 1; }
+                            if root.folder-is-path: Field {
+                                text: root.output;
+                                horizontal-stretch: 1;
+                                edited(text) => { root.output-edited(text); }
+                            }
+                            Pill { text: "Browse"; clicked => { root.choose-folder(); } }
+                        }
+                        Label { text: "Format"; color: Theme.muted; font-size: 13px; }
+                        FormatChips {
+                            format: root.format;
+                            selected(i) => { root.format-selected(i); }
+                        }
+                        Label { text: "Quality in kbit/s"; color: Theme.muted; font-size: 13px; }
+                        QualityChips {
+                            format: root.format;
+                            quality: root.quality;
+                            selected(i) => { root.quality-selected(i); }
+                        }
+                        Label { text: "Tracks per list"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Field {
+                                width: 120px;
+                                text: root.limit;
+                                placeholder: "All";
+                                input-type: number;
+                                edited(text) => { root.limit-edited(text); }
+                            }
+                        }
+                        Label { text: "Folders and file names"; color: Theme.muted; font-size: 13px; }
+                        Field {
+                            text: root.pattern;
+                            placeholder: "{artist}/{album}/{number} {title}";
+                            edited(text) => { root.pattern-edited(text); }
+                        }
+                        Label {
+                            text: root.pattern-hint + "\n{title} {artist} {album} {album_artist} {collection} {number} {disc}";
+                            color: Theme.muted;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        Toggle {
+                            text: "Tags and cover";
+                            checked: root.write-tags;
+                            toggled => { root.write-tags-toggled(); }
+                        }
+                        Toggle {
+                            text: "Lyrics";
+                            checked: root.lyrics;
+                            toggled => { root.lyrics-toggled(); }
+                        }
+                        Toggle {
+                            text: "Skip existing tracks";
+                            checked: root.skip-existing;
+                            toggled => { root.skip-existing-toggled(); }
+                        }
+                        Toggle {
+                            text: "Playlist file (.m3u8)";
+                            checked: root.playlist-file;
+                            toggled => { root.playlist-file-toggled(); }
+                        }
+                        Label { text: "Pause between tracks"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for name[i] in ["Off", "3-5 s", "10-20 s", "30-60 s"]: Pill { text: name; selected: root.pause == i; clicked => { root.pause-selected(i); } }
+                        }
+                        Toggle {
+                            text: "Notify when finished";
+                            checked: root.notify;
+                            toggled => { root.notify-toggled(); }
+                        }
+                        // Only phones have paths that are not real ones, and mobile data.
+                        if !root.folder-is-path: Toggle {
+                            text: "Download on Wi-Fi only";
+                            checked: root.wifi-only;
+                            toggled => { root.wifi-only-toggled(); }
+                        }
+                    }
+                }
+                if Preferences.part == 5: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Label { text: "Color"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            alignment: space-between;
+                            max-width: 440px;
+                            for shade[i] in Look.accents: accent := TouchArea {
+                                width: 32px;
+                                height: 40px;
+                                accessible-role: button;
+                                accessible-label: Look.accent-names[i];
+                                accessible-action-default => { Look.set-accent(i); }
+                                clicked => { Haptics.play(Feel.tick); Look.set-accent(i); }
+                                Rectangle {
+                                    width: 30px;
+                                    height: 30px;
+                                    border-radius: 15px;
+                                    background: shade;
+                                    opacity: accent.pressed ? 0.6 : 1;
+                                    if Look.accent == i: Icon { source: @image-url("icons/check.svg"); tint: #000000; width: 18px; height: 18px; }
+                                }
+                            }
+                        }
+                        Label { text: "App icon"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            alignment: space-between;
+                            max-width: 440px;
+                            for picture[i] in Look.icons: choice := TouchArea {
+                                width: 44px;
+                                height: 48px;
+                                accessible-role: button;
+                                accessible-label: i == 0 ? "Usual icon" : Look.icon-names[i] + " icon";
+                                accessible-action-default => { Look.set-icon(i); }
+                                clicked => { Haptics.play(Feel.tick); Look.set-icon(i); }
+                                Rectangle {
+                                    width: 44px;
+                                    height: 44px;
+                                    border-radius: 12px;
+                                    border-width: Look.icon == i ? 2px : 0px;
+                                    border-color: Theme.accent;
+                                    opacity: choice.pressed ? 0.6 : 1;
+                                    Image { source: picture; width: 36px; height: 36px; }
+                                }
+                            }
+                        }
+                        Label { text: "Font"; color: Theme.muted; font-size: 13px; }
+                        VerticalLayout {
+                            for font[i] in Look.fonts: FontRow {
+                                font: font;
+                                own: i >= Look.own-from;
+                                current: Look.font == i;
+                                chosen => { Look.set-font(i); }
+                                remove => { Look.remove-font(i); }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Pill { text: "Add a font"; icon: @image-url("icons/plus.svg"); has-icon: true; clicked => { Look.add-font(); } }
+                        }
+                    }
+                }
+                if Preferences.part == 6: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
+                        Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
+                        Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
+                        Toggle { text: "Hide podcasts"; checked: Wishes.hide-podcasts; toggled => { Wishes.toggle-podcasts(); } }
+                        if Wishes.blocked.length > 0: Label { text: "Never played"; color: Theme.muted; font-size: 13px; }
+                        for name[i] in Wishes.blocked: HorizontalLayout {
+                            height: Theme.touch;
+                            spacing: 8px;
+                            Label { text: name; horizontal-stretch: 1; }
+                            VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/trash-2.svg"); label: "Play " + name + " again"; clicked => { Wishes.unblock(i); } } }
+                        }
+                    }
+                }
+                if Preferences.part == 7: VerticalLayout {
+                    spacing: 32px;
+                    if !root.folder-is-path: Section {
+                        // Only phones can.
+                        if !root.folder-is-path: Toggle { text: "Haptic feedback"; checked: Haptics.on; toggled => { Haptics.toggle(); } }
+                        if !root.folder-is-path && Haptics.on: HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for name[i] in ["Light", "Medium", "Strong"]: Pill { text: name; selected: Haptics.strength == i; clicked => { Haptics.set-strength(i); Haptics.play(Feel.like); } }
+                        }
+                        if !root.folder-is-path && Haptics.on: Toggle { text: "While scrolling"; checked: Haptics.scrolling; toggled => { Haptics.toggle-scrolling(); } }
+                    }
+                    if Look.rates.length > 0: Section {
+                        title: "Frame rate";
+                       for row in Math.ceil(Look.rates.length / 4): HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for column in Math.min(4, Look.rates.length - row * 4): Pill {
+                                property <int> rate: Look.rates[row * 4 + column];
+                                text: self.rate == 0 ? "Automatic" : self.rate + " Hz";
+                                selected: Look.rate == self.rate;
+                                clicked => { Look.set-rate(self.rate); }
+                            }
+                        }
+                    }
+                    Section {
+                        Toggle { text: "Keep running when closed"; checked: Frame.stays; toggled => { Frame.toggle-stays(); } }
+                        // On phones, it changes on a page of the system.
+                        Timer { interval: 2s; running: !root.folder-is-path; triggered => { Client.look-at-links(); } }
+                        Toggle { text: "Open Spotify links here"; checked: Client.links-here; toggled => { Client.choose-links(); } }
+                    }
+                }
+                if Preferences.part == 8: VerticalLayout {
+                    spacing: 32px;
+                    Section {
+                        Label { text: "Cache"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for name[i] in Sound.caches: Pill { text: name; selected: Sound.cache == i; clicked => { Sound.set-cache(i); } }
+                        }
+                    }
+                    Section {
+                        title: "Backup";
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Pill { text: "Save a backup"; clicked => { Backup.save(); } }
+                            Pill { text: "Restore"; clicked => { Backup.restore(); } }
+                        }
+                    }
+                }
+                if Preferences.part == 9: VerticalLayout {
+                    spacing: 32px;
+                    Label {
+                        text: "spotiplayer " + root.version + "\nUnofficial app. Not affiliated with Spotify.";
+                        color: Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        // Five taps show how fast the app is.
+                        TouchArea {
+                            property <int> taps;
+                            clicked => { Haptics.play(Feel.tick);
+                                self.taps += 1;
+                                if (self.taps == 5) { self.taps = 0; Look.toggle-stats(); }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 96px;
+                        // As wide as the logo and moved by its padding, to line up with the text.
+                        AboutSlint { x: -12px; width: 128px; height: 100%; }
+                    }
+                    Section {
+                        HorizontalLayout {
+                            alignment: start;
+                            Pill {
+                                text: root.show-log ? "Hide log" : "Show log";
+                                clicked => { root.show-log = !root.show-log; }
+                            }
+                        }
+                        if root.show-log: Text {
+                            text: root.log == "" ? "Nothing logged yet." : root.log;
+                            color: Theme.muted;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
                 }
             }
-            Toggle { text: "Same volume for all songs"; checked: Sound.normalise; toggled => { Sound.toggle-normalise(); } }
         }
-        Section {
-            title: "Appearance";
-            Label { text: "Color"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                alignment: space-between;
-                max-width: 440px;
-                for shade[i] in Look.accents: accent := TouchArea {
-                    width: 32px;
-                    height: 40px;
-                    accessible-role: button;
-                    accessible-label: Look.accent-names[i];
-                    accessible-action-default => { Look.set-accent(i); }
-                    clicked => { Haptics.play(Feel.tick); Look.set-accent(i); }
-                    Rectangle {
-                        width: 30px;
-                        height: 30px;
-                        border-radius: 15px;
-                        background: shade;
-                        opacity: accent.pressed ? 0.6 : 1;
-                        if Look.accent == i: Icon { source: @image-url("icons/check.svg"); tint: #000000; width: 18px; height: 18px; }
-                    }
-                }
-            }
-            Label { text: "App icon"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                alignment: space-between;
-                max-width: 440px;
-                for picture[i] in Look.icons: choice := TouchArea {
-                    width: 44px;
-                    height: 48px;
-                    accessible-role: button;
-                    accessible-label: i == 0 ? "Usual icon" : Look.icon-names[i] + " icon";
-                    accessible-action-default => { Look.set-icon(i); }
-                    clicked => { Haptics.play(Feel.tick); Look.set-icon(i); }
-                    Rectangle {
-                        width: 44px;
-                        height: 44px;
-                        border-radius: 12px;
-                        border-width: Look.icon == i ? 2px : 0px;
-                        border-color: Theme.accent;
-                        opacity: choice.pressed ? 0.6 : 1;
-                        Image { source: picture; width: 36px; height: 36px; }
-                    }
-                }
-            }
-            Label { text: "Font"; color: Theme.muted; font-size: 13px; }
+    }
+
+    Rectangle {
+        y: 0;
+        height: root.bar;
+        background: root.compact ? #1f1f1f : transparent;
+        TouchArea { }
+        HorizontalLayout {
+            y: root.inset-top;
+            height: 56px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
             VerticalLayout {
-                for font[i] in Look.fonts: FontRow {
-                    font: font;
-                    own: i >= Look.own-from;
-                    current: Look.font == i;
-                    chosen => { Look.set-font(i); }
-                    remove => { Look.remove-font(i); }
+                alignment: center;
+                RoundButton {
+                    icon: @image-url("icons/arrow-left.svg");
+                    label: "Back";
+                    tint: Theme.text;
+                    clicked => {
+                        if (Preferences.searching || Preferences.part > 0) { Preferences.leave(); }
+                        else { root.back(); }
+                    }
                 }
             }
-            HorizontalLayout {
-                alignment: start;
-                Pill { text: "Add a font"; icon: @image-url("icons/plus.svg"); has-icon: true; clicked => { Look.add-font(); } }
+            if !Preferences.searching: Label { text: Preferences.part == 0 ? "Settings" : root.parts[Preferences.part - 1].name; font-size: 16px; font-weight: 700; horizontal-alignment: center; horizontal-stretch: 1; }
+            if Preferences.searching: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                SearchInput { placeholder: "Search settings"; text <=> Preferences.words; init => { self.activate(); } }
             }
-            Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
-            Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
-            Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
-            // Only phones can.
-            if !root.folder-is-path: Toggle { text: "Haptic feedback"; checked: Haptics.on; toggled => { Haptics.toggle(); } }
-            if !root.folder-is-path && Haptics.on: HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                for name[i] in ["Light", "Medium", "Strong"]: Pill { text: name; selected: Haptics.strength == i; clicked => { Haptics.set-strength(i); Haptics.play(Feel.like); } }
-            }
-            if !root.folder-is-path && Haptics.on: Toggle { text: "While scrolling"; checked: Haptics.scrolling; toggled => { Haptics.toggle-scrolling(); } }
-        }
-        if Look.rates.length > 0: Section {
-            title: "Frame rate";
-            for row in Math.ceil(Look.rates.length / 4): HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                for column in Math.min(4, Look.rates.length - row * 4): Pill {
-                    property <int> rate: Look.rates[row * 4 + column];
-                    text: self.rate == 0 ? "Automatic" : self.rate + " Hz";
-                    selected: Look.rate == self.rate;
-                    clicked => { Look.set-rate(self.rate); }
-                }
-            }
-        }
-        if Client.links-known: Section {
-            title: "Links";
-            // On phones, it changes on a page of the system.
-            Timer { interval: 2s; running: !root.folder-is-path; triggered => { Client.look-at-links(); } }
-            Toggle { text: "Open Spotify links here"; checked: Client.links-here; toggled => { Client.choose-links(); } }
-        }
-        Section {
-            title: "Hidden";
-            Toggle { text: "Hide podcasts"; checked: Wishes.hide-podcasts; toggled => { Wishes.toggle-podcasts(); } }
-            if Wishes.blocked.length > 0: Label { text: "Never played"; color: Theme.muted; font-size: 13px; }
-            for name[i] in Wishes.blocked: HorizontalLayout {
-                height: Theme.touch;
-                spacing: 8px;
-                Label { text: name; horizontal-stretch: 1; }
-                VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/trash-2.svg"); label: "Play " + name + " again"; clicked => { Wishes.unblock(i); } } }
-            }
-        }
-        Section {
-            title: "Backup";
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Pill { text: "Save a backup"; clicked => { Backup.save(); } }
-                Pill { text: "Restore"; clicked => { Backup.restore(); } }
-            }
-        }
-        Section {
-            title: "Downloads";
-            Label { text: "Folder"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                spacing: 8px;
-                if !root.folder-is-path: Label { text: root.output; horizontal-stretch: 1; }
-                if root.folder-is-path: Field {
-                    text: root.output;
-                    horizontal-stretch: 1;
-                    edited(text) => { root.output-edited(text); }
-                }
-                Pill { text: "Browse"; clicked => { root.choose-folder(); } }
-            }
-            Label { text: "Format"; color: Theme.muted; font-size: 13px; }
-            FormatChips {
-                format: root.format;
-                selected(i) => { root.format-selected(i); }
-            }
-            Label { text: "Quality in kbit/s"; color: Theme.muted; font-size: 13px; }
-            QualityChips {
-                format: root.format;
-                quality: root.quality;
-                selected(i) => { root.quality-selected(i); }
-            }
-            Label { text: "Tracks per list"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                alignment: start;
-                Field {
-                    width: 120px;
-                    text: root.limit;
-                    placeholder: "All";
-                    input-type: number;
-                    edited(text) => { root.limit-edited(text); }
-                }
-            }
-            Label { text: "Folders and file names"; color: Theme.muted; font-size: 13px; }
-            Field {
-                text: root.pattern;
-                placeholder: "{artist}/{album}/{number} {title}";
-                edited(text) => { root.pattern-edited(text); }
-            }
-            Label {
-                text: root.pattern-hint + "\n{title} {artist} {album} {album_artist} {collection} {number} {disc}";
-                color: Theme.muted;
-                font-size: 12px;
-                wrap: word-wrap;
-            }
-            Toggle {
-                text: "Tags and cover";
-                checked: root.write-tags;
-                toggled => { root.write-tags-toggled(); }
-            }
-            Toggle {
-                text: "Lyrics";
-                checked: root.lyrics;
-                toggled => { root.lyrics-toggled(); }
-            }
-            Toggle {
-                text: "Skip existing tracks";
-                checked: root.skip-existing;
-                toggled => { root.skip-existing-toggled(); }
-            }
-            Toggle {
-                text: "Playlist file (.m3u8)";
-                checked: root.playlist-file;
-                toggled => { root.playlist-file-toggled(); }
-            }
-            Label { text: "Pause between tracks"; color: Theme.muted; font-size: 13px; }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                for name[i] in ["Off", "3-5 s", "10-20 s", "30-60 s"]: Pill { text: name; selected: root.pause == i; clicked => { root.pause-selected(i); } }
-            }
-            Toggle {
-                text: "Notify when finished";
-                checked: root.notify;
-                toggled => { root.notify-toggled(); }
-            }
-            // Only phones have paths that are not real ones, and mobile data.
-            if !root.folder-is-path: Toggle {
-                text: "Download on Wi-Fi only";
-                checked: root.wifi-only;
-                toggled => { root.wifi-only-toggled(); }
-            }
-        }
-        Section {
-            title: "Log";
-            HorizontalLayout {
-                alignment: start;
-                Pill {
-                    text: root.show-log ? "Hide log" : "Show log";
-                    clicked => { root.show-log = !root.show-log; }
-                }
-            }
-            if root.show-log: Text {
-                text: root.log == "" ? "Nothing logged yet." : root.log;
-                color: Theme.muted;
-                font-size: 12px;
-                wrap: word-wrap;
-            }
-        }
-        Label {
-            text: "spotiplayer " + root.version + "\nUnofficial app. Not affiliated with Spotify.";
-            color: Theme.muted;
-            font-size: 12px;
-            wrap: word-wrap;
-            // Five taps show how fast the app is.
-            TouchArea {
-                property <int> taps;
-                clicked => { Haptics.play(Feel.tick);
-                    self.taps += 1;
-                    if (self.taps == 5) { self.taps = 0; Look.toggle-stats(); }
-                }
-            }
-        }
-        if Update.version != "": HorizontalLayout { alignment: start; Pill { text: "Update to " + Update.version; clicked => { Update.open = true; } } }
-        Rectangle {
-            height: 96px;
-            // As wide as the logo and moved by its padding, to line up with the text.
-            AboutSlint { x: -12px; width: 128px; height: 100%; }
+            if Preferences.part == 0 && !Preferences.searching: VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/search.svg"); label: "Search settings"; tint: Theme.text; clicked => { Preferences.searching = true; } } }
+            // The title stays in the middle.
+            if Preferences.part > 0: Rectangle { width: Theme.touch; }
         }
     }
 }
