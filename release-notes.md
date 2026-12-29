@@ -1,5 +1,23 @@
 A desk for DJs, and phone and computer work for each other.
 
+## New in 2.8.0
+- MilkDrop effects: a second style for the visualizer, with lines of light that leave trails. Choose it in the menu of the player or in the settings under "Content and display"
+- Guests vote from anywhere: the page is on the website now, so nobody has to be in the same Wi-Fi
+- New versions are found sooner: the app also asks when you come back to it, and "Check for updates" is in the settings under "About"
+
+## New in 2.7.0
+- Guests vote on the next song: "Let guests vote" in the Jam shows a code, and whoever scans it in the same Wi-Fi votes and suggests songs in the browser, without the app, an account or Premium
+- The DJ desk fits on every screen without scrolling, also on phones on their side
+- Settings are sorted into pages and can be searched
+- On computers, closing the window keeps the music playing; the app stays next to the clock. "Keep running when closed" in the settings turns this off
+- On computers, the library can be made wider or smaller by dragging its edge; a double click puts it back
+- The Android download is about half as large
+- Tap the title in the player for the album, and the artists to pick and follow one of them
+- "Show all" on the page of an artist has all albums and all singles
+- The menu shows what friends listen to
+- With the visualizer or a canvas, more lines of the lyrics are in sight, and further up
+- Covers colour the player, lists and the visualizer with their strongest colour, fuller than before
+
 ## New in 2.6.0
 - DJ desk: a record to scratch, filter, bass, middle and treble, tempo and reverb. Eight effects to hold or tap (echo, flanger, gate, crush, loop, reverse, spinback, brake), loops from 1/8 to 4 beats, marks in the song, jumps by beats, and horn, siren, laser, riser and drop. It is in the menu behind your picture, on phones and computers
 - The phone as the desk for the computer, from any network. Both are paired once with a code that the computer shows, and what they say is encrypted from end to end. Phones also sweep the filter when they are tilted
