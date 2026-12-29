@@ -178,25 +178,83 @@ fn from_image(image: &RgbImage) -> Artwork {
     }
 }
 
-/// Average colour, with colourful pixels counting more than grey ones.
+/// The colour that stands out most, and not a mix of all: blue and orange
+/// together would be mud. Pictures without colours stay grey.
 pub fn tint(image: &RgbImage) -> Color {
-    let mut sum = [0.0f32; 3];
-    let mut weights = 0.0;
+    const HUES: usize = 24;
+    // For each hue the sum of its pixels, and how colourful they are together.
+    let mut hues = [([0.0f32; 3], 0.0f32); HUES];
+    let mut all = [0.0f32; 3];
     for pixel in image.pixels() {
-        let rgb = pixel.0.map(f32::from);
-        let max = rgb.iter().copied().fold(0.0, f32::max);
-        let min = rgb.iter().copied().fold(255.0, f32::min);
-        let weight = 1.0 + (max - min);
-        weights += weight;
+        let rgb = pixel.0.map(|channel| f32::from(channel) / 255.0);
+        let (max, chroma) = chroma(rgb);
+        for (total, channel) in all.iter_mut().zip(rgb) {
+            *total += channel;
+        }
+        if chroma < 0.08 {
+            continue;
+        }
+        let [r, g, b] = rgb;
+        let hue = if max == r {
+            ((g - b) / chroma).rem_euclid(6.0)
+        } else if max == g {
+            (b - r) / chroma + 2.0
+        } else {
+            (r - g) / chroma + 4.0
+        };
+        let (sum, weight) = &mut hues[(hue / 6.0 * HUES as f32) as usize % HUES];
+        // A few bright pixels say more than many dull ones.
+        let counts = chroma * chroma;
         for (total, channel) in sum.iter_mut().zip(rgb) {
-            *total += channel * weight;
+            *total += channel * counts;
+        }
+        *weight += counts;
+    }
+    let pixels = f32::max(image.pixels().len() as f32, 1.0);
+    let around = |hue: usize| [(hue + HUES - 1) % HUES, hue, (hue + 1) % HUES];
+    let weight = |hue: usize| around(hue).iter().map(|hue| hues[*hue].1).sum::<f32>();
+    let best = (0..HUES)
+        .max_by(|a, b| weight(*a).total_cmp(&weight(*b)))
+        .unwrap_or_default();
+    let mut vivid = [0.0; 3];
+    for hue in around(best) {
+        for (total, channel) in vivid.iter_mut().zip(hues[hue].0) {
+            *total += channel / f32::max(weight(best), f32::MIN_POSITIVE);
         }
     }
-    let average = sum.map(|total| total / f32::max(weights, 1.0));
-    let brightest = average.iter().copied().fold(1.0, f32::max);
-    let scale = f32::min(1.0, 130.0 / brightest);
-    let [r, g, b] = average.map(|channel| (channel * scale) as u8);
+    let (max, chroma) = chroma(vivid);
+    if chroma > 0.0 {
+        // Dull colours become fuller, but none gets as full as paint.
+        let saturation = chroma / max;
+        let more = f32::max(saturation, f32::min(saturation * 1.35, 0.85)) / saturation;
+        vivid = vivid.map(|channel| f32::max(max - (max - channel) * more, 0.0));
+    }
+    // A small logo does not colour a grey picture.
+    let share = f32::min(weight(best) / pixels / 0.012, 1.0);
+    let mixed: [f32; 3] =
+        std::array::from_fn(|i| vivid[i] * share + all[i] / pixels * (1.0 - share));
+    let [r, g, b] = readable(mixed).map(|channel| (channel * 255.0) as u8);
     Color::from_rgb_u8(r, g, b)
+}
+
+/// The brightest channel, and how far the darkest is from it.
+fn chroma(rgb: [f32; 3]) -> (f32, f32) {
+    let max = rgb.iter().copied().fold(0.0, f32::max);
+    (max, max - rgb.iter().copied().fold(1.0, f32::min))
+}
+
+/// As bright as it can be with white text on it.
+fn readable(rgb: [f32; 3]) -> [f32; 3] {
+    const MOST: f32 = 0.16;
+    let [r, g, b] = rgb.map(|channel| channel.powf(2.2));
+    let light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    let brightest = rgb.iter().copied().fold(0.0, f32::max);
+    if brightest == 0.0 {
+        return rgb;
+    }
+    let scale = (MOST / light).powf(1.0 / 2.2).min(0.72 / brightest);
+    // Dark covers get a little brighter.
+    rgb.map(|channel| channel * scale.min(1.6))
 }
 
 /// Only the colors of a cover, for a background.
@@ -250,7 +308,49 @@ mod tests {
         });
         let color = tint(&image);
         assert!(color.red() > 2 * color.green());
-        assert!(color.red() <= 130);
+        assert!(color.red() <= 184);
+    }
+
+    #[test]
+    fn tint_is_one_colour_and_no_mix() {
+        // Blue and orange on black.
+        let image = RgbImage::from_fn(10, 10, |x, _| {
+            image::Rgb(match x {
+                0..=2 => [230, 130, 20],
+                3..=4 => [40, 90, 200],
+                _ => [8, 8, 10],
+            })
+        });
+        let color = tint(&image);
+        let (red, blue) = (u32::from(color.red()), u32::from(color.blue()));
+        assert!(red > 4 * blue, "{color:?}");
+        let grey = tint(&RgbImage::from_pixel(9, 9, image::Rgb([120, 120, 120])));
+        assert_eq!((grey.red(), grey.green()), (grey.blue(), grey.blue()));
+    }
+
+    #[test]
+    fn white_text_is_readable_on_every_tint() {
+        for hue in [
+            [255, 255, 0],
+            [0, 255, 255],
+            [255, 255, 255],
+            [250, 160, 200],
+        ] {
+            let color = tint(&RgbImage::from_pixel(4, 4, image::Rgb(hue)));
+            let part = |part: u8| (f32::from(part) / 255.0).powf(2.2);
+            let light = 0.2126 * part(color.red())
+                + 0.7152 * part(color.green())
+                + 0.0722 * part(color.blue());
+            assert!(1.05 / (light + 0.05) >= 4.5, "{color:?}");
+        }
+    }
+
+    /// `TINT_OF=picture cargo test tint_of -- --ignored --nocapture`
+    #[test]
+    #[ignore = "shows the colour of a given picture"]
+    fn tint_of() {
+        let file = std::env::var("TINT_OF").unwrap();
+        println!("{:?}", tint(&image::open(file).unwrap().into_rgb8()));
     }
 
     #[test]
