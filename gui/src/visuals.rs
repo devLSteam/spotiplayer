@@ -6,8 +6,10 @@ use std::f32::consts::TAU;
 
 use spotiplayer_player::WAVE;
 
-/// So wide are the pictures, in pixels. The screen makes them larger.
-pub const WIDTH: usize = 270;
+/// So wide are upright pictures and those for wide screens, in pixels, which
+/// makes about as many of them. The screen makes them larger.
+const UPRIGHT: usize = 270;
+const WIDE: usize = 486;
 /// From one point to the next where the movement is calculated.
 const CELL: usize = 9;
 /// An effect stays that long, and then goes on with the next strong beat.
@@ -78,6 +80,7 @@ const EFFECTS: [Effect; 6] = [
 ];
 
 pub struct Visuals {
+    width: usize,
     height: usize,
     now: Vec<Color>,
     last: Vec<Color>,
@@ -106,11 +109,6 @@ pub struct Visuals {
 
 fn color(rgb: u32) -> Color {
     [16, 8, 0].map(|shift| ((rgb >> shift) & 255) as f32)
-}
-
-/// How much of a pixel is inside, if its middle is `far` outside.
-fn inside(far: f32) -> f32 {
-    (0.5 - far * WIDTH as f32 / 2.0).clamp(0.0, 1.0)
 }
 
 fn mix(from: Color, to: Color, part: f32) -> Color {
@@ -153,12 +151,14 @@ impl Visuals {
     /// `tall` is the height as a multiple of the width, and `seed` chooses the
     /// first effect.
     pub fn new(tall: f32, seed: usize, tint: [u8; 3]) -> Self {
-        let height = (WIDTH as f32 * tall.clamp(0.4, 3.0)) as usize;
+        let width = if tall < 0.8 { WIDE } else { UPRIGHT };
+        let height = (width as f32 * tall.clamp(0.4, 3.0)) as usize;
         let palette = palette(seed, tint);
         let mut new = Self {
+            width,
             height,
-            now: vec![palette[2]; WIDTH * height],
-            last: vec![palette[2]; WIDTH * height],
+            now: vec![palette[2]; width * height],
+            last: vec![palette[2]; width * height],
             palette,
             wanted: palette,
             effect: seed / PALETTES.len() % EFFECTS.len(),
@@ -190,6 +190,10 @@ impl Visuals {
     /// The colors of another song, which come in softly.
     pub fn set_song(&mut self, seed: usize, tint: [u8; 3]) {
         self.wanted = palette(seed, tint);
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
     }
 
     pub fn height(&self) -> usize {
@@ -287,7 +291,7 @@ impl Visuals {
 
     /// From -1 to 1 across, and the same scale down from the middle.
     fn place(&self, column: f32, row: f32) -> (f32, f32) {
-        let half = WIDTH as f32 / 2.0;
+        let half = self.width as f32 / 2.0;
         (
             (column + 0.5) / half - 1.0,
             (row + 0.5 - self.height as f32 * 0.4) / half,
@@ -357,8 +361,8 @@ impl Visuals {
 
     /// Moves the last picture.
     fn stir(&self, now: &mut [Color], steps: f32) {
-        let half = WIDTH as f32 / 2.0;
-        let across = WIDTH.div_ceil(CELL) + 1;
+        let half = self.width as f32 / 2.0;
+        let across = self.width.div_ceil(CELL) + 1;
         let down = self.height.div_ceil(CELL) + 1;
         let mut points = Vec::with_capacity(across * down);
         for row in 0..down {
@@ -371,8 +375,8 @@ impl Visuals {
                 ));
             }
         }
-        let (right, bottom) = ((WIDTH - 1) as f32, (self.height - 1) as f32);
-        for (row, line) in now.as_chunks_mut::<WIDTH>().0.iter_mut().enumerate() {
+        let (right, bottom) = ((self.width - 1) as f32, (self.height - 1) as f32);
+        for (row, line) in now.chunks_exact_mut(self.width).enumerate() {
             let (cell, below) = (row / CELL, (row % CELL) as f32 / CELL as f32);
             let at = |column: usize| {
                 let (one, two) = (
@@ -402,9 +406,9 @@ impl Visuals {
         // Steeper than usual, or edges would get softer with every picture.
         let steep = |part: f32| ((part - 0.5) * 1.2 + 0.5).clamp(0.0, 1.0);
         let (px, py) = (steep(x.fract()), steep(y.fract()));
-        let here = row * WIDTH + column;
-        let right = usize::from(column + 1 < WIDTH);
-        let below = if row + 1 < self.height { WIDTH } else { 0 };
+        let here = row * self.width + column;
+        let right = usize::from(column + 1 < self.width);
+        let below = if row + 1 < self.height { self.width } else { 0 };
         let last = &self.last;
         mix(
             mix(last[here], last[here + right], px),
@@ -434,8 +438,11 @@ impl Visuals {
             mix(old, now, new)
         };
         let (one, two, three) = (glide(0), glide(1), glide(3));
+        // How much of a pixel is inside, if its middle is `far` outside.
+        let half = self.width as f32 / 2.0;
+        let inside = |far: f32| (0.5 - far * half).clamp(0.0, 1.0);
         let mut all = |draw: &dyn Fn(f32, f32) -> Option<(Color, f32)>| {
-            for (row, line) in now.as_chunks_mut::<WIDTH>().0.iter_mut().enumerate() {
+            for (row, line) in now.chunks_exact_mut(self.width).enumerate() {
                 for (column, pixel) in line.iter_mut().enumerate() {
                     let (x, y) = self.place(column as f32, row as f32);
                     if let Some((color, part)) = draw(x, y).filter(|(_, part)| *part > 0.0) {
@@ -467,9 +474,9 @@ impl Visuals {
                     (two, 0.16, middle),
                     (three, -0.16, treble),
                 ];
-                let heights: Vec<[f32; 3]> = (0..WIDTH)
+                let heights: Vec<[f32; 3]> = (0..self.width)
                     .map(|column| {
-                        let x = column as f32 / WIDTH as f32;
+                        let x = column as f32 / self.width as f32;
                         [0, 1, 2].map(|n| {
                             let slow = (x * 4.0 + drift * (1.0 + n as f32 * 0.3)).sin();
                             ribbons[n].1 + slow * 0.12 + self.wave(x) * (0.55 - 0.12 * n as f32)
@@ -477,8 +484,8 @@ impl Visuals {
                     })
                     .collect();
                 all(&|x, y| {
-                    let column = ((x + 1.0) / 2.0 * WIDTH as f32) as usize;
-                    let place = heights[column.min(WIDTH - 1)];
+                    let column = ((x + 1.0) / 2.0 * self.width as f32) as usize;
+                    let place = heights[column.min(self.width - 1)];
                     (0..3).find_map(|n| {
                         let wide = (0.035 + 0.07 * ribbons[n].2 + 0.03 * kick) * grown;
                         let part = inside((y - place[n]).abs() - wide);
@@ -539,7 +546,7 @@ impl Visuals {
                 });
             }
             Effect::Tunnel => {
-                let tall = self.height as f32 / WIDTH as f32;
+                let tall = self.height as f32 / self.width as f32;
                 let wide = (0.05 + 0.1 * bass) * grown;
                 all(&|x, y| {
                     let y = y - 0.2 * tall;
@@ -606,7 +613,7 @@ mod tests {
     fn every_effect_fills_the_picture_and_moves() {
         for (effect, name) in EFFECTS.iter().enumerate() {
             let mut visuals = Visuals::new(2.2, effect * PALETTES.len(), [0; 3]);
-            assert_eq!(visuals.pixels().count(), WIDTH * visuals.height());
+            assert_eq!(visuals.pixels().count(), visuals.width() * visuals.height());
             for n in 0..60 {
                 visuals.draw(1.0 / 30.0, &song(n));
             }
@@ -642,14 +649,15 @@ mod tests {
     #[test]
     fn never_flashes() {
         // Not more than a part of the picture changes from one to the next.
-        for effect in 0..EFFECTS.len() {
-            let mut visuals = Visuals::new(2.0, effect * PALETTES.len() + 1, [0; 3]);
+        let both = (0..EFFECTS.len()).flat_map(|effect| [(effect, 2.0), (effect, 0.56)]);
+        for (effect, tall) in both {
+            let mut visuals = Visuals::new(tall, effect * PALETTES.len() + 1, [0; 3]);
             let light = |visuals: &Visuals| {
                 let sum: u64 = visuals
                     .pixels()
                     .map(|[r, g, b]| 2 * u64::from(r) + 7 * u64::from(g) + u64::from(b))
                     .sum();
-                sum as f32 / (WIDTH * visuals.height()) as f32 / 2550.0
+                sum as f32 / (visuals.width() * visuals.height()) as f32 / 2550.0
             };
             let mut before = light(&visuals);
             for n in 0..240 {
@@ -660,7 +668,10 @@ mod tests {
                 }
                 visuals.draw(1.0 / 30.0, &song(n));
                 let now = light(&visuals);
-                assert!((now - before).abs() < 0.12, "{effect}: {before} to {now}");
+                assert!(
+                    (now - before).abs() < 0.12,
+                    "{effect}, {tall}: {before} to {now}"
+                );
                 before = now;
             }
         }

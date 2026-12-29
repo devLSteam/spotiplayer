@@ -1,5 +1,5 @@
 import { Feel, Haptics, PullDown } from "look.slint";
-import { BackButton, Cover, Floating, Headline, Icon, Label, PageScroll, Pill, Progress, Pulse, QueueSwipe, Reveal, RoundButton, SideScroll, Theme } from "theme.slint";
+import { AboutText, BackButton, Cover, Floating, Headline, Icon, Label, PageScroll, Pill, Progress, Pulse, QueueSwipe, Reveal, RoundButton, SideScroll, Theme } from "theme.slint";
 import { Entry, Shelf, Track } from "types.slint";
 import { Playback } from "player.slint";
 import { TrackRow } from "collection.slint";
@@ -1058,7 +1058,7 @@ export component ArtistPage inherits Rectangle {
                 padding-top: 28px;
                 spacing: 12px;
                 Label { text: "About"; font-size: 20px; font-weight: 700; }
-                Text { text: Client.artist-about; font-size: 14px; color: Theme.muted; wrap: word-wrap; }
+                AboutText { text: Client.artist-about; }
             }
         }
     }

@@ -25,6 +25,8 @@ struct State {
     /// To not write for every move of a slider.
     saving: Timer,
     checked: Option<Instant>,
+    /// When the lights moved last.
+    looked: Option<Instant>,
     /// Only while the studio is open.
     dust: Option<(Dust, Instant)>,
 }
@@ -269,7 +271,11 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         };
         let levels = levels.unwrap_or_default();
         // Up at once, and down softly.
-        let fall = |shown: f32, level: f32| match shown * 0.9 {
+        // It may ask less often than every 16 ms.
+        let late = STATE.with_borrow_mut(|state| state.looked.replace(Instant::now()));
+        let steps = late.map_or(1.0, |at| at.elapsed().as_secs_f32() / 0.016);
+        let steps = steps.clamp(1.0, 5.0);
+        let fall = |shown: f32, level: f32| match shown * 0.9_f32.powf(steps) {
             soft if soft > level => (soft * 1000.0).round() / 1000.0,
             _ => level,
         };
@@ -277,8 +283,9 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         shown.set_middle(fall(shown.get_middle(), levels.middle));
         shown.set_treble(fall(shown.get_treble(), levels.treble));
         let loud = (levels.bass + levels.middle) / 2.0;
-        shown.set_swell(shown.get_swell() + (loud - shown.get_swell()) * 0.02);
-        shown.set_drift((shown.get_drift() + 0.004 + 0.008 * shown.get_swell()) % (TAU * 10.0));
+        shown.set_swell(shown.get_swell() + (loud - shown.get_swell()) * 0.02 * steps);
+        let way = (0.004 + 0.008 * shown.get_swell()) * steps;
+        shown.set_drift((shown.get_drift() + way) % (TAU * 10.0));
         // Under a finger it is there at once, and in silence it stays.
         let held = STATE.with_borrow(|state| state.trail.back().map(|(_, x, y)| (*x, *y)));
         let playing = app.global::<Playback>().get_playing();

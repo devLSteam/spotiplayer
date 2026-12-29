@@ -18,6 +18,10 @@ system work through MPRIS on Linux and SMTC on Windows.
 `spotiplayer-app --demo` runs the app with made-up music and without an
 account or network.
 
+F11 shows the player on the whole screen. As there is no graphics card in use, the
+visualizer makes its pictures as large as the screen in its own thread
+(`gui/src/screen.rs`), so the window only has to copy them.
+
 The app also plays music. `vendor/i-slint-core` is Slint's core with two
 fixes for quick swipes; its `CHANGES.md` has the details.
 

@@ -606,3 +606,30 @@ export component PageScroll inherits Rectangle {
         }
     }
 }
+
+// The first lines of a long text, and the rest once it is touched.
+export component AboutText inherits VerticalLayout {
+    in property <string> text;
+    property <bool> whole;
+    property <length> short: 3 * line.preferred-height;
+    changed text => { root.whole = false; }
+    spacing: 4px;
+    function toggle() { Haptics.play(Feel.tick); root.whole = !root.whole; }
+    Rectangle {
+        height: root.whole ? all.preferred-height : min(all.preferred-height, root.short);
+        clip: true;
+        line := Text { visible: false; text: "A"; font-size: 14px; }
+        all := Text { x: 0; y: 0; width: 100%; height: parent.height; text: root.text; font-size: 14px; color: Theme.muted; wrap: word-wrap; overflow: elide; }
+        TouchArea { enabled: all.preferred-height > root.short + 1px; clicked => { root.toggle(); } }
+    }
+    if all.preferred-height > root.short + 1px: Label {
+        height: 28px;
+        text: root.whole ? "See less" : "See more";
+        font-size: 13px;
+        font-weight: 700;
+        accessible-role: button;
+        accessible-label: self.text;
+        accessible-action-default => { root.toggle(); }
+        TouchArea { clicked => { root.toggle(); } }
+    }
+}

@@ -28,6 +28,7 @@ mod playback;
 mod private;
 mod recap;
 mod scenes;
+mod screen;
 mod sharing;
 mod smart;
 mod source;

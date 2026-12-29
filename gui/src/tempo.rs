@@ -258,15 +258,15 @@ pub fn find(c: &Rc<Controller>, mut uris: Vec<String>, done: fn(&App)) {
     }
 }
 
-/// Shows what is known about the song in the player.
+/// Shows what is known about the song in the player, if it is part of a mix.
 pub fn show(app: &App, uri: &str) {
     let text = STATE.with_borrow(|state| state.known.get(uri).map(Known::long_text));
     let playback = app.global::<Playback>();
     // Nobody dances to a story.
     let song = !playback.get_podcast();
     let mixed = playback::context_uri().is_some_and(|list| mix::is_on(&list));
-    let mixed = mixed.then(|| "Mix".to_string());
-    let text: Vec<String> = text.into_iter().chain(mixed).filter(|_| song).collect();
+    let text = text.into_iter().chain(["Mix".to_string()]);
+    let text: Vec<String> = text.filter(|_| song && mixed).collect();
     playback.set_tempo(text.join(" • ").into());
 }
 
@@ -366,7 +366,6 @@ pub fn fill(order: Order, track: &mut Track) {
     let known = STATE.with_borrow(|state| state.known.get(track.uri.as_str()).cloned());
     let known = known.filter(|_| order.by_tempo());
     track.bpm = known.as_ref().map_or(0.0, |known| known.tempo.bpm);
-    track.tempo = known.map_or_else(String::new, |k| k.text()).into();
 }
 
 pub fn sort(c: &Rc<Controller>, app: &App, id: i32, order: Order) {

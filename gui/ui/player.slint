@@ -1,5 +1,5 @@
 import { Sheet } from "sheet.slint";
-import { Cover, Icon, Label, Pill, Reveal, RoundButton, Slider, Theme } from "theme.slint";
+import { AboutText, Cover, Icon, Label, Pill, Reveal, RoundButton, Slider, Theme } from "theme.slint";
 import { AroundPage, Glow, Studio, StudioPage } from "studio.slint";
 import { Entry } from "types.slint";
 import { Feel, Haptics, Look, ScrollFeel, PullDown } from "look.slint";
@@ -62,7 +62,7 @@ export global Playback {
     in property <int> queued;
     in property <int> queue-more;
     in property <string> speed: "1×";
-    // Such as "128 BPM • 5B", or "" if nobody knows.
+    // Such as "128 BPM • 5B" in a mix, and "" anywhere else.
     in property <string> tempo;
     // Time until the music stops, or "" if it does not.
     // The cover, but nothing to recognize.
@@ -73,6 +73,21 @@ export global Playback {
     // Only the small player, above all other windows.
     in property <bool> mini;
     callback toggle-mini();
+    // The big player fills the whole screen of a computer.
+    in-out property <bool> full;
+    // It was opened for that, so it closes again.
+    property <bool> only-full;
+    public function toggle-full() {
+        if (root.full) {
+            root.full = false;
+            if (root.only-full) { root.open = false; }
+        } else if (root.active) {
+            root.only-full = !root.open;
+            root.full = true;
+            root.open = true;
+        }
+    }
+    changed open => { if (!root.open) { root.full = false; } }
     in property <string> device;
     // Others listen along.
     in property <bool> jam;
@@ -537,6 +552,7 @@ export component PlayBar inherits Rectangle {
                 }
             }
             if root.can-shrink: BarButton { icon: @image-url("icons/minimize-2.svg"); label: "Mini player"; clicked => { Playback.toggle-mini(); } }
+            if root.can-shrink && Playback.active: BarButton { icon: @image-url("icons/maximize-2.svg"); label: "Full screen"; clicked => { Playback.toggle-full(); } }
         }
     }
 }
@@ -640,6 +656,7 @@ component Controls inherits Rectangle {
 
 // Fills up while it is sung, and rises a little on the way.
 component LyricsWord inherits Rectangle {
+    in property <length> size;
     in property <SungWord> word;
     // The line is sung.
     in property <bool> now;
@@ -652,7 +669,7 @@ component LyricsWord inherits Rectangle {
         x: 0;
         y: -1.5px * sin(root.sung * 180deg);
         text: root.word.text;
-        font-size: 28px;
+        font-size: root.size;
         font-weight: 900;
         color: root.now ? #ffffff73 : #ffffff;
         // At its end the line is white already.
@@ -664,7 +681,7 @@ component LyricsWord inherits Rectangle {
         width: dim.preferred-width * root.sung;
         height: parent.height;
         clip: true;
-        Text { x: 0; y: 0; width: dim.preferred-width; text: root.word.text; font-size: 28px; font-weight: 900; color: #ffffff; }
+        Text { x: 0; y: 0; width: dim.preferred-width; text: root.word.text; font-size: root.size; font-weight: 900; color: #ffffff; }
     }
 }
 
@@ -673,13 +690,14 @@ component LyricsWord inherits Rectangle {
 component LyricsWords inherits Rectangle {
     in property <[SungWord]> words;
     in property <bool> now;
+    in property <length> size;
     // Runs on evenly between the ticks.
     property <float> at: root.now ? Playback.lyrics-ms : 0;
     animate at { duration: 200ms; easing: linear; }
     property <length> space: wide.preferred-width - narrow.preferred-width;
     height: flow.preferred-height;
-    wide := Text { visible: false; text: "n n"; font-size: 28px; font-weight: 900; }
-    narrow := Text { visible: false; text: "nn"; font-size: 28px; font-weight: 900; }
+    wide := Text { visible: false; text: "n n"; font-size: root.size; font-weight: 900; }
+    narrow := Text { visible: false; text: "nn"; font-size: root.size; font-weight: 900; }
     flow := FlexboxLayout {
         x: 0;
         // The space after the last word of a row may be outside.
@@ -688,7 +706,7 @@ component LyricsWords inherits Rectangle {
         height: self.preferred-height;
         spacing: 0px;
         padding: 0px;
-        for word in root.words: LyricsWord { word: word; now: root.now; at: root.at; space: root.space; }
+        for word in root.words: LyricsWord { size: root.size; word: word; now: root.now; at: root.at; space: root.space; }
     }
 }
 
@@ -698,6 +716,7 @@ component LyricsLine inherits Rectangle {
     in property <string> text;
     in property <[SungWord]> words;
     in property <int> away;
+    in property <length> size: 28px;
     property <bool> now: root.away == 0 && Playback.lyrics-synced;
     property <bool> pause: root.text == "";
     property <bool> by-word: Look.lively && root.words.length > 0;
@@ -710,7 +729,7 @@ component LyricsLine inherits Rectangle {
         width: 100%;
         visible: !root.pause && !root.by-word;
         text: root.text;
-        font-size: Look.lively ? 28px : 26px;
+        font-size: Look.lively ? root.size : root.size - 2px;
         font-weight: Look.lively ? 900 : 700;
         wrap: word-wrap;
         color: Look.lively || !Playback.lyrics-synced || root.away <= 0 ? #ffffff : #00000099;
@@ -724,6 +743,7 @@ component LyricsLine inherits Rectangle {
         visible: root.by-word;
         words: root.words;
         now: root.now;
+        size: root.size;
         transform-origin: { x: 0px, y: self.height / 2 };
         transform-scale: root.scale;
     }
@@ -746,13 +766,15 @@ component LyricsLine inherits Rectangle {
 
 // The colors of the cover, slowly moving.
 component Backdrop inherits Rectangle {
-    property <int> step;
+    // On the whole screen of a computer it takes few small steps.
+    in property <bool> large;
+    property <float> step;
     property <length> size: max(root.width, root.height) * 1.5;
     property <length> room-x: root.size - root.width;
     property <length> room-y: root.size - root.height;
     clip: true;
     background: Playback.tint;
-    Timer { interval: 9s; running: Look.lively && Playback.playing; triggered => { root.step += 1; } }
+    Timer { interval: root.large ? 120ms : 9s; running: Look.lively && Playback.playing; triggered => { root.step += root.large ? 0.004 : 1; } }
     init => { if (Look.lively && Playback.playing) { root.step = 1; } }
     Image {
         x: -root.room-x * (0.5 + 0.5 * sin(root.step * 110deg));
@@ -761,9 +783,9 @@ component Backdrop inherits Rectangle {
         height: root.size;
         source: Playback.backdrop;
         image-rendering: smooth;
-        animate x, y { duration: 9s; easing: ease-in-out; }
+        animate x, y { duration: root.large ? 0ms : 9s; easing: ease-in-out; }
     }
-    Image {
+    if !root.large: Image {
         x: -root.room-x * (0.5 - 0.5 * sin(root.step * 80deg + 40deg));
         y: -root.room-y * (0.5 - 0.5 * cos(root.step * 120deg));
         width: root.size;
@@ -771,7 +793,7 @@ component Backdrop inherits Rectangle {
         source: Playback.backdrop;
         image-rendering: smooth;
         opacity: 0.5;
-        animate x, y { duration: 9s; easing: ease-in-out; }
+        animate x, y { duration: root.large ? 0ms : 9s; easing: ease-in-out; }
     }
     // Brighter with the bass.
     Rectangle { background: #000000; opacity: 0.4; }
@@ -786,8 +808,9 @@ component LyricsPage inherits Rectangle {
     in property <length> cover-size;
     in property <length> right-x;
     in property <length> right-width;
+    in property <bool> roomy;
     background: Playback.tint.mix(#ffffff, 82%);
-    if Look.lively: Backdrop { }
+    if Look.lively: Backdrop { large: root.roomy; }
     out property <bool> at-top: flick.content-y >= -1px;
     // The user looks around on their own for a while.
     property <bool> free;
@@ -812,6 +835,7 @@ component LyricsPage inherits Rectangle {
             width: flick.width - 48px;
             spacing: 22px;
             for line[i] in Playback.lyrics: LyricsLine {
+                size: root.roomy ? 40px : 28px;
                 text: line;
                 words: Playback.lyrics-words[i];
                 away: i - Playback.lyrics-line;
@@ -1004,37 +1028,15 @@ component QueuePage inherits Rectangle {
     }
 }
 
-// Covers a whole phone. The parent moves it.
-// The first lines, and the rest once it is touched.
-component AboutText inherits VerticalLayout {
-    in-out property <bool> whole;
-    property <length> short: 3 * line.preferred-height;
-    spacing: 4px;
-    function toggle() { Haptics.play(Feel.tick); root.whole = !root.whole; }
-    Rectangle {
-        height: root.whole ? text.preferred-height : min(text.preferred-height, root.short);
-        clip: true;
-        line := Text { visible: false; text: "A"; font-size: 14px; }
-        text := Text { x: 0; y: 0; width: 100%; height: parent.height; text: Playback.about-text; font-size: 14px; color: Theme.muted; wrap: word-wrap; overflow: elide; }
-        TouchArea { clicked => { root.toggle(); } }
-    }
-    if text.preferred-height > root.short + 1px: Label {
-        height: 28px;
-        text: root.whole ? "See less" : "See more";
-        font-size: 13px;
-        font-weight: 700;
-        accessible-role: button;
-        accessible-label: self.text;
-        accessible-action-default => { root.toggle(); }
-        TouchArea { clicked => { root.toggle(); } }
-    }
-}
-
 // Pictures made from the sound, in place of the cover.
 export global Visualizer {
     in property <bool> on;
     in property <image> picture;
     in property <image> grain;
+    // It is for the whole screen of a computer, and the picture is as large as
+    // that and needs nothing on it.
+    in-out property <bool> full;
+    in property <bool> whole;
     // There is a picture.
     in property <bool> ready;
     // The height as a multiple of the width.
@@ -1045,6 +1047,7 @@ export global Visualizer {
     callback next();
 }
 
+// Covers a whole phone. The parent moves it.
 export component PlayerPage inherits Rectangle {
     in property <length> inset-top;
     in property <length> inset-bottom;
@@ -1055,12 +1058,14 @@ export component PlayerPage inherits Rectangle {
     in property <bool> beside;
     // A phone on its side: the cover at the left, all else at the right.
     property <bool> flat: !root.beside && root.width > root.height * 1.2;
-    property <length> cover-x: root.inset-left + clamp((root.height - root.cover-size) / 2, 24px, 64px);
-    property <length> right-x: root.cover-x + root.cover-size + 40px;
-    property <length> right-width: root.width - root.inset-right - root.right-x - 40px;
-    property <bool> whole-about;
-    property <string> about-of: Playback.about-name;
-    changed about-of => { root.whole-about = false; }
+    // The screen of a computer.
+    in property <bool> full;
+    property <bool> roomy: root.full && root.flat;
+    // Pages on top of it are at the side there.
+    property <length> over-width: root.roomy ? 440px : root.width;
+    property <length> cover-x: root.roomy ? max(48px, (root.width - root.cover-size - 720px - 72px) / 2) : root.inset-left + clamp((root.height - root.cover-size) / 2, 24px, 64px);
+    property <length> right-x: root.cover-x + root.cover-size + (root.roomy ? 72px : 40px);
+    property <length> right-width: min(root.roomy ? 720px : 100000px, root.width - root.inset-right - root.right-x - (root.roomy ? 48px : 40px));
     // At the top, so pulling down closes it.
     out property <bool> at-top: flick.content-y >= -1px && !position.dragging && !Playback.show-lyrics && !Playback.show-queue && !Studio.open && !Studio.around;
     callback close();
@@ -1070,7 +1075,7 @@ export component PlayerPage inherits Rectangle {
     clip: true;
     property <length> side: 24px;
     property <length> room: root.height - root.inset-top - root.inset-bottom;
-    property <length> cover-size: root.flat ? min(root.room - 48px, (root.width - root.inset-left - root.inset-right) * 0.38) : root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
+    property <length> cover-size: root.flat ? min(root.room - (root.roomy ? 96px : 48px), (root.width - root.inset-left - root.inset-right) * 0.38) : root.beside ? root.width - 2 * root.side : min(root.width - 2 * root.side, root.room - 428px);
     property <string> about: Playback.device != "" ? Playback.device : Playback.sleep != "" ? Playback.sleep : Playback.tempo;
     property <float> collapsed: clamp((-flick.content-y - root.room * 0.45) / 60px, 0, 1);
     // Something moves behind it, and the cover is small.
@@ -1082,7 +1087,8 @@ export component PlayerPage inherits Rectangle {
     animate big { duration: 450ms; easing: ease-in-out; }
     property <float> tall: root.height / max(1px, root.width);
     changed tall => { Visualizer.tall = root.tall; }
-    init => { Visualizer.tall = root.tall; Playback.opened(); }
+    changed roomy => { Visualizer.full = root.roomy; }
+    init => { Visualizer.tall = root.tall; Visualizer.full = root.roomy; Playback.opened(); }
     TouchArea { }
     Timer {
         interval: 33ms;
@@ -1092,7 +1098,8 @@ export component PlayerPage inherits Rectangle {
     // Another effect is also seen while the music pauses.
     turning := Timer { interval: 3s; running: false; triggered => { self.running = false; } }
     Timer {
-        interval: 16ms;
+        // Large pictures take their time.
+        interval: root.roomy && !Studio.around ? 50ms : 16ms;
         running: Playback.open && !Studio.asleep && (Studio.around || (Studio.moves && !Visualizer.on && !Studio.open && Playback.playing));
         triggered => { Studio.look(); }
     }
@@ -1118,8 +1125,8 @@ export component PlayerPage inherits Rectangle {
             height: root.height;
             opacity: 1 - root.big;
             Image { width: 100%; height: 100%; source: Visualizer.picture; image-fit: cover; }
-            Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
-            Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
+            if !Visualizer.whole: Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
+            if !Visualizer.whole: Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 42%, #000000b8 66%, Theme.background 100%); }
         }
         if root.has-canvas: Rectangle {
             x: 0;
@@ -1232,8 +1239,9 @@ export component PlayerPage inherits Rectangle {
                             Label { x: 0; width: 100%; text: sung.line; font-size: 15px; font-weight: 700; overflow: elide; }
                         }
                     }
+                    if root.roomy: Rectangle { height: 24px; }
                     HorizontalLayout {
-                        height: 60px;
+                        height: root.roomy ? 72px : 60px;
                         Rectangle {
                             width: 60px * (1 - root.big);
                             if root.big == 0: Cover {
@@ -1254,7 +1262,7 @@ export component PlayerPage inherits Rectangle {
                             spacing: 2px;
                             horizontal-stretch: 1;
                             preferred-width: 0px;
-                            Label { text: Playback.title; font-size: 20px; font-weight: 700; }
+                            Label { text: Playback.title; font-size: root.roomy ? 32px : 20px; font-weight: 700; }
                             artist := TouchArea {
                                 height: 22px;
                                 clicked => { Haptics.play(Feel.tick); Playback.open-about(); }
@@ -1292,12 +1300,20 @@ export component PlayerPage inherits Rectangle {
                         Rectangle { }
                         Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
                     }
+                    // There is no bar with it.
+                    if root.full: HorizontalLayout {
+                        height: 48px;
+                        alignment: center;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; Icon { source: Playback.volume == 0 ? @image-url("icons/volume-x.svg") : @image-url("icons/volume-2.svg"); tint: #ffffffd0; width: 20px; height: 20px; } }
+                        VerticalLayout { alignment: center; Slider { width: 180px; label: "Volume"; live: true; value: Playback.volume; changed-to(value) => { Playback.volume = value; Playback.set-volume(value); } } }
+                    }
                     Rectangle { height: root.flat ? 0px : 20px; }
                 }
             }
             VerticalLayout {
-                padding-left: root.inset-left + 16px;
-                padding-right: root.inset-right + 16px;
+                padding-left: root.inset-left + max(16px, (root.width - 1000px) / 2);
+                padding-right: root.inset-right + max(16px, (root.width - 1000px) / 2);
                 spacing: 16px;
                 if Playback.lyrics.length > 0: CardFrame {
                     height: 300px;
@@ -1359,7 +1375,7 @@ export component PlayerPage inherits Rectangle {
                                 TouchArea { clicked => { Haptics.play(Feel.like); Playback.follow-about(); } }
                             }
                         }
-                        if Playback.about-text != "": AboutText { whole <=> root.whole-about; }
+                        if Playback.about-text != "": AboutText { text: Playback.about-text; }
                     }
                     TouchArea { width: 100%; height: about-image.height; clicked => { Haptics.play(Feel.tick); Playback.open-about(); } }
                 }
@@ -1454,6 +1470,7 @@ export component PlayerPage inherits Rectangle {
                 inset-top: root.inset-top;
                 inset-bottom: root.inset-bottom;
                 flat: root.flat;
+                roomy: root.roomy;
                 cover-x: root.cover-x;
                 cover-size: root.cover-size;
                 right-x: root.right-x;
@@ -1461,7 +1478,10 @@ export component PlayerPage inherits Rectangle {
             }
         }
     }
+    if root.roomy && (Studio.open || Playback.show-queue): TouchArea { clicked => { Studio.open = false; Playback.show-queue = false; } }
     if Studio.open: studio-pull := PullDown {
+        x: root.width - self.width;
+        width: root.over-width;
         ready: studio.at-top;
         head: root.inset-top + 56px;
         closed => { Studio.open = false; }
@@ -1475,6 +1495,8 @@ export component PlayerPage inherits Rectangle {
         Reveal { y: around-pull.pulled; from-y: 80px; AroundPage { inset-top: root.inset-top; inset-bottom: root.inset-bottom; tint: root.tint; } }
     }
     if Playback.show-queue: queue-pull := PullDown {
+        x: root.width - self.width;
+        width: root.over-width;
         ready: queue.at-top;
         grips: 52px;
         head: root.inset-top + 56px;

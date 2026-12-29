@@ -54,8 +54,6 @@ export component TrackRow inherits QueueSwipe {
     callback download();
     callback toggled();
     callback menu();
-    // Too narrow for a column with the state of downloads.
-    property <bool> brief: root.compact || root.width < 820px;
     // Below a mouse.
     property <bool> over: hover.has-hover && Theme.wide;
     property <image> play-icon: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
@@ -136,13 +134,13 @@ export component TrackRow inherits QueueSwipe {
                         }
                         Label {
                             horizontal-stretch: 1;
-                            text: root.brief && (root.working || root.track.state == TrackState.failed)
+                            text: root.working || root.track.state == TrackState.failed
                                 ? root.track.detail : root.track.artist;
                             font-size: root.compact ? 13px : 14px;
-                            color: root.track.state == TrackState.failed && root.brief ? Theme.error : Theme.muted;
+                            color: root.track.state == TrackState.failed ? Theme.error : Theme.muted;
                         }
                     }
-                    if root.brief && root.track.state == TrackState.active: Progress { value: root.track.progress; }
+                    if root.track.state == TrackState.active: Progress { value: root.track.progress; }
                 }
             }
             if !root.compact: Label {
@@ -152,25 +150,12 @@ export component TrackRow inherits QueueSwipe {
                 text: root.track.album;
                 color: Theme.muted;
             }
-            if !root.brief: VerticalLayout {
-                horizontal-stretch: 3;
-                preferred-width: 0px;
-                min-width: 88px;
-                alignment: center;
-                spacing: 6px;
-                Label {
-                    text: root.track.detail != "" ? root.track.detail : root.track.size;
-                    color: root.track.state == TrackState.failed ? Theme.error : Theme.muted;
-                }
-                if root.track.state == TrackState.active: Progress { value: root.track.progress; }
-            }
             if root.mixing: MixFacts {
                 width: root.compact ? 84px : 112px;
                 uri: root.track.uri;
                 duration: root.track.duration;
                 compact: root.compact;
             }
-            if root.track.tempo != "" && !root.mixing: Label { text: root.track.tempo; font-size: 12px; color: Theme.muted; }
             if root.selecting: VerticalLayout {
                 width: root.compact ? Theme.touch : 32px;
                 alignment: center;
@@ -329,7 +314,6 @@ component Hero inherits Rectangle {
     in property <bool> wide;
     in property <bool> podcast;
     in property <length> cover-size;
-    property <string> length: root.data.info + (root.data.size == "" ? "" : (root.data.info == "" ? "" : " • ") + root.data.size);
 
     if root.wide || root.podcast: HorizontalLayout {
         padding: root.wide ? 24px : 16px;
@@ -346,7 +330,7 @@ component Hero inherits Rectangle {
             if !root.wide: Label { text: root.data.title; font-size: 22px; font-weight: 700; wrap: word-wrap; preferred-width: 0px; max-height: 84px; }
             if root.data.artist != "": HeroArtist { data: root.data; }
             if root.wide && root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; color: #ffffffb3; preferred-width: 0px; }
-            if root.wide && root.length != "": Label { text: root.length; color: root.data.failed ? Theme.error : #ffffffb3; preferred-width: 0px; }
+            if root.wide && root.data.info != "": Label { text: root.data.info; color: root.data.failed ? Theme.error : #ffffffb3; preferred-width: 0px; }
         }
     }
     if !root.wide && !root.podcast: VerticalLayout {
@@ -360,7 +344,7 @@ component Hero inherits Rectangle {
         if root.data.artist != "": HeroArtist { data: root.data; }
         if root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; font-size: 13px; color: Theme.muted; }
         Label {
-            text: root.data.kind + (root.length == "" ? "" : " • " + root.length);
+            text: root.data.kind + (root.data.info == "" ? "" : " • " + root.data.info);
             font-size: 13px;
             color: root.data.failed ? Theme.error : Theme.muted;
         }
@@ -716,7 +700,8 @@ export component CollectionPage inherits Rectangle {
             if root.begun: HorizontalLayout {
                 x: 0;
                 y: parent.height - (root.wide ? 52px : 56px);
-                height: 32px;
+                // As high as the pills, so all are on one line.
+                height: 48px;
                 spacing: 8px;
                 alignment: start;
                 if Client.drama-at != "": Label { text: Client.drama-at; font-size: 13px; color: Theme.muted; vertical-alignment: center; }
@@ -746,7 +731,6 @@ export component CollectionPage inherits Rectangle {
                 Label { width: 24px; text: "#"; font-size: 16px; color: Theme.muted; horizontal-alignment: right; }
                 Label { horizontal-stretch: 6; preferred-width: 0px; min-width: 100px; text: "Title"; color: Theme.muted; }
                 Label { horizontal-stretch: 4; preferred-width: 0px; min-width: 80px; text: "Album"; color: Theme.muted; }
-                if header.width >= 820px: Label { horizontal-stretch: 3; preferred-width: 0px; min-width: 88px; text: "Status"; color: Theme.muted; }
                 if root.mixing: Label { width: 112px; text: "Tempo"; color: Theme.muted; horizontal-alignment: right; }
                 Rectangle { width: 32px; }
                 HorizontalLayout {

@@ -181,10 +181,14 @@ fn go(c: &Rc<Controller>, app: &App, place: Place) {
     show(c, app, &place);
 }
 
-/// The player lies on top of the pages of narrow windows.
+/// The player lies on top of the pages of narrow windows, and of all if it is full.
 pub fn uncover(app: &App) {
+    let playback = app.global::<crate::Playback>();
+    if playback.get_full() {
+        playback.invoke_toggle_full();
+    }
     if !app.get_wide() {
-        app.global::<crate::Playback>().set_open(false);
+        playback.set_open(false);
     }
 }
 

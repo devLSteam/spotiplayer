@@ -24,6 +24,8 @@ strip = true
 # ...except where the time is actually spent: drawing and decryption.
 [profile.release.package]
 i-slint-renderer-software.opt-level = 3
+# Has the generic parts of the renderer for real windows.
+i-slint-backend-winit.opt-level = 3
 i-slint-core.opt-level = 2
 aes.opt-level = 3
 ctr.opt-level = 3

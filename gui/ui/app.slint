@@ -592,6 +592,7 @@ export component App inherits Window {
     min-width: Playback.mini ? 300px : 340px;
     min-height: Playback.mini ? 100px : 480px;
     always-on-top: Playback.mini;
+    full-screen: root.full;
 
     in-out property <Page> page: Page.home;
     // Room for the library beside the page, and for the player beside both.
@@ -684,7 +685,9 @@ export component App inherits Window {
     // Also phones on their side, so that turning them changes no page.
     property <bool> compact: root.width < 760px || root.height < 480px;
     // The library makes room for the player if both do not fit.
-    property <bool> aside: !root.compact && Playback.open;
+    property <bool> aside: !root.compact && Playback.open && !root.full;
+    // The player on the whole screen. Phones always have it like that.
+    property <bool> full: Playback.full && root.folder-is-path;
     // What the menu at the bottom of phones offers.
     property <Menu> menu: Menu.none;
     // Stays until the menu is gone from the screen.
@@ -741,6 +744,12 @@ export component App inherits Window {
         x: 0;
         y: 0;
         key-pressed(event) => {
+            if (event.text == Key.F11 && root.folder-is-path && !Playback.mini) {
+                Playback.toggle-full();
+                return accept;
+            }
+            // Both need the window behind it.
+            if (root.full && event.modifiers.control && (event.text == "m" || event.text == "f" || event.text == "k")) { Playback.toggle-full(); }
             if (((event.text == Key.Back || event.text == Key.Escape) && Playback.mini) || (event.modifiers.control && event.text == "m" && root.folder-is-path)) {
                 Playback.toggle-mini();
                 return accept;
@@ -792,10 +801,11 @@ export component App inherits Window {
                 else if (Studio.around) { Studio.around = false; }
                 else if (Playback.show-queue) { Playback.show-queue = false; }
                 else if (Playback.show-lyrics) { Playback.show-lyrics = false; }
+                else if (root.full) { Playback.toggle-full(); }
                 else { Playback.open = false; }
                 return accept;
             }
-            if (event.text == " " && Playback.active && (!root.compact || Playback.mini)) {
+            if (event.text == " " && Playback.active && (!root.compact || root.full || Playback.mini)) {
                 Playback.toggle();
                 return accept;
             }
@@ -1170,7 +1180,7 @@ export component App inherits Window {
             swiped => {
                 if (self.current-position.y - self.pressed-position.y > 80px) { Haptics.play(Feel.drop); Playback.open = false; }
             }
-            if root.compact && root.player-y < root.height: PlayerPage {
+            if root.compact && !root.full && root.player-y < root.height: PlayerPage {
                 x: 0;
                 y: root.player-y;
                 width: root.width;
@@ -1185,6 +1195,16 @@ export component App inherits Window {
                 close => { Playback.open = false; }
             }
         }
+        if root.full: Rectangle {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            opacity: 0;
+            animate opacity { duration: Theme.motion; }
+            init => { self.opacity = 1; }
+            PlayerPage { width: 100%; height: 100%; full: true; close => { Playback.toggle-full(); } }
+        }
         if root.jam-shown > 0: JamSheet {
             x: 0;
             y: 0;
@@ -1197,7 +1217,7 @@ export component App inherits Window {
         }
         if root.notice != "": Rectangle {
             x: (root.width - self.width) / 2;
-            y: root.height - (!root.compact ? 88px : Playback.open ? root.bottom + 24px : root.bars + 12px) - self.height;
+            y: root.height - (root.full ? 24px : !root.compact ? 88px : Playback.open ? root.bottom + 24px : root.bars + 12px) - self.height;
             width: min(root.width - 24px, 736px);
             height: 48px;
             border-radius: 6px;

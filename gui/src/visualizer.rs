@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
 
-use crate::visuals::{Sound, Visuals, WIDTH};
+use crate::screen::Screen;
+use crate::visuals::{Sound, Visuals};
 use crate::worker::Handle;
 use crate::{canvas, playback, scenes, studio, App, Controller, Playback};
 
@@ -24,6 +25,8 @@ struct Look {
     tall: f32,
     song: (usize, [u8; 3]),
     next: bool,
+    /// As large as the screen, in pixels, with all that is laid over it.
+    screen: Option<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -42,7 +45,7 @@ thread_local! {
 fn start(shared: Handle) -> Option<SyncSender<Look>> {
     // Whoever is late leaves some out instead of falling behind.
     let (send, looks) = sync_channel(1);
-    let draw = move || run(&looks, |pixels| show(&shared, pixels));
+    let draw = move || run(&looks, |pixels, whole| show(&shared, pixels, whole));
     let thread = std::thread::Builder::new().name("visualizer".into());
     match thread.spawn(draw) {
         Ok(_) => Some(send),
@@ -53,10 +56,11 @@ fn start(shared: Handle) -> Option<SyncSender<Look>> {
     }
 }
 
-fn show(shared: &Handle, pixels: SharedPixelBuffer<Rgb8Pixel>) {
+fn show(shared: &Handle, pixels: SharedPixelBuffer<Rgb8Pixel>, whole: bool) {
     shared.run(move |app| {
         let shown = app.global::<crate::Visualizer>();
         if shown.get_on() {
+            shown.set_whole(whole);
             shown.set_picture(Image::from_rgb8(pixels));
             if !shown.get_ready() {
                 shown.set_ready(true);
@@ -67,7 +71,8 @@ fn show(shared: &Handle, pixels: SharedPixelBuffer<Rgb8Pixel>) {
     });
 }
 
-fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>)) {
+fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>, bool)) {
+    let mut screen = None;
     let mut last = Instant::now();
     let mut now: Option<(Visuals, f32, (usize, [u8; 3]))> = None;
     while let Ok(look) = looks.recv_timeout(IDLE) {
@@ -91,12 +96,18 @@ fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>)) {
         let seconds = last.elapsed().as_secs_f32().min(0.07);
         last = Instant::now();
         visuals.draw(seconds, &look.sound);
-        let mut pixels = SharedPixelBuffer::new(WIDTH as u32, visuals.height() as u32);
+        if let Some(size) = look.screen {
+            let small: Vec<_> = visuals.pixels().collect();
+            let screen = screen.get_or_insert_with(Screen::default);
+            show(screen.enlarge(&small, visuals.width(), size), true);
+            continue;
+        }
+        let mut pixels = SharedPixelBuffer::new(visuals.width() as u32, visuals.height() as u32);
         let places = pixels.make_mut_slice().iter_mut();
         for (place, [r, g, b]) in places.zip(visuals.pixels()) {
             *place = Rgb8Pixel::new(r, g, b);
         }
-        show(pixels);
+        show(pixels, false);
     }
 }
 
@@ -117,6 +128,8 @@ fn tick(c: &Rc<Controller>, app: &App) {
     } else {
         sound.levels = [0.25; 3];
     }
+    let size = app.window().size();
+    let screen = shown.get_full().then_some((size.width, size.height));
     let tint = player.get_tint();
     let mut hash = DefaultHasher::new();
     player.get_uri().hash(&mut hash);
@@ -138,6 +151,7 @@ fn tick(c: &Rc<Controller>, app: &App) {
             tall: shown.get_tall(),
             song,
             next: state.next,
+            screen,
         };
         match thread.try_send(look) {
             Ok(()) => (state.next, state.levels) = (false, [0.0; 3]),
@@ -202,18 +216,24 @@ mod tests {
     #[test]
     fn makes_one_picture_for_each_look() {
         let (send, looks) = sync_channel(8);
-        for tall in [2.0, 2.0, 1.0] {
+        for tall in [2.0, 2.0, 1.0, 0.5] {
             let look = Look {
                 sound: Sound::default(),
                 tall,
                 song: (tall as usize, [200, 30, 30]),
                 next: tall < 2.0,
+                screen: (tall < 1.0).then_some((800, 400)),
             };
             send.send(look).unwrap();
         }
         drop(send);
         let heights = RefCell::new(Vec::new());
-        run(&looks, |pixels| heights.borrow_mut().push(pixels.height()));
-        assert_eq!(heights.into_inner(), [540, 540, 270]);
+        run(&looks, |pixels, whole| {
+            heights.borrow_mut().push((pixels.height(), whole))
+        });
+        assert_eq!(
+            heights.into_inner(),
+            [(540, false), (540, false), (270, false), (400, true)]
+        );
     }
 }

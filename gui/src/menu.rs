@@ -897,6 +897,13 @@ fn collection_menu(app: &App, id: i32) {
             menu.add("tidy", icons.get_list(), "Remove duplicates");
         }
     }
+    if !collection.done && !collection.busy && opened {
+        let text = match collection.size.as_str() {
+            "" => "Download all".to_string(),
+            size => format!("Download all ({size})"),
+        };
+        menu.add("all", icons.get_download(), &text);
+    }
     if !collection.done && opened {
         menu.add("select", icons.get_select(), "Select songs to download");
     }
@@ -997,6 +1004,7 @@ fn for_collection(c: &Rc<Controller>, app: &App, id: i32, action: &str) {
                 pages::share(app, &list.uri);
             }
         }
+        "all" => app.invoke_download_all(id),
         "select" => library::set_selecting(app, id, true),
         "follow" => c.toggle_follow(app, id),
         "tidy" => tidy_menu(app, id),
