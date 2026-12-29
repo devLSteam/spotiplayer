@@ -38,9 +38,16 @@ before, for 14 days.
   `https://<project>.supabase.co/auth/v1/callback`.
 - *Authentication > URL Configuration*: allow `http://127.0.0.1:8899/**` for the app, and
   the address of `tools/metrics.html` if it is used with these providers.
-- *Authentication > Email Templates*: the app asks for a code, so *Magic Link* and *Confirm
-  signup* need `{{ .Token }}`. The mailer of Supabase only writes to members of the
-  project; others need an SMTP server.
+- Sign-in with a password: *Email* on, *Confirm email* off. The app only offers it then, as
+  the mailer of Supabase just writes to members of the project.
+
+## Passwords
+
+No e-mails are sent, so nobody checks the addresses, and a forgotten password needs the
+recovery code. It is shown once when the account is made, works once, and only its hash is
+stored. An address has either a password or other services, never both: otherwise somebody
+could make an account for the address of another person and share it with them later
+(`keep_ways_apart`).
 
 ## Numbers
 

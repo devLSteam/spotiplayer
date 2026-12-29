@@ -1,6 +1,6 @@
 // All settings.
 
-import { AccountRows, Cloud, SignIn } from "cloud.slint";
+import { AccountRows, Cloud, RecoveryCode, SignIn } from "cloud.slint";
 import { Backup, Client, Sound, Wishes } from "client.slint";
 import { FormatChips, QualityChips } from "rows.slint";
 import { Feel, Haptics, Look } from "look.slint";
@@ -146,7 +146,8 @@ export component SettingsPage inherits PageScroll {
         }
         Section {
             title: "spotiplayer account";
-            if Cloud.signed-in: AccountRows { }
+            if Cloud.signed-in && Cloud.recovery-code != "": RecoveryCode { }
+            if Cloud.signed-in && Cloud.recovery-code == "": AccountRows { }
             if !Cloud.signed-in: SignIn { }
         }
         Section {

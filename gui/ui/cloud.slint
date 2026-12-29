@@ -2,10 +2,11 @@
 
 import { DrawerRow } from "drawer.slint";
 import { Sheet } from "sheet.slint";
-import { Field, Label, Pill, RoundButton, Theme } from "theme.slint";
+import { Field, Icon, Label, Pill, RoundButton, Theme } from "theme.slint";
 
 export global Cloud {
-    // 1 asks for Spotify, 2 for the account, 0 is over.
+    // 1 asks for Spotify, 2 shows what an account is good for, 3 asks for it,
+    // 0 is over.
     in-out property <int> step;
     in property <bool> signed-in;
     in property <string> name;
@@ -18,15 +19,20 @@ export global Cloud {
     in property <bool> waiting;
     in property <string> problem;
     in property <[string]> providers;
-    in property <bool> email-on;
-    in-out property <bool> code-sent;
+    in property <bool> password-on;
+    in property <bool> has-password;
+    // Shown until the user has seen it.
+    in-out property <string> recovery-code;
 
     pure callback is-address(string) -> bool;
     callback show-ways();
     callback sign-in(int);
     callback cancel();
-    callback send-code(string);
-    callback enter-code(string, string);
+    callback enter-password(string, string);
+    callback create-account(string, string);
+    callback recover(string, string, string);
+    callback new-recovery-code();
+    callback code-seen();
     callback skip();
     callback spotify-changed(bool);
     callback sync();
@@ -47,13 +53,17 @@ export component SignIn inherits VerticalLayout {
     alignment: start;
     init => { Cloud.show-ways(); }
     property <string> address;
-    property <bool> ready: !Cloud.busy && Cloud.is-address(root.address);
+    property <string> password;
+    property <string> code;
+    property <bool> forgot;
+    property <bool> asks: !Cloud.waiting && Cloud.password-on && Cloud.is-address(root.address);
+    property <bool> ready: !Cloud.busy && root.password.character-count >= 8;
     if Cloud.waiting: HorizontalLayout {
         spacing: 12px;
         Label { text: "Continue in your browser…"; color: Theme.muted; horizontal-stretch: 1; }
         Pill { text: "Cancel"; clicked => { Cloud.cancel(); } }
     }
-    if !Cloud.waiting && !Cloud.code-sent: VerticalLayout {
+    if !Cloud.waiting && !root.forgot: VerticalLayout {
         spacing: 4px;
         for provider[i] in Cloud.providers: Pill {
             text: "Continue with " + provider;
@@ -69,39 +79,83 @@ export component SignIn inherits VerticalLayout {
             clicked => { Cloud.sign-in(i); }
         }
     }
-    if !Cloud.waiting && Cloud.email-on && !Cloud.code-sent: HorizontalLayout {
-        spacing: 8px;
-        Field {
-            horizontal-stretch: 1;
-            placeholder: "E-mail address";
-            text: root.address;
-            edited(text) => { root.address = text; }
-            accepted => { if (root.ready) { Cloud.send-code(root.address); } }
-        }
-        if Cloud.is-address(root.address): Pill {
-            text: "Send code";
-            enabled: root.ready;
-            clicked => { Cloud.send-code(root.address); }
+    if !Cloud.waiting && Cloud.password-on: Field {
+        placeholder: "E-mail address";
+        text: root.address;
+        edited(text) => { root.address = text; }
+    }
+    if root.asks && root.forgot: Field {
+        placeholder: "Recovery code";
+        edited(text) => { root.code = text; }
+    }
+    if root.asks: Field {
+        placeholder: root.forgot ? "New password, at least 8 characters" : "Password, at least 8 characters";
+        input-type: InputType.password;
+        text: root.password;
+        edited(text) => { root.password = text; }
+        accepted => {
+            if (root.ready && root.forgot && root.code != "") { Cloud.recover(root.address, root.code, root.password); }
+            if (root.ready && !root.forgot) { Cloud.enter-password(root.address, root.password); }
         }
     }
-    if Cloud.code-sent: Label { text: "Code sent to " + root.address; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-    if Cloud.code-sent: HorizontalLayout {
+    if root.asks && !root.forgot: HorizontalLayout {
         spacing: 8px;
-        code := Field {
-            horizontal-stretch: 1;
-            placeholder: "Code";
-            input-type: number;
-            accepted => { if (enter.enabled) { enter.clicked(); } }
-        }
-        enter := Pill {
-            text: "Continue";
+        Pill {
+            width: (root.width - 8px) / 2;
+            text: "Sign in";
             primary: true;
-            enabled: !Cloud.busy && code.text != "";
-            clicked => { Cloud.enter-code(root.address, code.text); }
+            enabled: root.ready;
+            clicked => { Cloud.enter-password(root.address, root.password); }
         }
-        Pill { text: "Back"; clicked => { Cloud.code-sent = false; } }
+        Pill {
+            width: (root.width - 8px) / 2;
+            text: "Create account";
+            enabled: root.ready;
+            clicked => { Cloud.create-account(root.address, root.password); }
+        }
+    }
+    if root.asks && !root.forgot: Pill { text: "Forgot password?"; clicked => { root.forgot = true; } }
+    if root.asks && root.forgot: HorizontalLayout {
+        spacing: 8px;
+        Pill {
+            width: (root.width - 8px) / 2;
+            text: "Set password";
+            primary: true;
+            enabled: root.ready && root.code != "";
+            clicked => { Cloud.recover(root.address, root.code, root.password); }
+        }
+        Pill { width: (root.width - 8px) / 2; text: "Back"; clicked => { root.forgot = false; } }
     }
     if Cloud.problem != "": Problem { }
+}
+
+export component RecoveryCode inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    Label { text: "Keep this recovery code. Only it gets you back in without your password."; color: Theme.muted; wrap: word-wrap; }
+    Rectangle {
+        height: 56px;
+        border-radius: 6px;
+        background: Theme.field;
+        code := TextInput {
+            width: 100%;
+            text: Cloud.recovery-code;
+            read-only: true;
+            single-line: true;
+            color: Theme.text;
+            font-size: 16px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: #000000;
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Pill { width: (root.width - 8px) / 2; text: "Copy"; clicked => { code.select-all(); code.copy(); } }
+        Pill { width: (root.width - 8px) / 2; text: "Done"; primary: true; clicked => { Cloud.code-seen(); } }
+    }
 }
 
 component AccountRow inherits DrawerRow {
@@ -146,8 +200,39 @@ export component AccountRows inherits VerticalLayout {
     }
     if Cloud.problem != "": Problem { }
     AccountRow { icon: @image-url("icons/history.svg"); text: "Restore an earlier day"; clicked => { self.place(); Cloud.ask-days(); } }
+    if Cloud.has-password: AccountRow { icon: @image-url("icons/lock.svg"); text: "New recovery code"; clicked => { Cloud.new-recovery-code(); } }
     AccountRow { icon: @image-url("icons/log-out.svg"); text: "Sign out"; clicked => { Cloud.sign-out(); } }
     AccountRow { icon: @image-url("icons/trash-2.svg"); text: "Delete account"; danger: true; clicked => { self.place(); Cloud.delete(); } }
+}
+
+// Something that only an account can do. They come in one after the other.
+component Benefit inherits Rectangle {
+    in property <int> index;
+    in property <color> tone;
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    property <bool> here;
+    height: 48px;
+    opacity: root.here ? 1 : 0;
+    animate opacity { duration: 300ms; delay: root.index * 90ms; easing: ease-out; }
+    init => { root.here = true; }
+    Rectangle {
+        x: 0;
+        width: 48px;
+        height: 48px;
+        border-radius: 24px;
+        background: root.tone.with-alpha(0.16);
+        Icon { source: root.icon; tint: root.tone; width: 24px; height: 24px; }
+    }
+    VerticalLayout {
+        x: 64px;
+        width: parent.width - self.x;
+        alignment: center;
+        spacing: 2px;
+        Label { text: root.title; font-size: 16px; font-weight: 700; }
+        Label { text: root.text; font-size: 13px; color: Theme.muted; }
+    }
 }
 
 export component WelcomePage inherits Rectangle {
@@ -166,7 +251,7 @@ export component WelcomePage inherits Rectangle {
         spacing: 16px;
         HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
         Label {
-            text: Cloud.step == 2 ? "Your spotiplayer account" : "Your music in one place";
+            text: Cloud.step == 2 ? "More with a spotiplayer account" : Cloud.step == 3 ? "Your spotiplayer account" : "Your music in one place";
             font-size: 24px;
             font-weight: 700;
             horizontal-alignment: center;
@@ -177,7 +262,17 @@ export component WelcomePage inherits Rectangle {
         if Cloud.step == 1 && root.signing-in: Pill { text: "Cancel"; clicked => { root.stop(); } }
         if Cloud.step == 1 && !root.signing-in: Pill { text: "Log in with Spotify"; primary: true; clicked => { root.login(); } }
         if Cloud.step == 1 && root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
-        if Cloud.step == 2: SignIn { }
-        if Cloud.step == 2: Pill { text: "Skip"; enabled: !Cloud.waiting; clicked => { Cloud.skip(); } }
+        if Cloud.step == 2: VerticalLayout {
+            spacing: 20px;
+            Benefit { index: 0; tone: #1ed760; icon: @image-url("icons/refresh-cw.svg"); title: "The same on all devices"; text: "Settings, mixes, history and blocked songs"; }
+            Benefit { index: 1; tone: #4d9fff; icon: @image-url("icons/history.svg"); title: "Backed up every day"; text: "Go back to any of the last 14 days"; }
+            Benefit { index: 2; tone: #ff7ab8; icon: @image-url("icons/sparkles.svg"); title: "One recap for everything"; text: "What you play on your phone and computer"; }
+            Benefit { index: 3; tone: #ffb84d; icon: @image-url("icons/headphones.svg"); title: "Never lose your place"; text: "Start an audio drama here, finish it there"; }
+            Rectangle { height: 4px; }
+        }
+        if Cloud.step == 2: Pill { text: "Continue"; primary: true; clicked => { Cloud.step = 3; } }
+        if Cloud.step == 3 && Cloud.recovery-code == "": SignIn { }
+        if Cloud.step == 3 && Cloud.recovery-code != "": RecoveryCode { }
+        if Cloud.step == 2 || (Cloud.step == 3 && Cloud.recovery-code == ""): Pill { text: "Skip"; enabled: !Cloud.waiting; clicked => { Cloud.skip(); } }
     }
 }

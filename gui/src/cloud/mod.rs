@@ -88,6 +88,7 @@ fn show(app: &App) {
         false => &user.name,
     };
     ui.set_name(name.into());
+    ui.set_has_password(user.password);
     let letter = name.chars().next().map(char::to_uppercase);
     ui.set_letter(letter.into_iter().flatten().collect::<String>().into());
     let (at, running) = STATE.with_borrow(|state| (state.agreed.at, state.running));
@@ -252,11 +253,28 @@ fn welcome(c: &Rc<Controller>, app: &App, result: Result<User>) {
         Err(e) => return problem(app, &e),
     };
     belong_to(&user);
-    ui.set_code_sent(false);
     ui.set_problem(SharedString::default());
     look::play(Feel::Done);
-    finish_welcome(c, app);
+    if ui.get_recovery_code().is_empty() {
+        finish_welcome(c, app);
+    }
     start(c, app);
+}
+
+/// Like [`welcome`], for a password that is new. It comes with a recovery
+/// code, which has to be seen before anything goes on.
+fn welcome_with_code(c: &Rc<Controller>, app: &App, result: Result<(User, Result<String>)>) {
+    let (user, code) = match result {
+        Ok((user, code)) => (Ok(user), Some(code)),
+        Err(e) => (Err(e), None),
+    };
+    if let Some(Ok(code)) = &code {
+        app.global::<Cloud>().set_recovery_code(code.into());
+    }
+    welcome(c, app, user);
+    if let Some(Err(e)) = code {
+        problem(app, &e);
+    }
 }
 
 fn finish_welcome(c: &Controller, app: &App) {
@@ -275,12 +293,12 @@ fn ask_ways(c: &Rc<Controller>, app: &App, then: impl FnOnce(&App, bool) + Send 
             .iter()
             .map(|index| PROVIDERS[*index].1.into());
         ui.set_providers(ModelRc::new(VecModel::from_iter(names)));
-        ui.set_email_on(ways.email);
+        ui.set_password_on(ways.password);
     };
     let known = match demo::active() {
         true => Some(Ways {
             providers: vec![0, 1],
-            email: true,
+            password: true,
         }),
         false => STATE.with_borrow(|state| state.ways.clone()),
     };
@@ -295,7 +313,7 @@ fn ask_ways(c: &Rc<Controller>, app: &App, then: impl FnOnce(&App, bool) + Send 
         .blocking(ask, move |app, ways| match ways {
             Ok(ways) => {
                 show(app, &ways);
-                let any = ways.email || !ways.providers.is_empty();
+                let any = ways.password || !ways.providers.is_empty();
                 STATE.with_borrow_mut(|state| state.ways = Some(ways));
                 app.global::<Cloud>().set_problem(SharedString::default());
                 then(app, any);
@@ -377,19 +395,40 @@ fn connect_sign_in(app: &App, controller: &Rc<Controller>) {
     on!(ui.on_cancel, controller, |_c, _app| {
         STATE.with_borrow(|state| state.cancel.cancel());
     });
-    on!(ui.on_send_code, controller, |c, app, email| {
-        let email = email.trim().to_string();
-        let send = move |cloud: &core::Cloud| cloud.send_code(&email);
-        work(&c, &app, send, |_, app, result| match result {
-            Ok(()) => app.global::<Cloud>().set_code_sent(true),
-            Err(e) => problem(app, &e),
-        });
-    });
-    on!(ui.on_enter_code, controller, |c, app, email, code| {
-        let email = email.trim().to_string();
-        let code: String = code.chars().filter(char::is_ascii_digit).collect();
-        let enter = move |cloud: &core::Cloud| cloud.enter_code(&email, &code);
-        work(&c, &app, enter, welcome);
+    on!(
+        ui.on_enter_password,
+        controller,
+        |c, app, email, password| {
+            let enter = move |cloud: &core::Cloud| cloud.enter_password(email.trim(), &password);
+            work(&c, &app, enter, welcome);
+        }
+    );
+    on!(
+        ui.on_create_account,
+        controller,
+        |c, app, email, password| {
+            let create = move |cloud: &core::Cloud| {
+                let user = cloud.create_account(email.trim(), &password)?;
+                Ok((user, cloud.new_recovery_code()))
+            };
+            work(&c, &app, create, welcome_with_code);
+        }
+    );
+    on!(
+        ui.on_recover,
+        controller,
+        |c, app, email, code, password| {
+            let recover = move |cloud: &core::Cloud| {
+                let user = cloud.recover(email.trim(), &code, &password)?;
+                Ok((user, cloud.new_recovery_code()))
+            };
+            work(&c, &app, recover, welcome_with_code);
+        }
+    );
+    on!(ui.on_code_seen, controller, |c, app| {
+        app.global::<Cloud>()
+            .set_recovery_code(SharedString::default());
+        finish_welcome(&c, &app);
     });
     on!(ui.on_skip, controller, |c, app| finish_welcome(&c, &app));
     on!(ui.on_spotify_changed, controller, |c, app, signed_in| {
@@ -416,6 +455,13 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
             Ok(())
         };
         work(&c, &app, leave, |_, app, _| show(app));
+    });
+    on!(ui.on_new_recovery_code, controller, |c, app| {
+        let ask = |cloud: &core::Cloud| cloud.new_recovery_code();
+        work(&c, &app, ask, |_, app, code| match code {
+            Ok(code) => app.global::<Cloud>().set_recovery_code(code.into()),
+            Err(e) => problem(app, &e),
+        });
     });
     on!(ui.on_delete, controller, |_c, app| menu::delete_menu(
         &app, false

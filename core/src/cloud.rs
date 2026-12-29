@@ -39,6 +39,8 @@ pub struct User {
     pub id: String,
     pub email: String,
     pub name: String,
+    /// Signs in with a password, not with another service.
+    pub password: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -55,8 +57,8 @@ struct Session {
 pub struct Ways {
     /// Places in [`PROVIDERS`].
     pub providers: Vec<usize>,
-    /// With a code sent by e-mail.
-    pub email: bool,
+    /// With an e-mail address and a password.
+    pub password: bool,
 }
 
 /// Something that is kept, and how often it was changed.
@@ -118,6 +120,7 @@ impl Session {
                 id: text(&user["id"]),
                 email: text(&user["email"]),
                 name: name.unwrap_or_default(),
+                password: user["app_metadata"]["provider"] == "email",
             },
         };
         let empty = |text: &String| text.is_empty();
@@ -190,7 +193,8 @@ impl Cloud {
                 .filter(|(_, provider)| on(provider.0))
                 .map(|(index, _)| index)
                 .collect(),
-            email: on("email"),
+            // Otherwise it would send e-mails to check the addresses.
+            password: on("email") && answer["mailer_autoconfirm"] == true,
         })
     }
 
@@ -213,22 +217,44 @@ impl Cloud {
         );
         let waiting = Redirect::listen("spotiplayer", REDIRECT_PORT, REDIRECT_PATH, &state)?;
         open(&url);
-        let code = waiting.code(cancel)?;
+        let code = waiting.code(cancel).map_err(|e| match e {
+            // `keep_ways_apart` refused it.
+            Error::SignIn(why) if why.contains("Database error") => {
+                Error::SignIn("sign in with the password of this address".into())
+            }
+            e => e,
+        })?;
         let body = json!({"auth_code": code, "code_verifier": proof.verifier});
         let answer = self.ask("/auth/v1/token?grant_type=pkce", Some(&body))?;
         self.set(&mut self.session(), Session::read(&answer)?)
     }
 
-    /// Sends a code to this address. New users get an account.
-    pub fn send_code(&self, email: &str) -> Result<()> {
-        let body = json!({"email": email, "create_user": true});
-        self.ask("/auth/v1/otp", Some(&body)).map(drop)
+    fn with_password(&self, path: &str, email: &str, password: &str) -> Result<User> {
+        let body = json!({"email": email, "password": password});
+        let answer = self.ask(path, Some(&body))?;
+        self.set(&mut self.session(), Session::read(&answer)?)
     }
 
-    pub fn enter_code(&self, email: &str, code: &str) -> Result<User> {
-        let body = json!({"type": "email", "email": email, "token": code});
-        let answer = self.ask("/auth/v1/verify", Some(&body))?;
-        self.set(&mut self.session(), Session::read(&answer)?)
+    pub fn enter_password(&self, email: &str, password: &str) -> Result<User> {
+        self.with_password("/auth/v1/token?grant_type=password", email, password)
+    }
+
+    pub fn create_account(&self, email: &str, password: &str) -> Result<User> {
+        self.with_password("/auth/v1/signup", email, password)
+    }
+
+    /// Sets another password with the recovery code, which is used up then.
+    pub fn recover(&self, email: &str, code: &str, password: &str) -> Result<User> {
+        let body = json!({"email": email, "code": code, "password": password});
+        self.ask("/rest/v1/rpc/recover", Some(&body))?;
+        self.enter_password(email, password)
+    }
+
+    /// Lets one back in without the password. The one before is void.
+    pub fn new_recovery_code(&self) -> Result<String> {
+        let code = self.call("/rest/v1/rpc/new_recovery_code", Some(&json!({})))?;
+        let code = code.as_str().map(str::to_string);
+        code.ok_or_else(|| Error::Other("unreadable answer of the server".into()))
     }
 
     /// A token that is still valid for a while. `old` was refused.
@@ -392,16 +418,16 @@ mod tests {
         json!({
             "access_token": access, "refresh_token": refresh, "expires_in": 3600,
             "user": {"id": "u1", "email": "a@example.invalid",
-                "user_metadata": {"full_name": "Ada"}},
+                "app_metadata": {"provider": "email"}, "user_metadata": {"full_name": "Ada"}},
         })
     }
 
     #[test]
-    fn signs_in_with_a_code_and_renews_the_token() {
+    fn signs_in_with_a_password_and_renews_the_token() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
         let (address, asked) = server(vec![
-            (200, json!({})),
+            (400, json!({"msg": "Invalid login credentials"})),
             (200, session("one", "r1")),
             (401, json!({"message": "JWT expired"})),
             (200, session("two", "r2")),
@@ -410,14 +436,17 @@ mod tests {
         ]);
         let cloud = Cloud::at(path.clone(), &address);
         assert_eq!(cloud.user(), None);
-        cloud.send_code("a@example.invalid").unwrap();
-        let user = cloud.enter_code("a@example.invalid", "123456").unwrap();
+        assert!(cloud.enter_password("a@example.invalid", "x").is_err());
+        assert_eq!(cloud.user(), None);
+        let user = cloud.enter_password("a@example.invalid", "123456");
+        let user = user.unwrap();
+        assert!(user.password);
         assert_eq!((user.name.as_str(), user.id.as_str()), ("Ada", "u1"));
         assert_eq!(cloud.look("dev", "1").unwrap()["settings"], 3);
         assert_eq!(cloud.keep("settings", &json!({}), 2).unwrap(), None);
 
         let asked: Vec<_> = asked.iter().collect();
-        assert_eq!(asked[1].1["token"], "123456");
+        assert_eq!(asked[1].1["password"], "123456");
         assert_eq!(asked[3].1["refresh_token"], "r1");
         assert!(asked[4].0.to_lowercase().contains("bearer two"));
         // It is still there after a restart.
@@ -445,9 +474,30 @@ mod tests {
     #[test]
     fn shows_only_ways_that_work() {
         let dir = tempfile::tempdir().unwrap();
-        let on = json!({"external": {"github": true, "google": false, "email": true}});
-        let (address, _asked) = server(vec![(200, on)]);
-        let ways = Cloud::at(dir.path().join("x"), &address).ways().unwrap();
-        assert_eq!((ways.providers, ways.email), (vec![1], true));
+        let on = |free: bool| {
+            json!({"external": {"github": true, "google": false, "email": true},
+                "mailer_autoconfirm": free})
+        };
+        let (address, _asked) = server(vec![(200, on(true)), (200, on(false))]);
+        let cloud = Cloud::at(dir.path().join("x"), &address);
+        let ways = cloud.ways().unwrap();
+        assert_eq!((ways.providers, ways.password), (vec![1], true));
+        assert!(!cloud.ways().unwrap().password);
+    }
+
+    #[test]
+    fn gets_back_in_with_the_recovery_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let (address, asked) = server(vec![
+            (204, json!(null)),
+            (200, session("one", "r1")),
+            (200, json!("AAAAA-BBBBB")),
+        ]);
+        let cloud = Cloud::at(dir.path().join("x"), &address);
+        cloud.recover("a@example.invalid", "C", "new").unwrap();
+        assert_eq!(cloud.new_recovery_code().unwrap(), "AAAAA-BBBBB");
+        let asked: Vec<_> = asked.iter().collect();
+        assert_eq!(asked[0].1["code"], "C");
+        assert_eq!(asked[1].1["password"], "new");
     }
 }

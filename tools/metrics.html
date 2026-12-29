@@ -49,8 +49,8 @@ summary { cursor: pointer } details table { margin-top: 12px }
   <form id="form">
     <div id="ways"></div>
     <input id="email" type="email" placeholder="E-mail address" aria-label="E-mail address" autocomplete="email" hidden>
-    <input id="code" inputmode="numeric" placeholder="Code from the e-mail" aria-label="Code from the e-mail" autocomplete="one-time-code" hidden>
-    <button id="go" hidden>Send code</button>
+    <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" hidden>
+    <button id="go" hidden>Sign in</button>
   </form>
 </section>
 <div id="numbers" hidden>
@@ -198,7 +198,7 @@ async function show() {
   $('numbers').hidden = $('again').hidden = $('out').hidden = true
   $('in').hidden = false
   const { external } = await ask('/auth/v1/settings')
-  $('email').hidden = $('go').hidden = !external.email
+  $('email').hidden = $('password').hidden = $('go').hidden = !external.email
   // The browser can only come back to a page with an address.
   const web = location.protocol.startsWith('http')
   $('ways').replaceChildren(...Object.keys(NAMES).filter(way => web && way !== 'email' && external[way]).map(way =>
@@ -216,13 +216,7 @@ async function leave(way) {
 
 $('form').addEventListener('submit', tried(async () => {
   const email = $('email').value.trim()
-  if ($('code').hidden) {
-    await ask('/auth/v1/otp', { email, create_user: false })
-    $('code').hidden = false
-    $('go').textContent = 'Sign in'
-    return $('code').focus()
-  }
-  const answer = await ask('/auth/v1/verify', { type: 'email', email, token: $('code').value.trim() })
+  const answer = await ask('/auth/v1/token?grant_type=password', { email, password: $('password').value })
   store.setItem('token', answer.access_token)
   await show()
 }))

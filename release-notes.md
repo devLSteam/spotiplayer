@@ -4,7 +4,8 @@ Your settings, statistics and audio dramas on all your devices.
 - spotiplayer account: create one in the app, and settings, statistics, places in audio dramas and episodes, mixes, tempos and what never plays are the same on all your devices. Without one, everything stays on the device
 - What you hear on several devices adds up in "Your listening"
 - Go back to any of the last 14 days, in Settings
-- The first start asks for Spotify, then for the account, which can be skipped
+- Sign in to it in the browser, or with an address and a password. A recovery code replaces a forgotten password
+- The first start asks for Spotify, then shows what an account is good for. It can be skipped
 - The source code has a license: MIT
 
 ## New in 2.4.0
