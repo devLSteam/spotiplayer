@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use slint::{Color, Model, ModelRc, SharedString, VecModel};
+use spotiplayer_core::local::is_local;
 use spotiplayer_core::playlist::Entry;
 use spotiplayer_core::{Details, FormatPreference, Job, Known, Offer, Quality};
 
@@ -713,6 +714,7 @@ pub fn placeholder(id: i32, number: i32, job: &Job) -> Track {
         uri: job.uri.to_uri().into(),
         number,
         title: format!("Track {number}").into(),
+        local: is_local(&job.uri.to_uri()),
         ..Default::default()
     }
 }
@@ -754,7 +756,7 @@ pub fn enqueue(app: &App, collection_id: i32, only: Option<&[i32]>) -> Vec<i32> 
     let mut ids = Vec::new();
     for (index, mut track) in model.iter().enumerate() {
         let wanted = only.is_none_or(|ids| ids.contains(&track.id));
-        if wanted && startable(track.state) {
+        if wanted && startable(track.state) && !track.local {
             ids.push(track.id);
             track.state = TrackState::Waiting;
             track.progress = 0.0;

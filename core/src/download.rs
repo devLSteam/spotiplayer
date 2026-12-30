@@ -20,6 +20,7 @@ use crate::client::{
     cover_of, resolve_item, run_blocking, tags_of, Client, Job, Known, EXTRAS_TIMEOUT,
 };
 use crate::format::{choose, data_rate, extension, select_format, Offer, Quality};
+use crate::lrclib::{self, Song};
 use crate::lyrics::{self, Lyrics};
 use crate::naming::{base_name, from_pattern, unique_path, Names};
 use crate::tags::{self, TrackTags};
@@ -395,7 +396,15 @@ impl Client {
         };
 
         let lyrics = match item.track_id {
-            SpotifyUri::Track { .. } if options.lyrics => self.lyrics(track_id, events).await,
+            SpotifyUri::Track { .. } if options.lyrics => {
+                let song = Song {
+                    title: tags.title.clone(),
+                    artist: tags.artist.clone(),
+                    album: tags.album.clone(),
+                    duration_ms: item.duration_ms,
+                };
+                self.lyrics(track_id, song, events).await
+            }
             _ => None,
         };
         let write_tags = options.write_tags;
@@ -486,10 +495,10 @@ impl Client {
     }
 
     /// Many tracks have none, which is not worth a warning.
-    async fn lyrics(&self, track_id: SpotifyId, events: &EventSink) -> Option<Lyrics> {
+    async fn lyrics(&self, track_id: SpotifyId, song: Song, events: &EventSink) -> Option<Lyrics> {
         let request = self.session.spclient().get_lyrics(&track_id);
-        match tokio::time::timeout(EXTRAS_TIMEOUT, request).await {
-            Ok(Ok(answer)) => lyrics::parse(&answer),
+        let lines = match tokio::time::timeout(EXTRAS_TIMEOUT, request).await {
+            Ok(Ok(answer)) => lyrics::lines(&answer),
             Ok(Err(e)) if e.kind == ErrorKind::NotFound => None,
             Ok(Err(e)) => {
                 events(Event::Warning(format!("could not load the lyrics: {e}")));
@@ -499,6 +508,18 @@ impl Client {
                 events(Event::Warning("could not load the lyrics in time".into()));
                 None
             }
+        };
+        if let Some(lines) = lines {
+            return Some(lyrics::to_file(&lines));
+        }
+        let request = run_blocking(move || lrclib::find(&song));
+        match tokio::time::timeout(EXTRAS_TIMEOUT, request).await {
+            Ok(Ok(lines)) => lines.map(|lines| lyrics::to_file(&lines)),
+            Ok(Err(e)) => {
+                log::warn!("no lyrics from LRCLIB: {e}");
+                None
+            }
+            Err(_) => None,
         }
     }
 

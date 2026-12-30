@@ -137,6 +137,7 @@ export component CollectionPage inherits Rectangle {
     callback toggle-selected(int);
     callback select-all();
     callback download-selected();
+    callback play-selected-next();
     callback rows-shown(int, int);
     // With the place for the menu.
     callback choose-format(length, length);
@@ -357,7 +358,12 @@ export component CollectionPage inherits Rectangle {
                     col: 9;
                     alignment: center;
                     padding-right: root.wide ? 0px : 12px;
-                    Pill { text: "All"; clicked => { root.select-all(); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        // The host of a Jam decides on the order.
+                        if !Playback.jam-guest: Pill { text: "Play next"; enabled: root.data.selected-count > 0; clicked => { root.play-selected-next(); } }
+                        Pill { text: "All"; clicked => { root.select-all(); } }
+                    }
                 }
                 if root.wide: HorizontalLayout {
                     row: 0;

@@ -22,8 +22,8 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 rand = "0.9"
 serde_json = "1"
-# Only to read downloads.
-rodio = { version = "0.21", default-features = false, features = ["flac", "mp3", "vorbis"] }
+# Only to read downloads and files of the user.
+rodio = { version = "0.21", default-features = false, features = ["flac", "mp3", "mp4", "vorbis", "wav"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 
 [dev-dependencies]

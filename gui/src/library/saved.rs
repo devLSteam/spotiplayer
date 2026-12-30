@@ -10,6 +10,8 @@ use super::{
     add, collections, date_text, find, is_kept, set_cover_url, set_jobs, set_source, set_tracks,
     tracks_of, update, without_details, LIBRARY,
 };
+use spotiplayer_core::local::is_local;
+
 use crate::store::{Links, SavedCollection, SavedTrack};
 use crate::{store, App, Collection, Track, TrackState};
 
@@ -155,6 +157,7 @@ fn put(app: &App, id: i32, saved: SavedCollection, track_id: &mut i32) {
         rows.push(Track {
             id: *track_id,
             uri: uri.clone(),
+            local: is_local(&uri),
             about: links.about.as_str().into(),
             date: date_text(links.date).into(),
             number,

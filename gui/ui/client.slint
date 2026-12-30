@@ -187,6 +187,10 @@ export global Sound {
     out property <[string]> bands: ["60 Hz", "150 Hz", "400 Hz", "1 kHz", "2.4 kHz", "15 kHz"];
     // In decibels, from -12 to 12.
     in property <[float]> gains;
+    // With the files of the user that playlists contain, or "".
+    in property <string> local-folder;
+    callback choose-local();
+    callback forget-local();
     callback set-crossfade(int);
     callback set-preset(int);
     callback set-gain(int, float);

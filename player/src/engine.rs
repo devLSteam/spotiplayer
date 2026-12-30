@@ -10,6 +10,7 @@ use librespot_playback::config::{Bitrate, PlayerConfig};
 use librespot_playback::mixer::NoOpVolume;
 use librespot_playback::player::{Player, PlayerEvent};
 use spotiplayer_core::desk::Desk;
+use spotiplayer_core::local::is_local;
 use spotiplayer_core::studio::Studio;
 use spotiplayer_core::{Client, KeyClaim};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -246,6 +247,18 @@ struct Running {
     /// The source is on its way to another place.
     seeking: Option<Seeking>,
     inputs: tokio::sync::mpsc::WeakUnboundedSender<Input>,
+}
+
+/// Whether Spotify can help out if a file is gone.
+fn at_spotify(uri: &str) -> bool {
+    !is_local(uri) && SpotifyUri::from_uri(uri).is_ok()
+}
+
+/// What to open for this. Files of the user go by their address, as only the
+/// front end knows where they are.
+fn file_of(item: &Item) -> Option<String> {
+    let local = is_local(&item.uri).then_some(&item.uri);
+    item.file.as_ref().or(local).cloned()
 }
 
 impl Running {
@@ -510,10 +523,7 @@ impl Running {
                 }
             }
             News::Paused(_) | News::Seeked(_) => {}
-            News::Unavailable
-                if self.source == Source::Files
-                    && SpotifyUri::from_uri(&mixing.item.uri).is_ok() =>
-            {
+            News::Unavailable if self.source == Source::Files && at_spotify(&mixing.item.uri) => {
                 let item = mixing.item.clone();
                 self.load_from_spotify(&item, 0);
             }
@@ -660,7 +670,7 @@ impl Running {
         // The download is gone, so Spotify has to help out.
         if news == News::Unavailable && self.source == Source::Files {
             if let Some(item) = self.machine.item().filter(|item| item.uri == uri).cloned() {
-                if SpotifyUri::from_uri(&item.uri).is_ok() {
+                if at_spotify(&item.uri) {
                     let position = self.machine.position_ms();
                     self.load_from_spotify(&item, position);
                     return;
@@ -842,7 +852,7 @@ impl Running {
                     self.load(item, position_ms);
                 }
                 Action::Preload(item) => {
-                    if item.file.is_some() || self.source != Source::Spotify {
+                    if file_of(&item).is_some() || self.source != Source::Spotify {
                         continue;
                     }
                     if let (Some((player, _)), Ok(uri)) =
@@ -978,15 +988,11 @@ impl Running {
     }
 
     fn load(&mut self, item: Item, position_ms: u32) {
-        match &item.file {
+        match file_of(&item) {
             Some(file) => {
                 self.stop(Source::Files);
-                self.files.load(
-                    item.uri.clone(),
-                    file.clone(),
-                    item.duration_ms,
-                    position_ms,
-                );
+                self.files
+                    .load(item.uri.clone(), file, item.duration_ms, position_ms);
             }
             None => self.load_from_spotify(&item, position_ms),
         }

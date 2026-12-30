@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, Image, ModelRc, SharedString};
 use spotiplayer_core::browse::{Entry, Kind};
 use spotiplayer_core::connect::{Device, Elsewhere};
+use spotiplayer_core::local::is_local;
 use spotiplayer_core::studio::Studio;
 use spotiplayer_core::{CancellationToken, Line};
 use spotiplayer_player::{
@@ -32,8 +33,8 @@ use crate::covers::{EntryModel, Row};
 use crate::platform::{NowPlaying, Remote};
 use crate::worker::Worker;
 use crate::{
-    account, canvas, connect, covers, drama, jam, library, mix, pages, party, platform, recap,
-    tempo, together, widgets, wishes, App, Controller, Playback,
+    account, canvas, connect, covers, drama, jam, library, local, mix, pages, party, platform,
+    recap, tempo, together, widgets, wishes, App, Controller, Playback,
 };
 
 pub use about::find_tempo;
@@ -319,18 +320,35 @@ pub fn leave_out(app: &App) {
     app.set_notice("Hidden".into());
 }
 
+/// The user wants to hear files that are not there.
+fn tell_missing() {
+    let app = with(|state| state.controller.app.upgrade()).flatten();
+    if let Some(app) = app {
+        let text = "Not in your folder for local files. Choose it in Settings under Playback";
+        app.set_message(text.into());
+    }
+}
+
 pub fn play(context: Context, items: Vec<Item>, start: Option<usize>) {
     // What the user picked plays in any case.
     let (mut items, mut start) = (items, start);
+    let picked = match start.and_then(|start| items.get(start)) {
+        Some(item) => std::slice::from_ref(item),
+        None => &items,
+    };
+    if !picked.is_empty() && picked.iter().all(|item| local::is_missing(&item.uri)) {
+        return tell_missing();
+    }
     // The place of what played until now.
     save();
-    if items.len() > 1 && items.iter().any(wishes::avoids) {
+    let avoids = |item: &Item| wishes::avoids(item) || local::is_missing(&item.uri);
+    if items.len() > 1 && items.iter().any(avoids) {
         let before = items.iter().take(start.unwrap_or(0));
-        let gone = before.filter(|item| wishes::avoids(item)).count();
+        let gone = before.filter(|item| avoids(item)).count();
         let mut index = 0;
         items.retain(|item| {
             index += 1;
-            start == Some(index - 1) || !wishes::avoids(item)
+            start == Some(index - 1) || !avoids(item)
         });
         start = start.map(|start| start - gone);
     }
@@ -761,6 +779,7 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
         connect: worker.connector(),
         open: Arc::new(move |file: &str| match demo_tone(file) {
             Some(tone) => Ok(tone),
+            None if is_local(file) => local::open(file).map(Media::File),
             None => platform::open_audio(for_files().output_dir.as_deref(), file).map(Media::File),
         }),
         streaming: Box::new(move || {

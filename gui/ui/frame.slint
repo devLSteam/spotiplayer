@@ -9,6 +9,10 @@ export global Frame {
     in property <bool> stays;
     callback library-chosen();
     callback toggle-stays();
+    // The app starts together with the computer, if the system lets it.
+    in property <bool> can-start;
+    in property <bool> starts;
+    callback toggle-starts();
     callback quit();
 }
 

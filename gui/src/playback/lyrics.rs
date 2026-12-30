@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use spotiplayer_core::browse::Kind;
+use spotiplayer_core::local::is_local;
 use spotiplayer_core::{guess_words, Line, Word};
 use spotiplayer_player::{Item, Status};
 
@@ -34,7 +35,7 @@ pub(super) fn load_lyrics(c: &Rc<Controller>, app: &App, item: &Item) {
     playback.set_lyrics(ModelRc::default());
     playback.set_lyrics_words(ModelRc::default());
     playback.set_lyrics_line(-1);
-    if Kind::of(&item.uri) != Some(Kind::Track) {
+    if Kind::of(&item.uri) != Some(Kind::Track) && !is_local(&item.uri) {
         playback.set_show_lyrics(false);
         return;
     }

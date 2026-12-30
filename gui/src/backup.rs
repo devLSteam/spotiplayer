@@ -42,6 +42,7 @@ fn read(path: &Path) -> Result<File, String> {
 /// Folders of another phone mean nothing here.
 fn here(mut settings: Settings, now: &Settings) -> Settings {
     settings.output_dir.clone_from(&now.output_dir);
+    settings.local_dir.clone_from(&now.local_dir);
     settings.lag_ms = now.lag_ms;
     settings
 }
@@ -51,6 +52,7 @@ fn save(c: &Controller, app: &App) {
         app: APP.into(),
         settings: Settings {
             output_dir: None,
+            local_dir: None,
             ..c.settings.borrow().clone()
         },
         wishes: wishes::kept(),

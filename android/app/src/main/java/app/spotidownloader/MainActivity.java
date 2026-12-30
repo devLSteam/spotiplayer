@@ -38,6 +38,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -504,13 +505,51 @@ public class MainActivity extends NativeActivity {
         if (found == null) {
             throw new IOException(name + " is gone");
         }
+        return openFile(found.toString());
+    }
+
+    /** Returns a file descriptor the caller has to close. */
+    public int openFile(String uri) throws IOException {
         try (ParcelFileDescriptor descriptor =
-                getContentResolver().openFileDescriptor(found, "r")) {
+                getContentResolver().openFileDescriptor(Uri.parse(uri), "r")) {
             if (descriptor == null) {
-                throw new IOException("cannot read " + name);
+                throw new IOException("cannot read the file");
             }
             return descriptor.detachFd();
         }
+    }
+
+    /**
+     * All files in a folder chosen by the user and those below it, one in each
+     * line: its address, a tab and its name.
+     */
+    public String filesIn(String tree) {
+        Uri root = Uri.parse(tree);
+        StringBuilder files = new StringBuilder();
+        ArrayDeque<String> folders = new ArrayDeque<>();
+        folders.add(DocumentsContract.getTreeDocumentId(root));
+        String[] columns = {
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE
+        };
+        while (!folders.isEmpty()) {
+            Uri children =
+                    DocumentsContract.buildChildDocumentsUriUsingTree(root, folders.remove());
+            try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String id = cursor.getString(0);
+                    String name = cursor.getString(1);
+                    if (Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                        folders.add(id);
+                    } else if (name != null) {
+                        files.append(DocumentsContract.buildDocumentUriUsingTree(root, id))
+                                .append('\t')
+                                .append(name.replaceAll("[\\r\\n]", " "))
+                                .append('\n');
+                    }
+                }
+            }
+        }
+        return files.toString();
     }
 
     public void pickFolder() {

@@ -7,6 +7,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use spotiplayer_core::browse::{Edit, Entry, Kind, Link};
 use spotiplayer_core::connect::{self, Device};
 use spotiplayer_core::folders::{Folder, FolderEdit};
+use spotiplayer_core::local::is_local;
 use spotiplayer_core::uri::LIKED_SONGS;
 use spotiplayer_player::{Command, Item};
 
@@ -175,6 +176,13 @@ impl Menu {
         });
     }
 
+    /// Only the host decides on the order in a Jam.
+    fn add_next(&mut self, icons: &Icons) {
+        if !jam::is_guest() {
+            self.add("next", icons.get_play_next(), "Play next");
+        }
+    }
+
     /// Whether the one that was added last is what counts now.
     pub fn mark_last(&mut self, active: bool) {
         if let Some(action) = self.0.last_mut() {
@@ -264,6 +272,7 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
             menu.add("drop", icons.get_minus(), "Remove from this playlist");
         }
         match track.state {
+            _ if track.local => {}
             TrackState::Done | TrackState::Waiting | TrackState::Active => {}
             TrackState::Failed | TrackState::Cancelled => {
                 menu.add("download", icons.get_retry(), "Download again");
@@ -301,6 +310,7 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
         }
     }
     if row.is_some() {
+        menu.add_next(&icons);
         menu.add("queue", icons.get_queue(), "Add to queue");
     }
     if song {
@@ -316,8 +326,10 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
     if song {
         menu.add("credits", icons.get_people(), "Credits");
     }
-    menu.add("keep-cover", icons.get_picture(), "Save cover as picture");
-    menu.add("share", icons.get_share(), "Share");
+    if !is_local(&item.uri) {
+        menu.add("keep-cover", icons.get_picture(), "Save cover as picture");
+        menu.add("share", icons.get_share(), "Share");
+    }
     menu.show(app, Target::Track(row, item));
 }
 
@@ -356,6 +368,13 @@ pub fn enqueue(app: &App, items: Vec<Item>) {
     crate::look::play(crate::Feel::Done);
 }
 
+/// Puts these before everything else that comes.
+pub fn enqueue_next(app: &App, items: Vec<Item>) {
+    playback::send(Command::EnqueueNext(items));
+    app.set_notice("Playing next".into());
+    crate::look::play(crate::Feel::Done);
+}
+
 fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, action: &str) {
     match action {
         "download" => {
@@ -363,6 +382,7 @@ fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, actio
                 c.download_track(app, id);
             }
         }
+        "next" => enqueue_next(app, vec![item.clone()]),
         "queue" => enqueue(app, vec![item.clone()]),
         "like" | "unlike" => {
             account::set_saved(c, app, &playback::as_entry(item), action == "like");

@@ -22,6 +22,8 @@ pub mod folders;
 pub mod format;
 mod http;
 pub mod jam;
+pub mod local;
+pub mod lrclib;
 mod lyrics;
 pub mod naming;
 pub mod party;

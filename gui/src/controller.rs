@@ -13,8 +13,8 @@ use spotiplayer_core::{playlist, CancellationToken, Lookup, Options};
 use crate::callbacks::{pattern_hint, BITRATES, CACHES, CROSSFADES, FORMATS, PRESETS, QUALITIES};
 use crate::worker::{Downloads, Queued, Worker};
 use crate::{
-    account, jam, library, look, pages, platform, playback, sharing, studio, together, App, Feel,
-    Sound,
+    account, jam, library, local, look, pages, platform, playback, sharing, studio, together, App,
+    Feel, Sound,
 };
 
 /// Ties the window, the settings and the background work together.
@@ -62,6 +62,7 @@ impl Controller {
         let settings = self.settings.borrow();
         *self.preferences.lock().unwrap_or_else(|e| e.into_inner()) = preferences(&settings);
         self.worker.set_cache(settings.cache_mb);
+        local::set_folder(settings.local_dir.as_deref());
         playback::set_sound(settings.crossfade, settings.equalizer);
         together::set_lag(settings.lag_ms);
         if let Some(app) = self.app.upgrade() {
@@ -110,6 +111,9 @@ impl Controller {
             sound.set_mobile(nearest(&BITRATES, settings.mobile_kbps));
             sound.set_cache(nearest(&CACHES, settings.cache_mb));
             sound.set_normalise(settings.normalise);
+            let local = settings.local_dir.as_deref();
+            let local = local.map(|dir| platform::folder_label(Some(dir)));
+            sound.set_local_folder(local.unwrap_or_default().into());
             sound.set_crossfade(nearest(&CROSSFADES, settings.crossfade));
             sound.set_gains(ModelRc::from(settings.equalizer));
             let preset = PRESETS

@@ -1,18 +1,18 @@
-//! Choosing single songs to download.
+//! Choosing single songs, to download them or to play them next.
 
 use slint::Model;
 
-use super::{apply, owner_of, startable, tracks_of};
+use super::{apply, owner_of, tracks_of};
 use crate::{App, Track};
 
-/// Changes which tracks are picked. Only those that can be started can be.
+/// Changes which tracks are picked.
 fn select(app: &App, id: i32, selecting: bool, pick: impl Fn(&Track) -> bool) {
     let Some(model) = tracks_of(id) else {
         return;
     };
     let mut count = 0;
     for (index, mut track) in model.iter().enumerate() {
-        let selected = selecting && startable(track.state) && pick(&track);
+        let selected = selecting && pick(&track);
         count += i32::from(selected);
         if track.selected != selected {
             track.selected = selected;
@@ -34,7 +34,7 @@ pub fn select_all(app: &App, id: i32) {
     let all = tracks_of(id)
         .iter()
         .flat_map(|model| model.iter())
-        .all(|track| track.selected || !startable(track.state));
+        .all(|track| track.selected);
     select(app, id, true, |_| !all);
 }
 

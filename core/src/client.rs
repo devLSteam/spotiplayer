@@ -20,6 +20,7 @@ use tokio::sync::watch;
 use crate::browse::{plain, Link};
 use crate::download::{CoverCache, Genres};
 use crate::format::Offer;
+use crate::local;
 use crate::naming::directory_name;
 use crate::people::Person;
 use crate::tags::TrackTags;
@@ -512,7 +513,12 @@ impl Client {
                 duration_ms: item.duration_ms,
             },
         };
-        Ok(items.into_iter().map(|item| item.map(details)).collect())
+        // Spotify has nothing on files of the user but their address.
+        Ok(items
+            .into_iter()
+            .zip(&uris)
+            .map(|(item, uri)| item.map(details).or_else(|| local::details(uri)))
+            .collect())
     }
 
     /// How many tracks to ask for at once.

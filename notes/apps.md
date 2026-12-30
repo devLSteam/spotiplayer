@@ -17,6 +17,9 @@ Closing the window leaves the app running with an icon next to the clock, or as 
 minimized window where the desktop has no such place. *Quit* in the menu of the icon
 or Ctrl+Q ends it. *Keep running when closed* in the settings turns this off.
 
+*Start with computer* is off at first. The system keeps it: an entry in
+`~/.config/autostart` on Linux, a value below `Run` in the registry on Windows.
+
 `linux/build-appimage.sh` packs it into a single AppImage for Linux.
 
 `spotiplayer-app --demo` runs the app with made-up music and without an
@@ -52,7 +55,13 @@ tracks play from their files. Streamed music is kept in a cache, whose size can
 be chosen in Settings.
 
 The words of the lyrics fill up as they are sung. Spotify only sends when lines
-begin, so the times of words are estimated from their syllables.
+begin, so the times of words are estimated from their syllables. Songs without
+lyrics at Spotify are looked up at [LRCLIB](https://lrclib.net), which gets their title,
+artist, album and length. Answers are kept for a month.
+
+Playlists may contain files of the user, of which Spotify only keeps the tags. They
+play from the folder under *Local files* in the settings, if title, artist and
+length (give or take two seconds) match. A file without a title goes by its name.
 
 Settings also has fonts (your own `.ttf` and `.otf` files, too), colors and haptic
 feedback. Five taps on the version there show frame rate, memory and processor

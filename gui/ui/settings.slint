@@ -155,6 +155,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Crossfade", part: 2 },
         { name: "Equalizer", part: 2 },
         { name: "Same volume for all songs", part: 2 },
+        { name: "Local files", part: 2 },
         { name: "Quality on Wi-Fi", part: 3, where: 1 },
         { name: "Quality on mobile data", part: 3, where: 1 },
         { name: "Streaming quality", part: 3, where: 2 },
@@ -181,6 +182,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Haptic feedback", part: 7, where: 1 },
         { name: "Frame rate", part: 7, where: 1 },
         { name: "Keep running when closed", part: 7, where: 2 },
+        { name: "Start with computer", part: 7, where: 2 },
         { name: "Open Spotify links here", part: 7 },
         { name: "Cache", part: 8 },
         { name: "Backup", part: 8 },
@@ -322,6 +324,13 @@ export component SettingsPage inherits Rectangle {
                             }
                         }
                         Toggle { text: "Same volume for all songs"; checked: Sound.normalise; toggled => { Sound.toggle-normalise(); } }
+                        Label { text: "Local files"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Label { text: Sound.local-folder == "" ? "No folder" : Sound.local-folder; horizontal-stretch: 1; }
+                            if Sound.local-folder != "": Pill { text: "Remove"; clicked => { Sound.forget-local(); } }
+                            Pill { text: "Browse"; clicked => { Sound.choose-local(); } }
+                        }
                     }
                 }
                 if Preferences.part == 3: VerticalLayout {
@@ -533,6 +542,7 @@ export component SettingsPage inherits Rectangle {
                     }
                     Section {
                         Toggle { text: "Keep running when closed"; checked: Frame.stays; toggled => { Frame.toggle-stays(); } }
+                        if Frame.can-start: Toggle { text: "Start with computer"; checked: Frame.starts; toggled => { Frame.toggle-starts(); } }
                         // On phones, it changes on a page of the system.
                         Timer { interval: 2s; running: !root.folder-is-path; triggered => { Client.look-at-links(); } }
                         Toggle { text: "Open Spotify links here"; checked: Client.links-here; toggled => { Client.choose-links(); } }
