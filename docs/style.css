@@ -58,9 +58,6 @@ h1 .rows{position:absolute;inset:0}
 .pair i{width:min(17vw,21vh);aspect-ratio:1/2;border-radius:min(3vw,28px);background:#121212;box-shadow:0 0 6px 4px #5a45d6,0 0 14px 10px #7db4e8,0 0 24px 18px #5f8a00,0 0 40px 30px #5a45d6}
 .pair i+i{width:min(48vw,66vh);aspect-ratio:1.6;border-radius:20px}
 
-.sung p{font:900 min(10vw,13.5vh,150px)/1.1 Broad,sans-serif;letter-spacing:-.05em;white-space:nowrap}
-.sung span{color:transparent;background:linear-gradient(90deg,#fff 50%,#ffffff3d 53%) calc(100% - var(--f,1)*100%) 0/215% 100%;-webkit-background-clip:text;background-clip:text}
-
 .see .word{width:100%}
 
 .desk{display:grid;grid-template-columns:auto minmax(0,460px);place-content:center;align-items:center;gap:28px clamp(48px,10vw,180px)}
@@ -117,8 +114,6 @@ input::-moz-range-thumb{width:30px;height:30px;border:0;border-radius:15px;backg
 .lit.moving .vote{z-index:2}
 .moving #bits{z-index:1}
 .moving .desk .say{grid-column:auto}
-.moving .sung p{position:absolute;left:0;top:0}
-.moving .sung span{background-image:linear-gradient(90deg,#fff 50%,#121212 53%)}
 .moving .see .big{position:absolute;left:0;top:13%;height:60%;width:280vw}
 .moving .word{transform-origin:0 0;height:100%}
 .moving .slow,.moving .time{padding-bottom:max(120px,17vh)}
@@ -147,7 +142,6 @@ footer p:first-child{max-width:72ch}
 @media(max-aspect-ratio:1/1){
 .hero .two,.get .one{display:none}.hero .three,.get .two{display:block}
 .line{font-size:clamp(28px,7.6vw,70px)}
-.sung p{font-size:min(13vw,13.5vh)}
 .moving :is(.slow,.time){padding-bottom:max(120px,20vh)}
 .moving .see .big{width:420vw;height:62%}
 .desk{grid-template-columns:minmax(0,460px);justify-items:center;gap:20px}
@@ -170,9 +164,8 @@ footer p:first-child{max-width:72ch}
 /* Without scripts or WebGL: a still light */
 html:not(.lit) :is(.hero,.see,.slow,.time,.get){background:linear-gradient(#0000 var(--cut),#121212 calc(var(--cut) + 8%)),radial-gradient(90% 55% at 62% 36%,#b3c4ff 25%,#a8f4fb 42%,#4f8bff 58%,#12d870 78%,#b8504f)}
 .hero,.see,.slow,.time{--cut:80%}.get{--cut:62%}
-html:not(.lit) .scene:is(.screens,.lyrics,.desk,.remote,.mix,.vote,.stats,.all){background:radial-gradient(70% 170px at 50% 0,#5f8a00,#7db4e8 45%,#5a45d6 70%,#0000) #121212}
+html:not(.lit) .scene:is(.screens,.desk,.remote,.mix,.vote,.stats,.all){background:radial-gradient(70% 170px at 50% 0,#5f8a00,#7db4e8 45%,#5a45d6 70%,#0000) #121212}
 html:not(.js) :is(#field,.top,.round,.pads,#effect,.cols,.lanes){display:none}
-html:not(.js) .sung span,html:not(.js) .sung p{color:#fff}
 html:not(.js) .four .word{--s:1}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

@@ -22,7 +22,7 @@ uniform vec2 size; uniform float time, scale, phase, morph, swell, soft, down;
 uniform float flow, ripple, rings, base, wave, fall, cut, lift, gain, foot, head, turn, angle;
 uniform vec3 ramp[6]; uniform vec3 hub;
 uniform int kind[2], count[2]; uniform vec4 box[${MOST * 2}], info[${MOST * 2}], more[2], area[3]; uniform float join[2];
-uniform sampler2DArray words; uniform vec4 spots[2]; uniform float spot;
+uniform sampler2DArray words;
 out vec4 color;
 float liquid(vec2 p){
   float t = time * .16;
@@ -163,11 +163,6 @@ void main(){
   float near = lift * strong * .9 * (1. - smoothstep(0., 58. * soft, d));
   v = max(v, near) + .3 * min(v, near);
   v *= smoothstep(-1., 13. * soft, d);
-  // The same touch in the phone and on the screen
-  if (spot > 0.) for (int i = 0; i < 2; i++) {
-    float far = length(at - spots[i].xy) / spots[i].z;
-    v = max(v, spot * spots[i].w * (.62 + .38 * cos(far * 8. - phase)) * exp(-far * far * 1.6) * smoothstep(-3., -22., d));
-  }
   color = vec4(shade(v), 1.);
 }`;
 
@@ -305,8 +300,6 @@ class Light {
     this.shapes = [new Shape(), new Shape()];
     this.room = new Float32Array(12);
     this.hub = [0, 0, 1];
-    this.spots = new Float32Array(8);
-    this.spot = 0;
     this.angle = 0;
     this.swell = 40;
     this.phase = 0;
@@ -379,8 +372,6 @@ class Light {
     gl.uniform1f(this.at('soft'), clamp(this.wide / 1000, 0.5, 1));
     gl.uniform1f(this.at('angle'), this.angle);
     gl.uniform3f(this.at('hub'), ...this.hub);
-    gl.uniform4fv(this.at('spots'), this.spots);
-    gl.uniform1f(this.at('spot'), this.spot);
     room.set(shapes[0].area, 0);
     room.set(shapes[1].area, 4);
     for (let n = 0; n < 4; n++) room[8 + n] = mix(shapes[0].area[n], shapes[morph ? 1 : 0].area[n], morph);
@@ -421,7 +412,6 @@ for (let n = 1; n < 4; n++) {
   four.append(more);
 }
 all('.word', four).forEach((word) => word.style.setProperty('--s', 0.232));
-all('.sung p').forEach((p) => { p.innerHTML = p.textContent.split(' ').map((word) => `<span>${word}</span>`).join(' '); });
 
 const scenes = all('[data-field]');
 const record = $('record');
@@ -508,13 +498,13 @@ const style = (one, name, v) => { const had = one.had ??= {}; if (had[name] !== 
 const seen = (one, v) => { style(one, 'opacity', v.toFixed(3)); };
 const move = (one, x, y) => style(one, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`);
 // How much a shape grows together on its way to the next one
-const SWELL = { screens: 95, stats: 60, slow: 50, all: 45, lyrics: 45 };
+const SWELL = { screens: 95, stats: 60, slow: 50, all: 45 };
 const MONTHS = [0.55, 0.42, 0.7, 0.5, 0.82, 0.64, 1, 0.76, 0.48, 0.6, 0.86, 0.72];
 
 const show = {
   on: false, at: 0, W: 1, H: 1, tall: false, clear: true,
   // The name of a scene, how many screens it rests and how many it takes to become the next
-  parts: [['hero', 0.9, 0.9], ['screens', 1, 0.9], ['lyrics', 1.3, 0.9], ['see', 1.4, 0.9], ['desk', 1.1, 0.9], ['remote', 1.1, 0.9], ['slow', 1.1, 0.9], ['mix', 1.1, 0.9], ['vote', 1.8, 0.9], ['time', 1.1, 0.9], ['stats', 1.1, 0.9], ['all', 1.2, 0.9], ['get', 0.3, 0]],
+  parts: [['hero', 0.9, 0.9], ['screens', 1, 0.9], ['see', 1.4, 0.9], ['desk', 1.1, 0.9], ['remote', 1.1, 0.9], ['slow', 1.1, 0.9], ['mix', 1.1, 0.9], ['vote', 1.8, 0.9], ['time', 1.1, 0.9], ['stats', 1.1, 0.9], ['all', 1.2, 0.9], ['get', 0.3, 0]],
   set() {
     const on = !still.matches;
     document.documentElement.classList.toggle('moving', on);
@@ -568,12 +558,8 @@ const show = {
       const rows = all('.rows, .see .big', part.box).find((one) => one.offsetHeight);
       if (rows) { part.room = of(rows); part.shown = all('.word', rows); }
     }
-    this.side = this.part.lyrics.say.offsetLeft;
-    const { lyrics, all: list, desk: deck } = this.part;
-    lyrics.lines = all('.sung p');
-    lyrics.high = lyrics.lines[0].offsetHeight;
-    lyrics.inks = lyrics.lines.map((p, n) => inkOfText(`sung${n}`, p));
-    lyrics.spans = lyrics.lines.map((p) => all('span', p));
+    this.side = this.part.screens.say.offsetLeft;
+    const { all: list, desk: deck } = this.part;
     list.rows = all('ul', list.box);
     list.rows.forEach((ul) => { ul.had = null; ul.style.transform = ''; });
     list.places = list.rows.map(of);
@@ -615,7 +601,6 @@ const show = {
     const way = next ? clamp((at - part.from - part.rest) / part.way) : 0;
     if (!this.clear) { pen.clearRect(0, 0, W, H); this.clear = true; }
     page.angle = desk.angle + desk.rolled;
-    page.spot = 0;
     desk.rolled = (at - this.part.desk.from) * 3;
     let now = this.play(part, page.shapes[0], clamp((at - part.from) / part.rest), 1 - way / 0.22, step, way, false);
     let morph = 0;
@@ -679,32 +664,6 @@ const show = {
     const reach = cell * 0.46 * 0.68;
     return look(1, { rings: 0.98, base: 0.2, wave: reach * 0.8, fall: reach * 2.4, cut: 1 / reach, foot: 0.17 });
   },
-  // The lines fill while the page is scrolled
-  lyrics(q, shape, part, name, type) {
-    const { side } = this;
-    const { lines, spans, inks, high } = part;
-    const count = spans.flat().length;
-    const sung = clamp((q - 0.04) / 0.88) * count;
-    let where = lines.length - 1;
-    for (let n = 0, before = 0; n < lines.length; before += spans[n++].length) {
-      if (sung < before + spans[n].length) { where = Math.min(where, n + smooth(0.55, 1, (sung - before) / spans[n].length)); break; }
-    }
-    const top = part.floor * 0.52 - (where * 0.55 + 1.3) * high;
-    shape.begin(0, side, top, this.W - 2 * side, high * 4);
-    let first = 0;
-    lines.forEach((p, n) => {
-      const close = clamp(1.1 - Math.abs(n - where) * 0.42, 0.16);
-      shape.word(inks[n], side, top + n * high, inks[n].wide, inks[n].high, close);
-      move(p, side, top + n * high);
-      seen(p, type * mix(0.45, 1, close));
-      spans[n].forEach((word, k) => {
-        const f = clamp(sung - first - k).toFixed(3);
-        if (word.f !== f) { word.f = f; word.style.setProperty('--f', f); }
-      });
-      first += spans[n].length;
-    });
-    return look(1, { lift: 0.95, rings: 0.5, wave: 150, fall: 80, foot: 0.13 });
-  },
   // One long line that passes by
   see(q, shape, part, name, type) {
     const { W, side } = this;
@@ -751,11 +710,6 @@ const show = {
     shape.begin(1, x, y, Math.max(px + pw, b[0] + b[2]) - x, Math.max(py + ph, b[1] + b[3]) - y, 60 * this.fine);
     shape.add(px, py, pw, ph, pw * 0.17);
     shape.add(...b, Math.min(b[2], b[3]) * 0.07 + 6);
-    // One touch, and both follow
-    const u = 0.5 + 0.24 * Math.cos(q * 5 + 2.4);
-    const v = 0.5 + 0.24 * Math.sin(q * 5 + 2.4);
-    page.spots.set([px + pw * u, py + ph * v, pw * 0.62, 1, b[0] + b[2] * u, b[1] + b[3] * v, Math.min(b[2], b[3]) * 0.62, out]);
-    page.spot = name;
     return look(1, { rings: 1, wave: 170, fall: 120, foot: 0.1 });
   },
   // One word gives its room to the other
@@ -1216,7 +1170,7 @@ fetch('https://gitlab.com/api/v4/projects/lsdevteam%2Fspotiplayer/releases/perma
 show.set();
 // Text is measured again with its own font
 if (document.fonts) Promise.all([document.fonts.load('900 40px Broad'), document.fonts.ready]).then(() => {
-  page.inks.forEach((ink) => { if (/^(sung|all)\d/.test(ink.key)) ink.wide = 0; });
+  page.inks.forEach((ink) => { if (/^all\d/.test(ink.key)) ink.wide = 0; });
   show.size();
 }).catch(() => {});
 requestAnimationFrame(frame);
