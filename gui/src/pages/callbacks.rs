@@ -128,11 +128,14 @@ fn connect_ways(app: &App, c: &Rc<Controller>) {
     });
     on!(client.on_paste_link, c, |c, app| {
         let c2 = c.clone();
-        ask_name(&app, "Add a Spotify link", "Add", "", move |app, text| {
+        let (title, example) = match app.global::<YouTube>().get_alone() {
+            true => ("Add a YouTube link", "https://music.youtube.com/…"),
+            false => ("Add a Spotify link", "https://open.spotify.com/…"),
+        };
+        ask_name(&app, title, "Add", "", move |app, text| {
             c2.add_links(app, &text)
         });
-        app.global::<Prompt>()
-            .set_placeholder("https://open.spotify.com/…".into())
+        app.global::<Prompt>().set_placeholder(example.into())
     });
     on!(client.on_enqueue, c, |c, app, uri| enqueue(&c, &app, &uri));
 }

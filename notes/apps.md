@@ -56,11 +56,10 @@ the same title, artist and about the same length. After an error or a restart, i
 on where it was. What Spotify does not have is named at the end; so are podcasts, which
 its search does not find. Downloaded files stay on the disk, but leave the app.
 
-An account at YouTube Music is not needed. With one, its playlists and albums are in
-Your Library, and move to Spotify, too. To sign in, paste the `Cookie` header of a
-request to music.youtube.com in *Settings > Account*. It is kept in `youtube.json` next
-to `tokens.json`, readable only by the user, until everything has moved. It gives access
-to the Google account, so treat it like a password.
+There is no signing in to YouTube, as that would need the cookies of the whole Google
+account. Instead, *+ > Link* opens playlists, albums, artists and songs by their link. A
+saved playlist stays as it is on YouTube until it moves to Spotify, where it becomes an
+own one. Private playlists cannot be opened, but unlisted ones can.
 
 Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next
 one ahead of time, and the last 20 are kept in the cache. Google documents none of this:

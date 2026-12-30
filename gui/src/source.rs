@@ -140,19 +140,7 @@ impl Source {
         if !matches!(self, Self::YouTube) {
             return ask!(self, client => client.library(known), Ok(demo::account(known)));
         }
-        let mut library = local::library();
-        if youtube::is_signed_in() {
-            let lists = youtube(youtube::library).await.unwrap_or_else(|e| {
-                log::warn!("no library of YouTube Music: {e}");
-                // What there was is better than nothing.
-                let old = known.entries.iter().filter(|old| !local::is_own(&old.uri));
-                old.cloned().collect()
-            });
-            let own = library.entries.clone();
-            let new = |list: &Entry| !own.iter().any(|own| own.uri == list.uri);
-            library.entries.extend(lists.into_iter().filter(new));
-        }
-        Ok(library)
+        Ok(local::library())
     }
 
     pub async fn set_saved(&self, uri: &str, saved: bool) -> Result<()> {

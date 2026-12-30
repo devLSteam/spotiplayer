@@ -25,7 +25,7 @@ fn look_up_lengths(jobs: &[Job]) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    let answer = web("music/get_queue", json!({ "videoIds": ids }), None)?;
+    let answer = web("music/get_queue", json!({ "videoIds": ids }))?;
     set_lengths(jobs, &answer);
     Ok(())
 }
@@ -102,11 +102,7 @@ pub fn releases(uri: &str, singles: bool) -> Result<Vec<Entry>> {
         return Ok(shown);
     };
     let params = more.map(|more| &more["params"]);
-    let answer = web(
-        "browse",
-        json!({ "browseId": id, "params": params }),
-        session().as_ref(),
-    )?;
+    let answer = web("browse", json!({ "browseId": id, "params": params }))?;
     let mut found = Vec::new();
     if let Some(grid) = find(&answer, "gridRenderer") {
         each_page(grid, |page| found.extend(entries(page)))?;

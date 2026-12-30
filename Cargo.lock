@@ -6394,7 +6394,6 @@ dependencies = [
  "rustls 0.23.49",
  "serde",
  "serde_json",
- "sha1",
  "sha2",
  "spake2",
  "tempfile",

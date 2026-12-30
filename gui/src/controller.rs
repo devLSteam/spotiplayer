@@ -8,13 +8,13 @@ use std::sync::Arc;
 use slint::{ComponentHandle, ModelRc};
 use spotiplayer_core::settings::{Settings, PACES};
 use spotiplayer_core::uri::{expand_short_link, is_short_link, is_spotify_link};
-use spotiplayer_core::{playlist, CancellationToken, Lookup, Options};
+use spotiplayer_core::{playlist, youtube, CancellationToken, Lookup, Options};
 
 use crate::callbacks::{pattern_hint, BITRATES, CACHES, CROSSFADES, FORMATS, PRESETS, QUALITIES};
 use crate::worker::{Downloads, Queued, Worker};
 use crate::{
     account, jam, library, look, pages, platform, playback, sharing, studio, together, App, Feel,
-    Sound,
+    Sound, YouTube,
 };
 
 /// Ties the window, the settings and the background work together.
@@ -219,6 +219,12 @@ impl Controller {
 
     /// Looks up the links; `start` also downloads them.
     pub fn add_links(self: &Rc<Self>, app: &App, text: &str) {
+        if app.global::<YouTube>().get_alone() {
+            let mut words = text.split_whitespace();
+            if let Some(uri) = words.find_map(youtube::address_in) {
+                return pages::open_uri(self, app, &uri, "");
+            }
+        }
         if jam::invited(self, app, text)
             || sharing::invited(self, app, text)
             || pages::opened_page(self, app, text)
@@ -234,7 +240,11 @@ impl Controller {
         }
         // Say so right away instead of after the sign-in.
         app.set_message(if links.is_empty() {
-            format!("This is not a Spotify link: {}", text.trim()).into()
+            let site = match app.global::<YouTube>().get_alone() {
+                true => "YouTube",
+                false => "Spotify",
+            };
+            format!("This is not a {site} link: {}", text.trim()).into()
         } else {
             Default::default()
         });

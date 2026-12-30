@@ -54,7 +54,7 @@ struct List {
 struct Shelf {
     /// The latest first.
     liked: Vec<Song>,
-    /// Albums, artists and podcasts.
+    /// Albums, artists, podcasts and playlists of others.
     saved: Vec<Entry>,
     lists: Vec<List>,
     folders: Folders,
@@ -237,10 +237,15 @@ pub fn set_saved(uri: &str, saved: bool) -> Result<()> {
                 Ok(())
             })
         }
-        Some(kind @ (Kind::Album | Kind::Artist | Kind::Podcast)) => {
+        Some(kind @ (Kind::Album | Kind::Artist | Kind::Podcast | Kind::Playlist))
+            if !is_own(uri) =>
+        {
             let new = saved.then(|| look_up(uri, kind)).transpose()?;
             change(|shelf| {
                 shelf.saved.retain(|old| old.uri != uri);
+                if new.is_none() {
+                    shelf.folders.inside.remove(uri);
+                }
                 shelf.saved.splice(0..0, new);
                 Ok(())
             })
@@ -358,38 +363,6 @@ fn forget_cover(url: Option<String>) {
 
 // Moving to Spotify.
 
-/// Copies what is in the account at YouTube Music. Blocks.
-pub fn take_from_account() -> Result<()> {
-    let mut albums = Vec::new();
-    let mut liked = Vec::new();
-    let mut lists = Vec::new();
-    for entry in youtube::library()? {
-        if entry.kind == Kind::Album {
-            albums.push(entry);
-            continue;
-        }
-        let (_, songs) = youtube::whole_list(&entry.uri)?;
-        let songs = songs.into_iter();
-        let songs = songs.map(|(job, details)| to_song(&job.uri.to_uri(), details));
-        let songs: Vec<Song> = songs.collect();
-        match entry.uri.ends_with(":VLLM") {
-            true => liked = songs,
-            false if songs.is_empty() => {}
-            false => lists.push((entry.title, songs)),
-        }
-    }
-    change(|shelf| {
-        albums.retain(|new| !shelf.saved.iter().any(|old| old.uri == new.uri));
-        liked.retain(|new| !shelf.liked.iter().any(|old| old.uri == new.uri));
-        shelf.saved.append(&mut albums);
-        shelf.liked.append(&mut liked);
-        for (title, songs) in lists.into_iter().rev() {
-            add_list(shelf, &title, songs);
-        }
-        Ok(())
-    })
-}
-
 /// Words in small letters, without what is in brackets or who sings along.
 fn plain(text: &str) -> String {
     let text = text.to_lowercase();
@@ -476,6 +449,10 @@ pub async fn move_to(client: &Client) -> Result<Vec<String>> {
         })?;
     }
     while let Some(saved) = read(|shelf| shelf.saved.last().cloned()) {
+        if saved.kind == Kind::Playlist {
+            take_over(saved).await?;
+            continue;
+        }
         let there = find_entry(client, &saved).await?;
         if let Some(uri) = &there {
             client.set_saved(uri, true).await?;
@@ -508,6 +485,36 @@ pub async fn move_to(client: &Client) -> Result<Vec<String>> {
         shelf.moved_folders.clear();
         Ok(std::mem::take(&mut shelf.missing))
     })
+}
+
+/// Makes a playlist of others an own one, so that its songs move. One that is
+/// gone is only missing.
+async fn take_over(saved: Entry) -> Result<()> {
+    let uri = saved.uri.clone();
+    let asked = tokio::task::spawn_blocking(move || youtube::whole_list(&uri)).await;
+    let songs = match asked.map_err(|e| Error::Other(e.to_string()))? {
+        Ok((_, songs)) => songs,
+        Err(e @ Error::Unavailable(_)) if !youtube::is_blocked(&e) => Vec::new(),
+        Err(e) => return Err(e),
+    };
+    let songs = songs.into_iter();
+    let songs = songs.map(|(job, details)| to_song(&job.uri.to_uri(), details));
+    change(|shelf| hand_over(shelf, &saved, songs.collect()))
+}
+
+fn hand_over(shelf: &mut Shelf, saved: &Entry, songs: Vec<Song>) -> Result<()> {
+    shelf.saved.retain(|old| old.uri != saved.uri);
+    let folder = shelf.folders.inside.remove(&saved.uri);
+    if songs.is_empty() {
+        miss(shelf, &saved.title, "", true);
+        return Ok(());
+    }
+    let made = add_list(shelf, &saved.title, songs);
+    shelf
+        .folders
+        .inside
+        .extend(folder.map(|folder| (made, folder)));
+    Ok(())
 }
 
 fn miss(shelf: &mut Shelf, title: &str, artist: &str, missing: bool) {
@@ -606,6 +613,30 @@ mod tests {
         assert!(!is_same(&song, "Waves", "Somebody", 200_000));
         assert!(!is_same(&song, "Wave", "Ida", 200_000));
         assert!(!is_same(&sample("a", "(!)"), "?", "Ida", 200_000));
+    }
+
+    #[test]
+    fn playlists_of_others_become_own_ones() {
+        let entry = |uri: &str| Entry {
+            uri: uri.into(),
+            kind: Kind::Playlist,
+            title: uri.into(),
+            subtitle: String::new(),
+            cover_url: None,
+            added_at: 0,
+        };
+        let (there, gone) = (entry("spotify:yt-list:VLa"), entry("spotify:yt-list:VLb"));
+        let mut shelf = Shelf {
+            saved: vec![there.clone(), gone.clone()],
+            ..Default::default()
+        };
+        shelf.folders.inside.insert(there.uri.clone(), "f".into());
+        hand_over(&mut shelf, &there, vec![sample("a", "a")]).unwrap();
+        hand_over(&mut shelf, &gone, Vec::new()).unwrap();
+        assert!(shelf.saved.is_empty());
+        assert_eq!(shelf.lists.len(), 1);
+        assert_eq!(shelf.folders.inside[&shelf.lists[0].uri], "f");
+        assert_eq!(shelf.missing, [gone.title]);
     }
 
     /// One test, as there is only one shelf.

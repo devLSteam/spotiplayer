@@ -151,7 +151,6 @@ export component SettingsPage inherits Rectangle {
     ];
     private property <[Found]> all: [
         { name: "Log out of Spotify", part: 1 },
-        { name: "YouTube Music", part: 1 },
         { name: "spotiplayer account", part: 1 },
         { name: "Sync", part: 1 },
         { name: "Crossfade", part: 2 },
@@ -230,7 +229,7 @@ export component SettingsPage inherits Rectangle {
                 }
                 if Preferences.part == 0 && Preferences.words != "": VerticalLayout {
                     for found in root.all: VerticalLayout {
-                        if found.where != (root.folder-is-path ? 1 : 2) && (found.name != "YouTube Music" || (YouTube.alone && !root.signed-in)) && Preferences.matches(found.name, Preferences.words): PartRow {
+                        if found.where != (root.folder-is-path ? 1 : 2) && Preferences.matches(found.name, Preferences.words): PartRow {
                             icon: root.parts[found.part - 1].icon;
                             name: found.name;
                             about: root.parts[found.part - 1].name;
@@ -271,24 +270,6 @@ export component SettingsPage inherits Rectangle {
                             }
                         }
                         if !root.signed-in: Toggle { text: "Use without Spotify"; checked: YouTube.alone; toggled => { YouTube.set-alone(!YouTube.alone); } }
-                    }
-                    if YouTube.alone && !root.signed-in: Section {
-                        title: "YouTube Music";
-                        if YouTube.signed-in: HorizontalLayout {
-                            alignment: start;
-                            Pill { text: "Log out"; icon: @image-url("icons/log-out.svg"); has-icon: true; clicked => { YouTube.logout(); } }
-                        }
-                        if !YouTube.signed-in: VerticalLayout {
-                            spacing: 12px;
-                            Label { text: "Log in there in your browser, open its developer tools (F12) and copy the Cookie header of any request to music.youtube.com."; color: Theme.muted; wrap: word-wrap; }
-                            cookie := Field { placeholder: "Cookie"; input-type: InputType.password; accepted => { YouTube.login(self.text); } }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                Pill { text: "Log in"; primary: true; enabled: !YouTube.busy && cookie.text != ""; clicked => { YouTube.login(cookie.text); } }
-                                Pill { text: "Open YouTube Music"; clicked => { YouTube.open-site(); } }
-                            }
-                        }
                     }
                     Section {
                         title: "spotiplayer";

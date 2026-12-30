@@ -1,12 +1,11 @@
 //! Using YouTube Music instead of Spotify, and moving from there.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use slint::ComponentHandle;
-use spotiplayer_core::{local, youtube, Error};
+use spotiplayer_core::{local, youtube};
 use spotiplayer_player::Command;
 
 use crate::worker::Handle;
@@ -19,17 +18,11 @@ const PAUSE: Duration = Duration::from_secs(15 * 60);
 /// So many names of missing songs are shown.
 const NAMES: usize = 10;
 
-fn path() -> PathBuf {
-    platform::token_path().with_file_name("youtube.json")
-}
-
 pub fn connect(app: &App, controller: &Rc<Controller>) {
     if !demo::active() {
-        youtube::restore(&path());
         local::restore(&platform::token_path().with_file_name("local.json"));
     }
     let ui = app.global::<YouTube>();
-    ui.set_signed_in(youtube::is_signed_in());
     let alone = controller.settings.borrow().without_spotify;
     ui.set_alone(alone);
     controller.worker.set_without_spotify(alone);
@@ -48,38 +41,6 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             }
         }
     });
-    on!(ui.on_open_site, controller, |c, app| {
-        if let Err(e) = platform::open_url("https://music.youtube.com") {
-            app.set_message(e.to_string().into());
-        }
-    });
-    on!(ui.on_login, controller, |c, app, cookie| {
-        app.global::<YouTube>().set_busy(true);
-        let work = move || youtube::sign_in(&cookie, &path());
-        c.worker.handle().blocking(work, |app, done| {
-            app.global::<YouTube>().set_busy(false);
-            match done {
-                Ok(()) => changed(app),
-                Err(e) => app.set_message(e.to_string().into()),
-            }
-        });
-    });
-    on!(ui.on_logout, controller, |c, app| {
-        match youtube::sign_out(&path()) {
-            Ok(()) => changed(&app),
-            Err(e) => app.set_message(e.to_string().into()),
-        }
-    });
-}
-
-/// Shows the library with or without the lists from there.
-fn changed(app: &App) {
-    app.global::<YouTube>()
-        .set_signed_in(youtube::is_signed_in());
-    // Nobody asked to sign in to Spotify.
-    if app.get_signed_in() || app.global::<YouTube>().get_alone() {
-        playback::with_controller(|c| account::sync(c, app, true));
-    }
 }
 
 fn set_alone(c: &Controller, app: &App, alone: bool) {
@@ -115,8 +76,7 @@ pub fn give_way(c: &Rc<Controller>, app: &App) {
         c.worker.handle().blocking(clear, |_, _| {});
         pages::library_changed(app);
     }
-    let nothing = local::is_empty() && !youtube::is_signed_in();
-    if nothing || MOVING.swap(true, Ordering::Relaxed) {
+    if local::is_empty() || MOVING.swap(true, Ordering::Relaxed) {
         return;
     }
     app.set_notice("Moving your music to Spotify…".into());
@@ -130,27 +90,11 @@ pub fn give_way(c: &Rc<Controller>, app: &App) {
 async fn move_all(handle: &Handle) {
     // Ends when somebody signs out.
     while let Ok(client) = handle.client().await {
-        let moved = async {
-            let taken = tokio::task::spawn_blocking(take_from_account).await;
-            taken.unwrap_or_else(|e| Err(Error::Other(e.to_string())))?;
-            local::move_to(&client).await
-        };
-        match moved.await {
+        match local::move_to(&client).await {
             Ok(missing) => return handle.run(move |app| moved_all(app, &missing)),
             Err(e) => log::warn!("cannot move everything to Spotify yet: {e}"),
         }
         tokio::time::sleep(PAUSE).await;
-    }
-}
-
-fn take_from_account() -> spotiplayer_core::Result<()> {
-    if !youtube::is_signed_in() {
-        return Ok(());
-    }
-    match local::take_from_account() {
-        // There is no way to get it any more.
-        Ok(()) | Err(Error::SignIn(_)) => youtube::sign_out(&path()),
-        Err(e) => Err(e),
     }
 }
 
@@ -165,5 +109,7 @@ fn moved_all(app: &App, missing: &[String]) {
         };
         app.set_message(format!("Not found on Spotify:\n{names}{more}").into());
     }
-    changed(app);
+    if app.get_signed_in() {
+        playback::with_controller(|c| account::sync(c, app, true));
+    }
 }

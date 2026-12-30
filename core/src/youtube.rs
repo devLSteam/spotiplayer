@@ -1,4 +1,4 @@
-//! YouTube Music as a second source: search, the library of an account and the
+//! YouTube Music as a second source, without an account: search, lists and the
 //! sound. None of this is documented by Google, so any of it may stop to work.
 //! The answers are read with care, and what is missing is left out.
 //!
@@ -12,15 +12,12 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha1::{Digest, Sha1};
 
-use crate::auth::write_secret;
-use crate::browse::{now, Entry, Found, Kind, Link};
+use crate::browse::{Entry, Found, Kind, Link};
 use crate::naming::directory_name;
 use crate::web::{is_token, list, number, text};
 use crate::{Collection, Details, Error, Job, Known, Offer, Result};
@@ -35,6 +32,8 @@ const TRACK: &str = "spotify:yt-track:";
 const EPISODE: &str = "spotify:yt-episode:";
 const ALBUM: &str = "spotify:yt-album:";
 const LIST: &str = "spotify:yt-list:";
+/// YouTube Music shares albums as such lists.
+const ALBUM_AS_LIST: &str = "spotify:yt-list:VLOLAK5uy_";
 const ARTIST: &str = "spotify:yt-artist:";
 const SHOW: &str = "spotify:yt-show:";
 
@@ -87,6 +86,42 @@ pub fn track_id(uri: &str) -> Option<&str> {
     id.filter(|id| is_token(id))
 }
 
+/// The address of what a link to YouTube or YouTube Music leads to.
+pub fn address_in(link: &str) -> Option<String> {
+    let link = link.trim();
+    let url = match link.contains("://") {
+        true => url::Url::parse(link),
+        false => url::Url::parse(&format!("https://{link}")),
+    };
+    let url = url.ok()?;
+    let host = url.host_str()?;
+    let site = host
+        .strip_suffix("youtube.com")
+        .is_some_and(|before| ["", "www.", "m.", "music."].contains(&before));
+    let of = |name: &str| {
+        let mut all = url.query_pairs();
+        let found = all.find(|(key, _)| key == name)?.1.into_owned();
+        is_token(&found).then_some(found)
+    };
+    let mut path = url.path_segments()?;
+    let (page, id) = (path.next().unwrap_or_default(), path.next());
+    let id = id.filter(|id| is_token(id));
+    if host == "youtu.be" {
+        return is_token(page).then(|| format!("{TRACK}{page}"));
+    }
+    if !site {
+        return None;
+    }
+    match page {
+        // With a song, the list is only where it was found.
+        "watch" => of("v").map(|id| format!("{TRACK}{id}")),
+        "playlist" => of("list").map(|id| format!("{LIST}VL{id}")),
+        "channel" => id.map(|id| format!("{ARTIST}{id}")),
+        "browse" => address(id?).map(|(uri, _)| uri),
+        _ => None,
+    }
+}
+
 /// The page on the website, to share it.
 pub fn link(uri: &str) -> Option<String> {
     let id = uri.rsplit(':').next()?;
@@ -104,91 +139,6 @@ pub fn link(uri: &str) -> Option<String> {
     })
 }
 
-// The account.
-
-/// Not `Debug`, so that it cannot end up in the log.
-#[derive(Clone, Serialize, Deserialize)]
-struct Session {
-    cookie: String,
-}
-
-static SESSION: RwLock<Option<Session>> = RwLock::new(None);
-
-fn session() -> Option<Session> {
-    let session = SESSION.read().unwrap_or_else(PoisonError::into_inner);
-    session.clone()
-}
-
-fn set_session(new: Option<Session>) {
-    *SESSION.write().unwrap_or_else(PoisonError::into_inner) = new;
-}
-
-pub fn is_signed_in() -> bool {
-    session().is_some()
-}
-
-/// Takes over the sign-in of the last time.
-pub fn restore(path: &Path) {
-    let saved = std::fs::read(path).ok();
-    set_session(saved.and_then(|bytes| serde_json::from_slice(&bytes).ok()));
-}
-
-/// Signs in with the cookies that a browser sends to YouTube Music, and keeps
-/// them at `path`.
-pub fn sign_in(pasted: &str, path: &Path) -> Result<()> {
-    let session = Session {
-        cookie: tidy_cookie(pasted)?,
-    };
-    let answer = web("account/account_menu", json!({}), Some(&session))?;
-    if find(&answer, "activeAccountHeaderRenderer").is_none() {
-        return Err(Error::SignIn(
-            "YouTube Music does not accept this cookie".into(),
-        ));
-    }
-    write_secret(path, &session)?;
-    set_session(Some(session));
-    Ok(())
-}
-
-pub fn sign_out(path: &Path) -> Result<()> {
-    set_session(None);
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
-    }
-}
-
-/// Browsers may copy the name of the header along.
-fn tidy_cookie(pasted: &str) -> Result<String> {
-    let text = pasted.trim();
-    let text = match text.get(..7) {
-        Some(name) if name.eq_ignore_ascii_case("cookie:") => text[7..].trim(),
-        _ => text,
-    };
-    let sendable = text.chars().all(|c| c == ' ' || c.is_ascii_graphic());
-    if !sendable || secret_of(text).is_none() {
-        return Err(Error::SignIn(
-            "This is not the cookie of a signed-in YouTube Music".into(),
-        ));
-    }
-    Ok(text.to_string())
-}
-
-/// The part of the cookies that requests are signed with.
-fn secret_of(cookie: &str) -> Option<&str> {
-    let value = |name: &str| {
-        let mut all = cookie.split(';').filter_map(|c| c.trim().split_once('='));
-        all.find(|(key, _)| *key == name).map(|(_, value)| value)
-    };
-    value("SAPISID").or_else(|| value("__Secure-3PAPISID"))
-}
-
-fn signature(secret: &str, time: i64) -> String {
-    let hash = Sha1::digest(format!("{time} {secret} {SITE}"));
-    let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("SAPISIDHASH {time}_{hash}")
-}
-
 // Asking.
 
 fn unknown() -> Error {
@@ -199,9 +149,6 @@ fn post(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<Value> {
     let (status, answer) = crate::http::json(url, headers, Some(body))?;
     if !(200..300).contains(&status) {
         return Err(Error::Other(match status {
-            401 | 403 if headers.iter().any(|(name, _)| *name == "Cookie") => {
-                "YouTube Music wants you to log in again".into()
-            }
             403 | 429 => BLOCKED.into(),
             _ => format!("YouTube Music answered with status {status}"),
         }));
@@ -210,29 +157,22 @@ fn post(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<Value> {
 }
 
 /// Asks as the website does.
-fn web(path: &str, mut body: Value, session: Option<&Session>) -> Result<Value> {
+fn web(path: &str, mut body: Value) -> Result<Value> {
     body["context"] = json!({
         "client": { "clientName": "WEB_REMIX", "clientVersion": WEB_VERSION, "hl": "en" },
     });
-    let mut headers = vec![
+    let headers = [
         ("User-Agent", WEB_AGENT),
         ("Origin", SITE),
         ("X-YouTube-Client-Name", "67"),
         ("X-YouTube-Client-Version", WEB_VERSION),
     ];
-    let signed;
-    if let Some(session) = session {
-        signed = signature(secret_of(&session.cookie).unwrap_or_default(), now());
-        headers.push(("Cookie", &session.cookie));
-        headers.push(("Authorization", &signed));
-        headers.push(("X-Goog-AuthUser", "0"));
-    }
     let url = format!("{SITE}/youtubei/v1/{path}?prettyPrint=false");
     post(&url, &headers, &body)
 }
 
 fn browse(id: &str) -> Result<Value> {
-    web("browse", json!({ "browseId": id }), session().as_ref())
+    web("browse", json!({ "browseId": id }))
 }
 
 // Reading the answers. Things lie deep in them, and not always at the same
@@ -453,7 +393,7 @@ fn each_page(first: &Value, mut read: impl FnMut(&Value)) -> Result<()> {
     for _ in 1..MAX_PAGES {
         let Some(token) = next else { break };
         let asked = json!({ "continuation": token });
-        let answer = web("browse", asked, session().as_ref())?;
+        let answer = web("browse", asked)?;
         let page = match &answer["onResponseReceivedActions"] {
             Value::Null => &answer["continuationContents"],
             page => page,
@@ -506,10 +446,9 @@ pub(crate) fn remember(songs: &[(Job, Details)]) {
 }
 
 pub fn search(query: &str) -> Result<Found> {
-    let session = session();
     let ask = |what: &str| {
         let body = json!({ "query": query, "params": what });
-        web("search", body, session.as_ref())
+        web("search", body)
     };
     let kinds = [SONGS, ARTISTS, ALBUMS, PODCASTS];
     let ask = &ask;
@@ -533,22 +472,6 @@ pub fn search(query: &str) -> Result<Found> {
     })
 }
 
-/// Playlists and albums of the account. The songs it likes are a playlist.
-pub fn library() -> Result<Vec<Entry>> {
-    let mut found: Vec<Entry> = Vec::new();
-    for page in ["FEmusic_liked_playlists", "FEmusic_liked_albums"] {
-        let answer = browse(page)?;
-        if find(&answer, "signInEndpoint").is_some() {
-            return Err(Error::SignIn("YouTube Music has logged you out".into()));
-        }
-        let Some(grid) = find(&answer, "gridRenderer") else {
-            continue;
-        };
-        each_page(grid, |page| found.extend(entries(page)))?;
-    }
-    Ok(found)
-}
-
 /// Looks up a song, an album or a playlist.
 pub fn resolve(uri: &str) -> Result<Collection> {
     if track_id(uri).is_some() {
@@ -564,6 +487,9 @@ pub fn resolve(uri: &str) -> Result<Collection> {
             about: String::new(),
             editable: false,
         });
+    }
+    if uri.starts_with(ALBUM_AS_LIST) {
+        return resolve(&album_of(uri)?);
     }
     let (mut found, songs) = whole_list(uri)?;
     remember(&songs);
@@ -581,6 +507,17 @@ pub fn resolve(uri: &str) -> Result<Collection> {
     Ok(found)
 }
 
+/// The page of an album that is shared as a playlist.
+fn album_of(uri: &str) -> Result<String> {
+    let answer = browse(uri.strip_prefix(LIST).unwrap_or(uri))?;
+    let mut albums = rows(&answer).into_iter().filter_map(|(_, song)| song.album);
+    albums.next().map(|album| album.uri).ok_or_else(no_list)
+}
+
+fn no_list() -> Error {
+    Error::Unavailable("This playlist is private or does not exist".into())
+}
+
 /// An album or a playlist with the details of its songs.
 pub(crate) fn whole_list(uri: &str) -> Result<(Collection, Vec<(Job, Details)>)> {
     let id = uri.strip_prefix(ALBUM).or_else(|| uri.strip_prefix(LIST));
@@ -593,7 +530,7 @@ pub(crate) fn whole_list(uri: &str) -> Result<(Collection, Vec<(Job, Details)>)>
 
 fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details)>)> {
     let (album, show) = (uri.starts_with(ALBUM), uri.starts_with(SHOW));
-    let head = find(answer, "musicResponsiveHeaderRenderer").ok_or_else(unknown)?;
+    let head = find(answer, "musicResponsiveHeaderRenderer").ok_or_else(no_list)?;
     let title = words(&head["title"]);
     let artist = match words(&head["straplineTextOne"]) {
         name if name.is_empty() => {
@@ -696,7 +633,7 @@ fn visitor() -> Result<String> {
     if let Some(visitor) = &*visitor {
         return Ok(visitor.clone());
     }
-    let answer = web("visitor_id", json!({}), None)?;
+    let answer = web("visitor_id", json!({}))?;
     let new = answer["responseContext"]["visitorData"].as_str();
     let new = new.ok_or_else(unknown)?.to_string();
     *visitor = Some(new.clone());
@@ -971,21 +908,40 @@ mod tests {
     }
 
     #[test]
-    fn takes_only_cookies_of_an_account() {
-        let cookie = "SID=1; SAPISID=secret";
-        assert_eq!(
-            tidy_cookie(&format!(" Cookie: {cookie}\n")).unwrap(),
-            cookie
-        );
-        for bad in ["", "SID=1", "SAPISID=a\nX: 1", "ä"] {
-            let error = tidy_cookie(bad).unwrap_err().to_string();
-            assert!(bad.is_empty() || !error.contains(bad), "{error}");
+    fn reads_links() {
+        for (link, uri) in [
+            (
+                "https://music.youtube.com/playlist?list=PLa-1&si=x",
+                "spotify:yt-list:VLPLa-1",
+            ),
+            ("www.youtube.com/playlist?list=PLa", "spotify:yt-list:VLPLa"),
+            (
+                "https://music.youtube.com/watch?v=ab_1&list=RDab",
+                "spotify:yt-track:ab_1",
+            ),
+            ("https://youtu.be/ab_1?si=x", "spotify:yt-track:ab_1"),
+            (
+                "https://music.youtube.com/channel/UCa",
+                "spotify:yt-artist:UCa",
+            ),
+            (
+                "https://music.youtube.com/browse/MPREb_a",
+                "spotify:yt-album:MPREb_a",
+            ),
+        ] {
+            assert_eq!(address_in(link).as_deref(), Some(uri), "{link}");
         }
-        // As `printf '1 secret https://music.youtube.com' | sha1sum` says.
-        assert_eq!(
-            signature("secret", 1),
-            "SAPISIDHASH 1_5c1a23f2fa849fc88036fde98c6984531df9cbc9"
-        );
+        for link in [
+            "",
+            "PLa",
+            "https://open.spotify.com/playlist/a",
+            "https://notyoutube.com/playlist?list=PLa",
+            "https://youtube.com.example.org/playlist?list=PLa",
+            "https://www.youtube.com/playlist?list=a/../b",
+            "https://www.youtube.com/feed/library",
+        ] {
+            assert_eq!(address_in(link), None, "{link}");
+        }
     }
 
     #[test]
@@ -1012,6 +968,10 @@ mod tests {
         // Has more than one page.
         let long = resolve("spotify:yt-list:VLPL55713C70BA91BD6E").unwrap();
         assert!(long.jobs.len() > 100, "{}", long.jobs.len());
+        let shared = "spotify:yt-list:VLOLAK5uy_nMr9h2VlS-2PULNz3M3XVXQj_P3C2bqaY";
+        assert_eq!(resolve(shared).unwrap().kind, "Album");
+        let none = resolve("spotify:yt-list:VLPLdoesnotexist00000").unwrap_err();
+        assert!(matches!(none, Error::Unavailable(_)), "{none}");
         let folder = tempfile::tempdir().unwrap();
         let uri = album.jobs[0].uri.to_uri();
         let file = open(track_id(&uri).unwrap(), folder.path()).unwrap();
