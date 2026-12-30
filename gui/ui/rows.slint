@@ -9,12 +9,14 @@ import { Cover, Icon, Label, Pill, Progress, QueueSwipe, RoundButton, Theme } fr
 import { Track, TrackState } from "types.slint";
 
 export component FormatChips inherits HorizontalLayout {
+    in property <bool> enabled: true;
     in property <int> format;
     callback selected(int);
     spacing: 8px;
     alignment: start;
     for name[i] in ["Best", "FLAC", "OGG", "MP3"]: Pill {
         text: name;
+        enabled: root.enabled;
         selected: root.format == i;
         clicked => { root.selected(i); }
     }
@@ -22,6 +24,7 @@ export component FormatChips inherits HorizontalLayout {
 
 // The highest bitrate. FLAC has none, so the choice is greyed out there.
 export component QualityChips inherits HorizontalLayout {
+    in property <bool> enabled: true;
     in property <int> quality;
     in property <int> format;
     callback selected(int);
@@ -29,7 +32,7 @@ export component QualityChips inherits HorizontalLayout {
     alignment: start;
     for name[i] in ["Highest", "320k", "160k", "96k"]: Pill {
         text: name;
-        enabled: root.format != 1;
+        enabled: root.enabled && root.format != 1;
         selected: root.quality == i;
         clicked => { root.selected(i); }
     }

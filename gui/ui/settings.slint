@@ -89,6 +89,7 @@ component QualityPills inherits VerticalLayout {
         for column in 2: Pill {
             property <int> i: row * 2 + column;
             text: Sound.qualities[self.i];
+            enabled: !YouTube.alone;
             selected: root.chosen == self.i;
             clicked => { root.choose(self.i); }
         }
@@ -377,11 +378,13 @@ export component SettingsPage inherits Rectangle {
                         }
                         Label { text: "Format"; color: Theme.muted; font-size: 13px; }
                         FormatChips {
+                            enabled: !YouTube.alone;
                             format: root.format;
                             selected(i) => { root.format-selected(i); }
                         }
                         Label { text: "Quality in kbit/s"; color: Theme.muted; font-size: 13px; }
                         QualityChips {
+                            enabled: !YouTube.alone;
                             format: root.format;
                             quality: root.quality;
                             selected(i) => { root.quality-selected(i); }
@@ -416,6 +419,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         Toggle {
                             text: "Lyrics";
+                            enabled: !YouTube.alone;
                             checked: root.lyrics;
                             toggled => { root.lyrics-toggled(); }
                         }
@@ -513,8 +517,8 @@ export component SettingsPage inherits Rectangle {
                 if Preferences.part == 6: VerticalLayout {
                     spacing: 32px;
                     Section {
-                        Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
-                        Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
+                        Toggle { enabled: !YouTube.alone; text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
+                        Toggle { enabled: !YouTube.alone; text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
                         Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
                         Toggle { text: "Hide podcasts"; checked: Wishes.hide-podcasts; toggled => { Wishes.toggle-podcasts(); } }
                         if Wishes.blocked.length > 0: Label { text: "Never played"; color: Theme.muted; font-size: 13px; }

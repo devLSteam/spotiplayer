@@ -1,6 +1,6 @@
 // Search and its categories.
 
-import { Board, Client, Wishes } from "client.slint";
+import { Board, Client, Wishes, YouTube } from "client.slint";
 import { TrackRow } from "rows.slint";
 import { Avatar, CardGrid, Chip, EntryCover, EntryPlay, EntryRow, EntryTouch } from "entries.slint";
 import { Feel, Haptics } from "look.slint";
@@ -295,7 +295,7 @@ export component SearchPage inherits Rectangle {
                 padding-right: 16px;
                 spacing: 8px;
                 alignment: start;
-                for name[i] in ["Top", "Songs", "Artists", "Albums", "Your lists"]: Chip {
+                for name[i] in YouTube.alone ? ["Top", "Songs", "Artists", "Albums", "Your lists", "Podcasts"] : ["Top", "Songs", "Artists", "Albums", "Your lists"]: Chip {
                     text: name;
                     selected: Client.search-filter == i;
                     clicked => { Client.search-y = 0; Client.filter-search(i); }

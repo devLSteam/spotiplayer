@@ -114,12 +114,6 @@ impl Shared {
         if crate::demo::active() {
             return self.pretend(id).await;
         }
-        if youtube::is(&job.uri.to_uri()) {
-            return Err(Error::Unsupported(
-                "Songs of YouTube Music can only be played".into(),
-            ));
-        }
-        let client = self.client(cancel).await?;
         let ui = self.ui.clone();
         let runtime = tokio::runtime::Handle::current();
         let chosen = batch.output_dir.clone();
@@ -133,6 +127,14 @@ impl Shared {
             event => show_event(&ui, &runtime, id, event),
         });
         let dir = platform::working_dir(batch.output_dir.as_deref());
+        if youtube::is(&job.uri.to_uri()) {
+            let (job, options, cancel) = (job.clone(), batch.options.clone(), cancel.clone());
+            let covers = self.covers.clone();
+            let load = move || youtube::download(&job, &dir, &options, &covers, &cancel, &events);
+            let done = tokio::task::spawn_blocking(load).await;
+            return done.unwrap_or_else(|e| Err(Error::Other(e.to_string())));
+        }
+        let client = self.client(cancel).await?;
         client
             .download(job, &dir, &batch.options, cancel, &events)
             .await
@@ -237,6 +239,9 @@ impl Shared {
                 })
             }
             Err(e) => {
+                if youtube::is_blocked(&e) {
+                    self.halted.store(true, Ordering::Relaxed);
+                }
                 if matches!(e, Error::NoKey) {
                     let refused = self.refused.fetch_add(1, Ordering::Relaxed) + 1;
                     if refused >= MAX_REFUSED {

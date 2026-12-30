@@ -103,22 +103,36 @@ impl Source {
     }
 
     pub async fn artist(&self, uri: &str) -> Result<ArtistPage> {
+        if matches!(self, Self::YouTube) {
+            let uri = uri.to_string();
+            return youtube(move || youtube::artist(&uri)).await;
+        }
         ask!(self, client => client.artist(uri), Ok(demo::artist(uri)))
     }
 
     /// All albums or singles of an artist.
     pub async fn releases(&self, uri: &str, singles: bool) -> Result<Vec<Entry>> {
+        if matches!(self, Self::YouTube) {
+            let uri = uri.to_string();
+            return youtube(move || youtube::releases(&uri, singles)).await;
+        }
         ask!(self, client => client.releases(uri, singles), Ok(demo::releases(uri, singles)))
     }
 
     /// Where the pictures of these are.
     pub async fn pictures(&self, uris: &[String]) -> Result<HashMap<String, String>> {
+        if matches!(self, Self::YouTube) {
+            return Ok(HashMap::new());
+        }
         let uris = &of_spotify(uris);
         ask!(self, client => client.pictures(uris), Ok(demo::pictures(uris)))
     }
 
     /// The artist without their music.
     pub async fn about(&self, uri: &str) -> Result<ArtistPage> {
+        if matches!(self, Self::YouTube) {
+            return self.artist(uri).await;
+        }
         ask!(self, client => client.about(uri), Ok(demo::artist(uri)))
     }
 
@@ -170,10 +184,16 @@ impl Source {
     }
 
     pub async fn set_cover(&self, uri: &str, jpeg: Vec<u8>) -> Result<String> {
+        if matches!(self, Self::YouTube) {
+            return local::set_cover(uri, &jpeg);
+        }
         ask!(self, client => client.set_cover(uri, jpeg), Ok(format!("demo:{}", jpeg.len())))
     }
 
     pub async fn edit_folders(&self, edit: &FolderEdit) -> Result<()> {
+        if matches!(self, Self::YouTube) {
+            return local::edit_folders(edit);
+        }
         ask!(self, client => client.edit_folders(edit), Ok(()))
     }
 

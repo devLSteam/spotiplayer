@@ -146,6 +146,11 @@ const AWAY: &str = "away:";
 
 const IN_TIME: &str = "Play in time with other devices (beta)";
 
+/// What cannot be done with YouTube Music.
+const ONLY_SPOTIFY: [&str; 9] = [
+    "radio", "credits", "invite", "access", "pin", "ignore", "format", "quality", "jam",
+];
+
 #[derive(Default)]
 pub struct Menu(Vec<Action>);
 
@@ -169,6 +174,7 @@ impl Menu {
         self.0.push(Action {
             active: false,
             danger: false,
+            off: false,
             id: id.into(),
             icon,
             text: text.into(),
@@ -196,7 +202,12 @@ impl Menu {
         }
     }
 
-    pub fn show(self, app: &App, target: Target) {
+    pub fn show(mut self, app: &App, target: Target) {
+        if app.global::<crate::YouTube>().get_alone() {
+            for action in &mut self.0 {
+                action.off = ONLY_SPOTIFY.contains(&action.id.as_str());
+            }
+        }
         TARGET.set(target);
         let sheet = app.global::<Sheet>();
         sheet.set_actions(ModelRc::new(VecModel::from(self.0)));

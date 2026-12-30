@@ -131,6 +131,8 @@ struct Shared {
     halted: AtomicBool,
     /// The user does not want to sign in to Spotify.
     without_spotify: AtomicBool,
+    /// Of songs from YouTube Music, for their files.
+    covers: spotiplayer_core::download::CoverCache,
     /// Space for streamed music.
     cache_bytes: AtomicU64,
 }
@@ -153,6 +155,7 @@ impl Worker {
             refused: AtomicU32::new(0),
             halted: AtomicBool::new(false),
             without_spotify: AtomicBool::new(false),
+            covers: Default::default(),
             cache_bytes: AtomicU64::new(0),
         });
 

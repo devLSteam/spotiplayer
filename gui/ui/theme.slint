@@ -320,8 +320,11 @@ export component Toggle inherits Rectangle {
     // Read aloud where no text is shown.
     in property <string> label: root.text;
     in property <bool> checked;
+    in property <bool> enabled: true;
     callback toggled();
     height: Theme.touch;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-enabled: root.enabled;
     accessible-role: switch;
     accessible-label: root.label;
     accessible-checked: root.checked;
@@ -348,7 +351,7 @@ export component Toggle inherits Rectangle {
             }
         }
     }
-    TouchArea {
+    TouchArea { enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
             let feel = root.checked ? Feel.off : Feel.on;

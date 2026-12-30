@@ -235,12 +235,14 @@ export component SmallButton inherits Rectangle {
     in property <string> label;
     in property <color> tint: #ffffffd0;
     in property <length> icon-size: 24px;
+    in property <bool> enabled: true;
     callback clicked();
     width: 44px;
     height: 44px;
     accessible-role: button;
     accessible-label: root.label;
+    accessible-enabled: root.enabled;
     accessible-action-default => { root.clicked(); }
-    Icon { source: root.icon; tint: root.tint; width: root.icon-size; height: self.width; opacity: touch.pressed ? 0.6 : 1; }
-    touch := TouchArea { clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+    Icon { source: root.icon; tint: root.tint; width: root.icon-size; height: self.width; opacity: !root.enabled ? 0.4 : touch.pressed ? 0.6 : 1; }
+    touch := TouchArea { enabled: root.enabled; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }

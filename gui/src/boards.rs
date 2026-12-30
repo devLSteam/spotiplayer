@@ -357,6 +357,7 @@ fn show_followers(app: &App, profile: &Profile) {
         text: text.into(),
         active,
         danger: false,
+        off: false,
     };
     let mut actions = Vec::new();
     if !is_own(&profile.uri) {

@@ -42,25 +42,29 @@ The AppImage adds itself to the application menu when started
 ## YouTube Music
 
 Takes the place of Spotify for people without Premium (`core/src/youtube.rs`): *Use
-without an account* at the first start, or *Use without Spotify* in the settings. Search,
-albums, playlists and playing work. Artists, lyrics, radio, downloads and other devices
-only work with Spotify.
+without an account* at the first start, or *Use without Spotify* in the settings.
+Search, artists, albums, podcasts, playlists and downloads work. Lyrics, Canvas,
+credits, radio, Jam, Blend, friends, pins and other devices only work with Spotify, so
+they are greyed out (`ONLY_SPOTIFY` in `gui/src/menu.rs`, `YouTube.alone` in the
+interface). There are no audiobooks, but many are there as albums.
 
-Liked songs, saved albums and own playlists are kept in `local.json` next to
-`tokens.json` (`core/src/local.rs`). Once somebody logs in to Spotify, YouTube Music is
-gone from the whole app, and all of this moves there: each song is searched for, with a pause in between, and
-has to have the same title, artist and about the same length. After an error or a restart,
-it goes on where it was. What Spotify does not have is named at the end.
+Liked songs, what somebody follows or saved, own playlists and their folders are kept in
+`local.json` next to `tokens.json`, and covers in `local-covers` (`core/src/local.rs`).
+Once somebody logs in to Spotify, YouTube Music is gone from the whole app, and all of
+this moves there: each song is searched for, with a pause in between, and has to have
+the same title, artist and about the same length. After an error or a restart, it goes
+on where it was. What Spotify does not have is named at the end; so are podcasts, which
+its search does not find. Downloaded files stay on the disk, but leave the app.
 
-An account at YouTube Music is not needed. With one, its playlists and albums are in Your
-Library, and move to Spotify, too. To sign in, paste the `Cookie` header of a request to
-music.youtube.com in *Settings > Account*. It is kept in `youtube.json` next to
-`tokens.json`, readable only by the user, until everything has moved. It gives access to
-the Google account, so treat it like a password.
+An account at YouTube Music is not needed. With one, its playlists and albums are in
+Your Library, and move to Spotify, too. To sign in, paste the `Cookie` header of a
+request to music.youtube.com in *Settings > Account*. It is kept in `youtube.json` next
+to `tokens.json`, readable only by the user, until everything has moved. It gives access
+to the Google account, so treat it like a password.
 
-Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next one
-ahead of time, and the last 20 are kept in the cache. Google documents none of this: if it
-stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows where.
+Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next
+one ahead of time, and the last 20 are kept in the cache. Google documents none of this:
+if it stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows where.
 
 ## Android
 

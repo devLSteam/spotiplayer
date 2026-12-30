@@ -1,6 +1,7 @@
 // The player while other pages are open: above the tabs, along the bottom of
 // wide windows, and as a window of its own.
 
+import { YouTube } from "client.slint";
 import { Feel, Haptics } from "look.slint";
 import { LikeButton, ModeButton, PlayButton, Playback, ShuffleButton, SmallButton } from "playback.slint";
 import { Sheet } from "sheet.slint";
@@ -205,9 +206,10 @@ component BarButton inherits VerticalLayout {
     in property <image> icon;
     in property <string> label;
     in property <bool> on;
+    in property <bool> enabled: true;
     callback clicked();
     alignment: center;
-    RoundButton { size: 36px; icon: root.icon; label: root.label; tint: root.on ? Theme.accent : Theme.muted; clicked => { root.clicked(); } }
+    RoundButton { size: 36px; enabled: root.enabled; icon: root.icon; label: root.label; tint: root.on ? Theme.accent : Theme.muted; clicked => { root.clicked(); } }
 }
 
 export component PlayBar inherits Rectangle {
@@ -298,9 +300,9 @@ export component PlayBar inherits Rectangle {
         HorizontalLayout {
             width: root.narrow ? 330px : root.side;
             alignment: end;
-            if Playback.active && Playback.lyrics.length > 0: BarButton { icon: @image-url("icons/mic-vocal.svg"); label: "Lyrics"; on: Playback.open && Playback.show-lyrics; clicked => { root.show(!self.on, false); } }
+            if Playback.active && (Playback.lyrics.length > 0 || YouTube.alone): BarButton { enabled: !YouTube.alone; icon: @image-url("icons/mic-vocal.svg"); label: "Lyrics"; on: Playback.open && Playback.show-lyrics; clicked => { root.show(!self.on, false); } }
             if Playback.active && Playback.device == "": BarButton { icon: @image-url("icons/list-music.svg"); label: "Queue"; on: Playback.open && Playback.show-queue; clicked => { root.show(false, !self.on); } }
-            if Playback.can-connect: BarButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; on: Playback.device != ""; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y); Playback.device-menu(); } }
+            if Playback.can-connect || YouTube.alone: BarButton { enabled: !YouTube.alone; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; on: Playback.device != ""; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y); Playback.device-menu(); } }
             @children
             Rectangle { width: 8px; }
             VerticalLayout {

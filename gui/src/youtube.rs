@@ -10,7 +10,9 @@ use spotiplayer_core::{local, youtube, Error};
 use spotiplayer_player::Command;
 
 use crate::worker::Handle;
-use crate::{account, demo, library, pages, platform, playback, App, Client, Controller, YouTube};
+use crate::{
+    account, cache, demo, library, pages, platform, playback, App, Client, Controller, YouTube,
+};
 
 /// Before it goes on after an error, as Spotify may have had enough.
 const PAUSE: Duration = Duration::from_secs(15 * 60);
@@ -84,6 +86,8 @@ fn set_alone(c: &Controller, app: &App, alone: bool) {
     app.global::<YouTube>().set_alone(alone);
     c.worker.set_without_spotify(alone);
     c.change_settings(|settings| settings.without_spotify = alone);
+    // Liked Songs and searches are others now.
+    c.worker.handle().blocking(cache::clear, |_, ()| {});
 }
 
 /// Somebody is signed in to Spotify, so what they have here moves there.
@@ -105,6 +109,7 @@ pub fn give_way(c: &Rc<Controller>, app: &App) {
         playback::send(Command::Stop);
         let client = app.global::<Client>();
         client.set_query(Default::default());
+        client.set_search_filter(0);
         client.invoke_search(Default::default());
         let clear = || std::fs::remove_dir_all(playback::youtube_folder());
         c.worker.handle().blocking(clear, |_, _| {});

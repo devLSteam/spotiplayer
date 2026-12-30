@@ -135,10 +135,12 @@ pub(super) fn show_hits(app: &App) {
             .take(2)
             .chain(first(lists))
             .chain(first(hits.albums).take(2))
+            .chain(first(hits.podcasts).take(1))
             .collect(),
         2 => hits.artists,
         3 => hits.albums,
         4 => lists,
+        5 => hits.podcasts,
         _ => Vec::new(),
     };
     let entries = rows(entries, long_note);

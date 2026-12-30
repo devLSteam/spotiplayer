@@ -150,6 +150,7 @@ pub fn deliver(file: &Path, chosen: Option<&Path>, subdir: Option<&str>) -> Resu
     let mime = match file.extension().and_then(|e| e.to_str()) {
         Some("ogg") => "audio/ogg",
         Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
         Some("flac") => "audio/flac",
         _ => "application/octet-stream",
     };

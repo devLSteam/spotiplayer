@@ -5,7 +5,7 @@ use std::sync::PoisonError;
 use std::time::Duration;
 
 use slint::Image;
-use spotiplayer_core::{CancellationToken, Client, Collection, Error, Job, Result};
+use spotiplayer_core::{youtube, CancellationToken, Client, Collection, Error, Job, Result};
 
 use super::covers::load_artwork;
 use super::downloads::ONLINE_CHECK;
@@ -87,7 +87,10 @@ impl Shared {
         let Ok(Some((list, age))) = tokio::task::spawn_blocking(kept).await else {
             return false;
         };
-        let fresh = age < if list.kind == "Album" { ALBUM } else { OTHER };
+        // Songs of YouTube Music are only known in full once their list was read,
+        // and files are named after that.
+        let fresh =
+            !youtube::is(&list.uri) && age < if list.kind == "Album" { ALBUM } else { OTHER };
         let cover_url = list.cover_url.clone();
         let count = list.tracks.len() as i32;
         let first = self.next_track.fetch_add(count, Ordering::Relaxed);
