@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use slint::ComponentHandle;
-use spotiplayer_core::{local, youtube};
+use spotiplayer_core::{shelf, youtube};
 use spotiplayer_player::Command;
 
 use crate::worker::Handle;
@@ -20,7 +20,7 @@ const NAMES: usize = 10;
 
 pub fn connect(app: &App, controller: &Rc<Controller>) {
     if !demo::active() {
-        local::restore(&platform::token_path().with_file_name("local.json"));
+        shelf::restore(&platform::token_path().with_file_name("local.json"));
     }
     let ui = app.global::<YouTube>();
     let alone = controller.settings.borrow().without_spotify;
@@ -76,7 +76,7 @@ pub fn give_way(c: &Rc<Controller>, app: &App) {
         c.worker.handle().blocking(clear, |_, _| {});
         pages::library_changed(app);
     }
-    if local::is_empty() || MOVING.swap(true, Ordering::Relaxed) {
+    if shelf::is_empty() || MOVING.swap(true, Ordering::Relaxed) {
         return;
     }
     app.set_notice("Moving your music to Spotify…".into());
@@ -90,7 +90,7 @@ pub fn give_way(c: &Rc<Controller>, app: &App) {
 async fn move_all(handle: &Handle) {
     // Ends when somebody signs out.
     while let Ok(client) = handle.client().await {
-        match local::move_to(&client).await {
+        match shelf::move_to(&client).await {
             Ok(missing) => return handle.run(move |app| moved_all(app, &missing)),
             Err(e) => log::warn!("cannot move everything to Spotify yet: {e}"),
         }

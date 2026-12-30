@@ -15,6 +15,29 @@ mod desktop;
 #[cfg(not(target_os = "android"))]
 pub use desktop::*;
 
+/// Covers and songs that load leave memory behind that the C library keeps for
+/// later. This gives it back once nothing was loaded for a while.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn tidy_soon() {
+    extern "C" {
+        fn malloc_trim(pad: usize) -> std::ffi::c_int;
+    }
+    const QUIET: std::time::Duration = std::time::Duration::from_secs(3);
+    thread_local! {
+        static TIMER: slint::Timer = slint::Timer::default();
+    }
+    TIMER.with(|timer| {
+        // SAFETY: It may be called at any time and from any thread.
+        timer.start(slint::TimerMode::SingleShot, QUIET, || unsafe {
+            malloc_trim(0);
+        });
+    });
+}
+
+/// Other systems do this by themselves.
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn tidy_soon() {}
+
 type SharedCallback = Rc<dyn Fn(String)>;
 
 thread_local! {

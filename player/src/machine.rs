@@ -81,6 +81,8 @@ pub enum Command {
     SetShuffle(bool),
     SetRepeat(Repeat),
     Enqueue(Vec<Item>),
+    /// As [`Command::Enqueue`], but before everything else that comes.
+    EnqueueNext(Vec<Item>),
     JumpTo(usize),
     RemoveNext(usize),
     MoveNext(usize, usize),
@@ -266,6 +268,14 @@ impl Machine {
             Command::Enqueue(items) => {
                 let idle = self.item().is_none();
                 items.into_iter().for_each(|item| self.queue.enqueue(item));
+                if idle && self.queue.advance(false).is_some() {
+                    self.load(true, 0, true);
+                }
+                self.next_changed();
+            }
+            Command::EnqueueNext(items) => {
+                let idle = self.item().is_none();
+                self.queue.enqueue_next(items);
                 if idle && self.queue.advance(false).is_some() {
                     self.load(true, 0, true);
                 }

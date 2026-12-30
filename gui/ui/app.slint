@@ -250,6 +250,7 @@ export component App inherits Window {
     callback toggle-selected(int);
     callback select-all(int);
     callback download-selected(int);
+    callback play-selected-next(int);
     callback rows-shown(int, int);
     pure callback matches(int, string) -> bool;
 
@@ -621,6 +622,7 @@ export component App inherits Window {
                             toggle-selected(id) => { root.toggle-selected(id); }
                             select-all => { root.select-all(root.open.id); }
                             download-selected => { root.download-selected(root.open.id); }
+                            play-selected-next => { root.play-selected-next(root.open.id); }
                             rows-shown(first, last) => { root.rows-shown(first, last); }
                             format: root.format;
                             quality: root.quality;

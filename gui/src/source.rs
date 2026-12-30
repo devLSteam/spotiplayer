@@ -13,7 +13,7 @@ use spotiplayer_core::people::{Activity, Blend, Profile};
 use spotiplayer_core::sharing::Access;
 use spotiplayer_core::tempo::Tempo;
 use spotiplayer_core::Line;
-use spotiplayer_core::{local, youtube, Error};
+use spotiplayer_core::{shelf, youtube, Error};
 use spotiplayer_core::{Client, Collection, Details, Job, Result};
 
 use crate::{demo, marks::Mark};
@@ -72,8 +72,8 @@ impl Source {
     pub async fn resolve(&self, link: &str) -> Result<Collection> {
         if matches!(self, Self::YouTube) {
             let link = link.to_string();
-            return match local::is_own(&link) {
-                true => local::resolve(&link),
+            return match shelf::is_own(&link) {
+                true => shelf::resolve(&link),
                 false if youtube::is(&link) => youtube(move || youtube::resolve(&link)).await,
                 false => Err(no_spotify()),
             };
@@ -140,13 +140,13 @@ impl Source {
         if !matches!(self, Self::YouTube) {
             return ask!(self, client => client.library(known), Ok(demo::account(known)));
         }
-        Ok(local::library())
+        Ok(shelf::library())
     }
 
     pub async fn set_saved(&self, uri: &str, saved: bool) -> Result<()> {
         if matches!(self, Self::YouTube) {
             let uri = uri.to_string();
-            return youtube(move || local::set_saved(&uri, saved)).await;
+            return youtube(move || shelf::set_saved(&uri, saved)).await;
         }
         only_spotify([uri])?;
         ask!(self, client => client.set_saved(uri, saved), Ok(()))
@@ -154,7 +154,7 @@ impl Source {
 
     pub async fn create_playlist(&self, name: &str) -> Result<String> {
         if matches!(self, Self::YouTube) {
-            return local::create_playlist(name);
+            return shelf::create_playlist(name);
         }
         ask!(self, client => client.create_playlist(name), Ok(demo::new_playlist()))
     }
@@ -162,7 +162,7 @@ impl Source {
     pub async fn edit_playlist(&self, uri: &str, edit: &Edit) -> Result<()> {
         if matches!(self, Self::YouTube) {
             let (uri, edit) = (uri.to_string(), edit.clone());
-            return youtube(move || local::edit_playlist(&uri, &edit)).await;
+            return youtube(move || shelf::edit_playlist(&uri, &edit)).await;
         }
         only_spotify([uri])?;
         if let Edit::Add(songs) = edit {
@@ -173,14 +173,14 @@ impl Source {
 
     pub async fn set_cover(&self, uri: &str, jpeg: Vec<u8>) -> Result<String> {
         if matches!(self, Self::YouTube) {
-            return local::set_cover(uri, &jpeg);
+            return shelf::set_cover(uri, &jpeg);
         }
         ask!(self, client => client.set_cover(uri, jpeg), Ok(format!("demo:{}", jpeg.len())))
     }
 
     pub async fn edit_folders(&self, edit: &FolderEdit) -> Result<()> {
         if matches!(self, Self::YouTube) {
-            return local::edit_folders(edit);
+            return shelf::edit_folders(edit);
         }
         ask!(self, client => client.edit_folders(edit), Ok(()))
     }
@@ -324,7 +324,8 @@ impl Source {
 
     pub async fn lyrics(&self, uri: &str) -> Result<Option<Vec<Line>>> {
         if youtube::is(uri) {
-            return Ok(None);
+            let uri = uri.to_string();
+            return youtube(move || youtube::lyrics(&uri)).await;
         }
         ask!(self, client => client.lyrics_of(uri), Ok(demo::lyrics(uri)))
     }

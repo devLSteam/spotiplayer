@@ -52,7 +52,7 @@ fetches what is new. A file counts as the same track if name, format and length
 match; the quality is not compared (`-a` downloads anyway).
 
 Playlists also get a `.m3u8` file with the tracks in their order. Lyrics, if
-Spotify has any, are written into the tags, and time-synced ones also into a
+Spotify or [LRCLIB](https://lrclib.net) has any, are written into the tags, and time-synced ones also into a
 `.lrc` file next to the audio. On Android both files need a chosen folder, too.
 
 A pattern (`-p`, or *Folders and file names* in the apps) replaces the names

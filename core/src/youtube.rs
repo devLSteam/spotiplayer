@@ -590,10 +590,32 @@ fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details
         artist,
         cover_url,
         jobs: songs.iter().map(|(job, _)| job.clone()).collect(),
-        about: about.unwrap_or_default(),
+        // There is room for a line, but some write a whole page.
+        about: about
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
         editable: false,
     };
     Ok((found, songs))
+}
+
+/// The name of a song in the title of its video, such as
+/// "Ida - Waves (Official Video)".
+fn song_title(title: &str, artist: &str) -> String {
+    let name = title.strip_prefix(artist);
+    let name = name.and_then(|rest| rest.strip_prefix(" - "));
+    let name = name.unwrap_or(title);
+    let end = ["(official", "[official"].iter().filter_map(|note| {
+        // Not in a lowercase copy, whose places may differ.
+        name.char_indices().map(|(at, _)| at).find(|at| {
+            let start = name.get(*at..*at + note.len());
+            start.is_some_and(|start| start.eq_ignore_ascii_case(note))
+        })
+    });
+    let song = name[..end.min().unwrap_or(name.len())].trim();
+    if song.is_empty() { title } else { song }.to_string()
 }
 
 pub fn details(job: &Job) -> Result<Details> {
@@ -605,18 +627,27 @@ pub fn details(job: &Job) -> Result<Details> {
     let answer = player(id)?;
     let video = &answer["videoDetails"];
     let artist = text(video, "author");
+    let artist = artist.strip_suffix(" - Topic").unwrap_or(&artist);
     let title = Known {
-        title: text(video, "title"),
-        artist: artist
-            .strip_suffix(" - Topic")
-            .unwrap_or(&artist)
-            .to_string(),
+        title: song_title(&text(video, "title"), artist),
+        artist: artist.to_string(),
         ..Default::default()
     };
     let length = number(video, "lengthSeconds") as u32;
     let details = describe(title, length.saturating_mul(1000), cover(video));
     // A list that was read in the meantime tells more.
     Ok(known().entry(uri).or_insert(details).clone())
+}
+
+/// Words of a song. YouTube Music does not say when they are sung.
+pub fn lyrics(uri: &str) -> Result<Option<Vec<crate::Line>>> {
+    let details = details(&Job::of(uri)?)?;
+    crate::lrclib::find(&crate::lrclib::Song {
+        title: details.known.title,
+        artist: details.known.artist,
+        album: details.known.album,
+        duration_ms: details.duration_ms,
+    })
 }
 
 // The sound.
@@ -945,6 +976,15 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_song_in_the_title_of_a_video() {
+        let of_ida = |title| song_title(title, "Ida");
+        assert_eq!(of_ida("Ida - Waves (Official Video) [4K]"), "Waves");
+        assert_eq!(of_ida("Wäves [OFFICIAL Audio]"), "Wäves");
+        assert_eq!(of_ida("Otto - Waves (Live)"), "Otto - Waves (Live)");
+        assert_eq!(of_ida("(Official Video)"), "(Official Video)");
+    }
+
+    #[test]
     fn reads_lengths() {
         assert_eq!(length_ms("1:02:03"), Some(3_723_000));
         for text in ["", "2001", "a:b", "99999999:00:00"] {
@@ -962,6 +1002,8 @@ mod tests {
         assert!(album.jobs.len() > 5, "{album:?}");
         let song = details(&album.jobs[0]).unwrap();
         assert!(song.duration_ms > 0 && !song.known.artist.is_empty());
+        let words = lyrics(&album.jobs[0].uri.to_uri()).unwrap().unwrap();
+        assert!(words.len() > 10, "{words:?}");
         // Other tests need the first one.
         known().remove(&album.jobs[1].uri.to_uri());
         assert!(!details(&album.jobs[1]).unwrap().known.title.is_empty());

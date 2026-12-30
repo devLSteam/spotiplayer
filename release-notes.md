@@ -1,5 +1,15 @@
 A desk for DJs, and phone and computer work for each other.
 
+## New in 2.9.0
+- No Spotify Premium? "Use without an account" at the first start plays music from YouTube Music: search, artists, albums, podcasts, playlists, folders, downloads and lyrics. What only works with Spotify is greyed out
+- Links to playlists, albums, artists and songs at YouTube open with "Link" behind the plus, once the app is used without Spotify
+- Whoever logs in to Spotify later takes along liked songs, albums, artists, playlists and folders. The app names what Spotify does not have
+- "Play next" in the menus of songs and lists
+- Songs without lyrics at Spotify get them from LRCLIB
+- Your own files in Spotify playlists play from a folder that you choose in the settings under "Playback"
+- "Start with computer" on Linux and Windows, in the settings under "This device"
+- Less work for the processor while music plays, less memory and smaller downloads
+
 ## New in 2.8.0
 - MilkDrop effects: a second style for the visualizer, with lines of light that leave trails. Choose it in the menu of the player or in the settings under "Content and display"
 - Guests vote from anywhere: the page is on the website now, so nobody has to be in the same Wi-Fi

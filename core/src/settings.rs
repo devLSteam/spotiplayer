@@ -22,6 +22,8 @@ pub enum VisualStyle {
 #[serde(default)]
 pub struct Settings {
     pub output_dir: Option<PathBuf>,
+    /// Where the files are that playlists contain besides songs of Spotify.
+    pub local_dir: Option<PathBuf>,
     pub format: FormatPreference,
     pub quality: Quality,
     /// Tracks to take from each playlist or album; 0 means all.
@@ -101,6 +103,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             output_dir: None,
+            local_dir: None,
             format: FormatPreference::Best,
             quality: Quality::Best,
             limit: 0,
@@ -174,6 +177,7 @@ mod tests {
 
         let settings = Settings {
             output_dir: Some("/music".into()),
+            local_dir: Some("/files".into()),
             format: FormatPreference::Flac,
             quality: Quality::Normal,
             limit: 5,

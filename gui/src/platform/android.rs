@@ -449,6 +449,53 @@ pub fn open_audio(chosen: Option<&Path>, file: &str) -> std::io::Result<std::fs:
     Ok(unsafe { std::fs::File::from_raw_fd(fd) })
 }
 
+/// All files in a folder and those below it: where they are, and their names.
+/// Blocking.
+pub fn files_in(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
+    let files: std::result::Result<String, String> = with_activity(|env, activity| {
+        let tree = text(env, folder.to_str())?;
+        let files = env
+            .call_method(
+                activity,
+                "filesIn",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(&tree)],
+            )?
+            .l()?;
+        Ok(env.get_string(&JString::from(files))?.into())
+    });
+    let files = files.map_err(std::io::Error::other)?;
+    let files = files.lines().filter_map(|line| line.split_once('\t'));
+    Ok(files.map(|(at, name)| (at.into(), name.into())).collect())
+}
+
+/// Opens one of [`files_in`].
+pub fn open_file(place: &str) -> std::io::Result<std::fs::File> {
+    use std::os::fd::FromRawFd;
+    let fd = with_activity(|env, activity| {
+        let place = text(env, Some(place))?;
+        env.call_method(
+            activity,
+            "openFile",
+            "(Ljava/lang/String;)I",
+            &[JValue::Object(&place)],
+        )?
+        .i()
+    })
+    .map_err(std::io::Error::other)?;
+    // SAFETY: Java detached the descriptor, so it belongs to nobody else.
+    Ok(unsafe { std::fs::File::from_raw_fd(fd) })
+}
+
+/// Phones decide about that themselves.
+pub fn starts_with_computer() -> Option<bool> {
+    None
+}
+
+pub fn start_with_computer(_on: bool) -> std::result::Result<(), String> {
+    Err("phones cannot do that".into())
+}
+
 /// Shows what is playing in a notification and on the lock screen.
 pub fn set_playback(now: Option<super::NowPlaying>) {
     let done = with_activity(|env, activity| {
@@ -513,7 +560,7 @@ extern "system" fn Java_app_spotidownloader_MainActivity_playerCommand(
     }
 }
 
-pub fn choose_folder(_chosen: Option<&Path>, done: impl FnOnce(PathBuf) + 'static) {
+pub fn choose_folder(_title: &str, _chosen: Option<&Path>, done: impl FnOnce(PathBuf) + 'static) {
     ON_FOLDER.set(Some(Box::new(done)));
     call_simple("pickFolder");
 }

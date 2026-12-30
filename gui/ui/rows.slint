@@ -64,8 +64,8 @@ export component TrackRow inherits QueueSwipe {
     property <image> play-icon: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
     enabled: !root.editing && !root.selecting && root.track.uri != "";
     queued => { Client.enqueue(root.track.uri); }
-    property <bool> can-start: root.track.state == TrackState.idle
-        || root.track.state == TrackState.failed || root.track.state == TrackState.cancelled;
+    property <bool> can-start: !root.track.local && (root.track.state == TrackState.idle
+        || root.track.state == TrackState.failed || root.track.state == TrackState.cancelled);
     property <bool> current: Playback.uri != "" && Playback.uri == root.track.uri;
     property <bool> working: root.track.state == TrackState.active || root.track.state == TrackState.waiting;
 
@@ -85,7 +85,7 @@ export component TrackRow inherits QueueSwipe {
             }
         }
         clicked => {
-            if (!root.selecting) { Haptics.play(Feel.play); root.play(); } else if (root.can-start) { root.toggled(); }
+            if (!root.selecting) { Haptics.play(Feel.play); root.play(); } else { root.toggled(); }
         }
         HorizontalLayout {
             padding-left: root.compact ? 0px : 16px;
@@ -166,7 +166,7 @@ export component TrackRow inherits QueueSwipe {
                 alignment: center;
                 HorizontalLayout {
                     alignment: center;
-                    if root.can-start: Icon {
+                    Icon {
                         source: root.track.selected ? @image-url("icons/circle-check.svg") : @image-url("icons/circle.svg");
                         tint: root.track.selected ? Theme.text : Theme.muted;
                     }

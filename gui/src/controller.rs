@@ -8,13 +8,13 @@ use std::sync::Arc;
 use slint::{ComponentHandle, ModelRc};
 use spotiplayer_core::settings::{Settings, PACES};
 use spotiplayer_core::uri::{expand_short_link, is_short_link, is_spotify_link};
-use spotiplayer_core::{playlist, youtube, CancellationToken, Lookup, Options};
+use spotiplayer_core::{playlist, shelf, youtube, CancellationToken, Lookup, Options};
 
 use crate::callbacks::{pattern_hint, BITRATES, CACHES, CROSSFADES, FORMATS, PRESETS, QUALITIES};
 use crate::worker::{Downloads, Queued, Worker};
 use crate::{
-    account, jam, library, look, pages, platform, playback, sharing, studio, together, App, Feel,
-    Sound, YouTube,
+    account, jam, library, local, look, pages, platform, playback, sharing, studio, together, App,
+    Feel, Sound, YouTube,
 };
 
 /// Ties the window, the settings and the background work together.
@@ -62,6 +62,7 @@ impl Controller {
         let settings = self.settings.borrow();
         *self.preferences.lock().unwrap_or_else(|e| e.into_inner()) = preferences(&settings);
         self.worker.set_cache(settings.cache_mb);
+        local::set_folder(settings.local_dir.as_deref());
         playback::set_sound(settings.crossfade, settings.equalizer);
         together::set_lag(settings.lag_ms);
         if let Some(app) = self.app.upgrade() {
@@ -110,6 +111,9 @@ impl Controller {
             sound.set_mobile(nearest(&BITRATES, settings.mobile_kbps));
             sound.set_cache(nearest(&CACHES, settings.cache_mb));
             sound.set_normalise(settings.normalise);
+            let local = settings.local_dir.as_deref();
+            let local = local.map(|dir| platform::folder_label(Some(dir)));
+            sound.set_local_folder(local.unwrap_or_default().into());
             sound.set_crossfade(nearest(&CROSSFADES, settings.crossfade));
             sound.set_gains(ModelRc::from(settings.equalizer));
             let preset = PRESETS
@@ -224,6 +228,11 @@ impl Controller {
             if let Some(uri) = words.find_map(youtube::address_in) {
                 return pages::open_uri(self, app, &uri, "");
             }
+            let here = |uri: &str| youtube::is(uri) || shelf::is_own(uri);
+            if !here(text.trim()) {
+                let message = format!("This is not a YouTube link: {}", text.trim());
+                return app.set_message(message.into());
+            }
         }
         if jam::invited(self, app, text)
             || sharing::invited(self, app, text)
@@ -240,11 +249,7 @@ impl Controller {
         }
         // Say so right away instead of after the sign-in.
         app.set_message(if links.is_empty() {
-            let site = match app.global::<YouTube>().get_alone() {
-                true => "YouTube",
-                false => "Spotify",
-            };
-            format!("This is not a {site} link: {}", text.trim()).into()
+            format!("This is not a Spotify link: {}", text.trim()).into()
         } else {
             Default::default()
         });

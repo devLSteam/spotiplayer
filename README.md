@@ -29,8 +29,8 @@
 
 ## Install
 
-Get the file for your system from the [releases](https://gitlab.com/lsdevteam/spotiplayer/-/releases). **Spotify Premium is
-required.**
+Get the file for your system from the [releases](https://gitlab.com/lsdevteam/spotiplayer/-/releases). Spotify needs
+Premium; without it, the app plays music from YouTube Music.
 
 | System | App | Command line |
 |---|---|---|

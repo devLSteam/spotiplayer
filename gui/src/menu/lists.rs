@@ -79,6 +79,7 @@ pub fn collection_menu(app: &App, id: i32) {
             menu.add("save", icons.get_add(), "Add to Your Library");
         }
     }
+    menu.add_next(&icons);
     menu.add("queue", icons.get_queue(), "Add to queue");
     if opened {
         menu.add("list", icons.get_add_to_list(), "Add to other playlist");
@@ -116,8 +117,8 @@ pub fn collection_menu(app: &App, id: i32) {
         };
         menu.add("all", icons.get_download(), &text);
     }
-    if !collection.done && opened {
-        menu.add("select", icons.get_select(), "Select songs to download");
+    if opened {
+        menu.add("select", icons.get_select(), "Select songs");
     }
     menu.add_away(&icons, uri);
     if matches!(collection.kind.as_str(), "Playlist" | "Podcast" | "Artist") && !uri.is_empty() {
@@ -171,6 +172,11 @@ pub fn for_collection(c: &Rc<Controller>, app: &App, id: i32, action: &str) {
             if let Some(list) = library::find(id) {
                 let on = !drama::is(&list.uri, &list.artist);
                 drama::set(app, &list.uri, &list.artist, on);
+            }
+        }
+        "next" => {
+            if let Some((_, items)) = library::items(id) {
+                enqueue_next(app, items.into_iter().map(|(_, item)| item).collect());
             }
         }
         "queue" => {

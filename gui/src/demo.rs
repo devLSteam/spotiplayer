@@ -15,7 +15,9 @@ use spotiplayer_core::categories::{Category, Tile};
 use spotiplayer_core::credits::{Credits, Person};
 use spotiplayer_core::folders::Folders;
 use spotiplayer_core::jam::{Jam, Member};
+use spotiplayer_core::local;
 use spotiplayer_core::people::{Activity, Profile};
+use spotiplayer_core::settings::Settings;
 use spotiplayer_core::sharing::Access;
 use spotiplayer_core::tempo::Tempo;
 use spotiplayer_core::uri::LIKED_SONGS;
@@ -226,12 +228,62 @@ fn job(kind: &str, number: u32) -> Job {
     .expect("made to fit")
 }
 
+/// Files of the user in one of the playlists. Only the first one is there.
+const FILES: [(&str, &str, u32); 2] = [
+    ("Tape from the Attic", "Ida Example", 30),
+    ("Lost Demo", "Ida Example", 95),
+];
+
+fn file_jobs() -> impl Iterator<Item = Job> {
+    FILES.iter().filter_map(|(title, artist, seconds)| {
+        let (title, artist) = (title.replace(' ', "+"), artist.replace(' ', "+"));
+        Job::of(&format!("spotify:local:{artist}::{title}:{seconds}")).ok()
+    })
+}
+
+/// A quiet tone with tags, as a WAV file.
+pub fn wav(title: &str, artist: &str, seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 8000;
+    let chunk = |name: &str, data: &[u8]| {
+        let length = (data.len() as u32).to_le_bytes();
+        let pad = &[0][..data.len() % 2];
+        [name.as_bytes(), &length, data, pad].concat()
+    };
+    // One channel with 16 bits.
+    let format = [
+        &[1, 0, 1, 0][..],
+        &RATE.to_le_bytes(),
+        &(RATE * 2).to_le_bytes(),
+        &[2, 0, 16, 0],
+    ];
+    let info = [
+        b"INFO".to_vec(),
+        chunk("INAM", title.as_bytes()),
+        chunk("IART", artist.as_bytes()),
+    ];
+    let sample = |n: u32| {
+        let turn = n as f32 * 330.0 / RATE as f32 * std::f32::consts::TAU;
+        ((turn.sin() * 3000.0) as i16).to_le_bytes()
+    };
+    let sound: Vec<u8> = (0..RATE * seconds).flat_map(sample).collect();
+    let parts = [
+        b"WAVE".to_vec(),
+        chunk("fmt ", &format.concat()),
+        chunk("LIST", &info.concat()),
+        chunk("data", &sound),
+    ];
+    chunk("RIFF", &parts.concat())
+}
+
 fn now() -> i64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.map_or(0, |since| since.as_secs() as i64)
 }
 
 fn detail(job: &Job) -> Option<Details> {
+    if let Some(file) = local::details(&job.uri) {
+        return Some(file);
+    }
     let number = number_of(&job.uri.to_uri())?;
     let mut details = Details::sample();
     if number >= EPISODES {
@@ -432,9 +484,13 @@ pub fn resolve(link: &str) -> Result<Collection> {
                 (entry, 0)
             });
             let first = number - LISTS;
+            let mut jobs: Vec<Job> = songs(first..first + count);
+            if entry.title == "Kitchen" {
+                jobs.splice(0..0, file_jobs());
+            }
             Collection {
                 editable: entry.subtitle == "mara",
-                ..found("Playlist", entry, songs(first..first + count))
+                ..found("Playlist", entry, jobs)
             }
         }
         Kind::Album => {
@@ -1028,7 +1084,16 @@ pub fn prepare() -> Result<()> {
     // Only the leftovers of the last demo are in there.
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder)?;
+    let files = folder.join("Files");
+    std::fs::create_dir_all(&files)?;
+    let (title, artist, seconds) = FILES[0];
+    std::fs::write(files.join("tape.wav"), wav(title, artist, seconds))?;
     platform::use_folder(folder);
+    let settings = Settings {
+        local_dir: Some(files),
+        ..Default::default()
+    };
+    settings.save(&platform::settings_path())?;
     ACTIVE.store(true, Ordering::Relaxed);
     let large = std::env::args().any(|arg| arg == "--large");
     let path = platform::settings_path().with_file_name("library.json");

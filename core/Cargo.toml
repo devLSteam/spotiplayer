@@ -19,7 +19,9 @@ rustls = [
     "librespot-core/rustls-tls-webpki-roots",
     "librespot-audio/rustls-tls-webpki-roots",
     "librespot-metadata/rustls-tls-webpki-roots",
-    "ureq/rustls",
+    # Not "ureq/rustls", which brings a second crypto library along.
+    "ureq/rustls-no-provider",
+    "ureq/rustls-webpki-roots",
     "dep:rustls",
 ]
 

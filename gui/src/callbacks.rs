@@ -7,7 +7,9 @@ use slint::ComponentHandle;
 use spotiplayer_core::settings::PACES;
 use spotiplayer_core::{naming, FormatPreference, Quality};
 
-use crate::{account, boards, jam, library, pages, platform, playback, App, Controller, Sound};
+use crate::{
+    account, boards, jam, library, menu, pages, platform, playback, App, Controller, Sound,
+};
 
 /// Order of the format chips in the UI.
 pub const FORMATS: [FormatPreference; 4] = [
@@ -81,6 +83,16 @@ fn connect_lists(app: &App, controller: &Rc<Controller>) {
             library::set_selecting(&app, id, false);
             let tracks = library::enqueue(&app, id, Some(&tracks));
             c.download(&app, tracks)
+        }
+    });
+    on!(app.on_play_selected_next, controller, |c, app, id| {
+        let picked = library::selected(id);
+        let items = library::items(id).map_or_else(Vec::new, |(_, items)| items);
+        let items = items.into_iter().filter(|(id, _)| picked.contains(id));
+        let items: Vec<_> = items.map(|(_, item)| item).collect();
+        if !items.is_empty() {
+            library::set_selecting(&app, id, false);
+            menu::enqueue_next(&app, items);
         }
     });
     app.on_matches(|id, text| library::matches(id, &text));
@@ -167,7 +179,8 @@ fn connect_settings(app: &App, controller: &Rc<Controller>) {
     on!(app.on_choose_folder, controller, |c, app| {
         let chosen = c.settings.borrow().output_dir.clone();
         let c = c.clone();
-        platform::choose_folder(chosen.as_deref(), move |folder| {
+        let title = "Choose the download folder";
+        platform::choose_folder(title, chosen.as_deref(), move |folder| {
             c.change_settings(|s| s.output_dir = Some(folder))
         });
     });
@@ -218,6 +231,16 @@ fn connect_sound(app: &App, controller: &Rc<Controller>) {
     on!(on_set_gain, |s, band, gain| s.equalizer[band as usize] =
         gain.round());
     on!(on_toggle_normalise, |s| s.normalise = !s.normalise);
+    on!(on_forget_local, |s| s.local_dir = None);
+    let c = controller.clone();
+    sound.on_choose_local(move || {
+        let chosen = c.settings.borrow().local_dir.clone();
+        let c = c.clone();
+        let title = "Choose the folder with your local files";
+        platform::choose_folder(title, chosen.as_deref(), move |folder| {
+            c.change_settings(|s| s.local_dir = Some(folder))
+        });
+    });
 }
 
 pub fn pattern_hint(pattern: &str) -> String {

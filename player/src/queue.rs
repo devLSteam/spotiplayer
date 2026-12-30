@@ -134,6 +134,13 @@ impl<T: Clone> Queue<T> {
         self.queued.push_back(item);
     }
 
+    /// These play before anything else that was queued, in their order.
+    pub fn enqueue_next(&mut self, items: Vec<T>) {
+        for item in items.into_iter().rev() {
+            self.queued.push_front(item);
+        }
+    }
+
     pub fn shuffle(&self) -> bool {
         self.shuffle
     }
@@ -330,6 +337,18 @@ mod tests {
 
     fn next(queue: &Queue<u32>) -> Vec<u32> {
         queue.upcoming().copied().collect()
+    }
+
+    #[test]
+    fn plays_next_before_what_is_queued() {
+        let mut queue = queue(0);
+        queue.enqueue(10);
+        queue.enqueue_next(vec![20, 21]);
+        assert_eq!(next(&queue), [20, 21, 10, 1, 2, 3, 4]);
+        assert_eq!(queue.queued_len(), 3);
+        assert_eq!(queue.advance(true), Some(&20));
+        queue.enqueue_next(vec![30]);
+        assert_eq!(next(&queue), [30, 21, 10, 1, 2, 3, 4]);
     }
 
     #[test]

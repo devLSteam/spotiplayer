@@ -143,10 +143,9 @@ pub(crate) fn lines(json: &[u8]) -> Option<Vec<Line>> {
 }
 
 /// The lyrics as they are written into files.
-pub(crate) fn parse(json: &[u8]) -> Option<Lyrics> {
-    let lines = lines(json)?;
+pub(crate) fn to_file(lines: &[Line]) -> Lyrics {
     let mut text = String::new();
-    for line in &lines {
+    for line in lines {
         if let Some(ms) = line.start_ms {
             let (minutes, seconds) = (ms / 60_000, ms / 1000 % 60);
             text += &format!("[{minutes:02}:{seconds:02}.{:02}]", ms % 1000 / 10);
@@ -155,12 +154,16 @@ pub(crate) fn parse(json: &[u8]) -> Option<Lyrics> {
         text.push('\n');
     }
     let synced = lines.iter().any(|line| line.start_ms.is_some());
-    Some(Lyrics { text, synced })
+    Lyrics { text, synced }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(json: &[u8]) -> Option<Lyrics> {
+        lines(json).map(|lines| to_file(&lines))
+    }
 
     #[test]
     fn reads_lyrics() {

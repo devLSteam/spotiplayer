@@ -22,8 +22,8 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 rand = "0.9"
 serde_json = "1"
-# Only to read downloads and songs of YouTube Music.
-rodio = { version = "0.21", default-features = false, features = ["flac", "mp3", "vorbis", "symphonia-aac", "symphonia-isomp4"] }
+# Only to read downloads, files of the user and songs of YouTube Music.
+rodio = { version = "0.21", default-features = false, features = ["flac", "mp3", "mp4", "vorbis", "wav"] }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 
 [dev-dependencies]

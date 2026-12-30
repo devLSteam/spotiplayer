@@ -24,9 +24,23 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
         c.change_settings(|s| s.stays = on);
         stay(&app, on);
     });
+    show_start(app);
+    on!(frame.on_toggle_starts, c, |c, app| {
+        if let Err(e) = platform::start_with_computer(!app.global::<Frame>().get_starts()) {
+            app.set_message(format!("Could not change what starts with the computer: {e}").into());
+        }
+        show_start(&app)
+    });
     frame.on_quit(|| {
         let _ = slint::quit_event_loop();
     });
+}
+
+fn show_start(app: &App) {
+    let starts = platform::starts_with_computer();
+    let frame = app.global::<Frame>();
+    frame.set_can_start(starts.is_some());
+    frame.set_starts(starts == Some(true));
 }
 
 fn stay(app: &App, on: bool) {

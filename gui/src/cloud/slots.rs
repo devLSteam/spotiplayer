@@ -15,8 +15,9 @@ use super::merge::{merge, Prefer};
 use crate::{account, drama, mix, tempo, wishes, App, Controller};
 
 /// Settings that say something about the device.
-const OF_DEVICE: [&str; 11] = [
+const OF_DEVICE: [&str; 12] = [
     "output_dir",
+    "local_dir",
     "lag_ms",
     "volume",
     "frame_rate",
@@ -177,6 +178,7 @@ mod tests {
     fn nothing_about_the_device_leaves_it() {
         let mine = Settings {
             output_dir: Some("/home/ada/Music".into()),
+            local_dir: Some("/home/ada/Files".into()),
             accent: "#4c9dff".into(),
             ..Default::default()
         };

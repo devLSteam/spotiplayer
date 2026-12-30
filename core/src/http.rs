@@ -13,6 +13,9 @@ const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 
 fn agent() -> Agent {
+    // Also asked for things before the first connection to Spotify.
+    #[cfg(feature = "rustls")]
+    crate::client::choose_crypto_provider();
     let tls = if cfg!(feature = "native-tls") {
         TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
@@ -88,7 +91,7 @@ pub fn online() -> bool {
 
 /// Downloads a cover image. Blocking.
 pub fn fetch_image(url: &str) -> Result<Vec<u8>> {
-    if let Some(own) = crate::local::cover(url) {
+    if let Some(own) = crate::shelf::cover(url) {
         return own;
     }
     let mut response = agent().get(url).call()?;

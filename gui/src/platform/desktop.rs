@@ -11,6 +11,7 @@ use spotiplayer_core::{auth, naming, Result};
 
 use crate::App;
 
+mod autostart;
 mod instance;
 mod links;
 #[cfg(target_os = "linux")]
@@ -59,6 +60,39 @@ pub fn cache_dir() -> PathBuf {
 /// Opens a finished download, given as it was delivered.
 pub fn open_audio(chosen: Option<&Path>, file: &str) -> std::io::Result<std::fs::File> {
     std::fs::File::open(output_dir(chosen).join(file))
+}
+
+/// All files in a folder and those below it: where they are, and their names.
+/// Blocking.
+pub fn files_in(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
+    let mut files = Vec::new();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(next) = folders.pop() {
+        let entries = match std::fs::read_dir(&next) {
+            Ok(entries) => entries,
+            Err(e) if next == folder => return Err(e),
+            // Some may belong to somebody else.
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            // Links to folders could lead around in circles.
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                Ok(_) => {
+                    let place = entry.path().into_os_string().into_string();
+                    let name = entry.file_name().into_string();
+                    files.extend(place.ok().zip(name.ok()));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// Opens one of [`files_in`].
+pub fn open_file(place: &str) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(place)
 }
 
 /// To the thread that talks to the system.
@@ -294,9 +328,9 @@ pub fn deliver_cover(_file: &Path, _chosen: Option<&Path>, _subdir: Option<&str>
 }
 
 /// Lets the user choose a folder; calls back on the UI thread.
-pub fn choose_folder(chosen: Option<&Path>, done: impl FnOnce(PathBuf) + 'static) {
+pub fn choose_folder(title: &str, chosen: Option<&Path>, done: impl FnOnce(PathBuf) + 'static) {
     let dialog = rfd::AsyncFileDialog::new()
-        .set_title("Choose the download folder")
+        .set_title(title)
         .set_directory(output_dir(chosen))
         .pick_folder();
     let _ = slint::spawn_local(async move {
@@ -565,6 +599,24 @@ fn take_links(on: bool) -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// Whether the app starts together with the computer; `None` if that cannot be
+/// changed.
+pub fn starts_with_computer() -> Option<bool> {
+    cfg!(any(target_os = "linux", windows)).then_some(())?;
+    link_settings().map(|settings| autostart::is_on(&settings))
+}
+
+pub fn start_with_computer(on: bool) -> std::result::Result<(), String> {
+    let settings = link_settings().ok_or("there is no folder for settings")?;
+    let program = this_program().map_err(|e| e.to_string())?;
+    autostart::set(&settings, &program, on).map_err(|e| e.to_string())
+}
+
+/// Also one that somebody built themselves.
+fn this_program() -> std::io::Result<PathBuf> {
+    program().map_or_else(std::env::current_exe, Ok)
+}
+
 /// Tells the system about background work; `None` once there is none.
 pub fn set_work(_text: Option<&str>) {}
 
@@ -579,6 +631,11 @@ pub fn integrate(app: &App) {
         log::warn!("cannot set the app id: {e}");
     }
     attach(app);
+    if let (Some(settings), Ok(program)) = (link_settings(), this_program()) {
+        if let Err(e) = autostart::follow(&settings, &program) {
+            log::warn!("the computer still starts the old place of the app: {e}");
+        }
+    }
     let links = opens_links() == Some(true);
     #[cfg(target_os = "linux")]
     if let Err(e) = update_menu_entry(links) {

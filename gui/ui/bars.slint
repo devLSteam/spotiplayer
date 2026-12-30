@@ -285,7 +285,13 @@ export component PlayBar inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Label { width: 40px; text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 12px; color: Theme.muted; horizontal-alignment: right; }
+                // Of a fixed size, or each second all layouts and lists of the
+                // window would be worked out and drawn again.
+                Rectangle {
+                    width: 40px;
+                    height: 24px;
+                    Label { x: 0; y: 0; width: 40px; height: 24px; text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 12px; color: Theme.muted; horizontal-alignment: right; }
+                }
                 position := Slider {
                     horizontal-stretch: 1;
                     label: "Position";
@@ -300,7 +306,7 @@ export component PlayBar inherits Rectangle {
         HorizontalLayout {
             width: root.narrow ? 330px : root.side;
             alignment: end;
-            if Playback.active && (Playback.lyrics.length > 0 || YouTube.alone): BarButton { enabled: !YouTube.alone; icon: @image-url("icons/mic-vocal.svg"); label: "Lyrics"; on: Playback.open && Playback.show-lyrics; clicked => { root.show(!self.on, false); } }
+            if Playback.active && Playback.lyrics.length > 0: BarButton { icon: @image-url("icons/mic-vocal.svg"); label: "Lyrics"; on: Playback.open && Playback.show-lyrics; clicked => { root.show(!self.on, false); } }
             if Playback.active && Playback.device == "": BarButton { icon: @image-url("icons/list-music.svg"); label: "Queue"; on: Playback.open && Playback.show-queue; clicked => { root.show(false, !self.on); } }
             if Playback.can-connect || YouTube.alone: BarButton { enabled: !YouTube.alone; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; on: Playback.device != ""; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y); Playback.device-menu(); } }
             @children

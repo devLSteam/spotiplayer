@@ -17,6 +17,9 @@ Closing the window leaves the app running with an icon next to the clock, or as 
 minimized window where the desktop has no such place. *Quit* in the menu of the icon
 or Ctrl+Q ends it. *Keep running when closed* in the settings turns this off.
 
+*Start with computer* is off at first. The system keeps it: an entry in
+`~/.config/autostart` on Linux, a value below `Run` in the registry on Windows.
+
 `linux/build-appimage.sh` packs it into a single AppImage for Linux.
 
 `spotiplayer-app --demo` runs the app with made-up music and without an
@@ -43,13 +46,13 @@ The AppImage adds itself to the application menu when started
 
 Takes the place of Spotify for people without Premium (`core/src/youtube.rs`): *Use
 without an account* at the first start, or *Use without Spotify* in the settings.
-Search, artists, albums, podcasts, playlists and downloads work. Lyrics, Canvas,
+Search, artists, albums, podcasts, playlists and downloads work. Lyrics come from LRCLIB. Canvas,
 credits, radio, Jam, Blend, friends, pins and other devices only work with Spotify, so
 they are greyed out (`ONLY_SPOTIFY` in `gui/src/menu.rs`, `YouTube.alone` in the
 interface). There are no audiobooks, but many are there as albums.
 
 Liked songs, what somebody follows or saved, own playlists and their folders are kept in
-`local.json` next to `tokens.json`, and covers in `local-covers` (`core/src/local.rs`).
+`local.json` next to `tokens.json`, and covers in `local-covers` (`core/src/shelf.rs`).
 Once somebody logs in to Spotify, YouTube Music is gone from the whole app, and all of
 this moves there: each song is searched for, with a pause in between, and has to have
 the same title, artist and about the same length. After an error or a restart, it goes
@@ -78,7 +81,13 @@ tracks play from their files. Streamed music is kept in a cache, whose size can
 be chosen in Settings.
 
 The words of the lyrics fill up as they are sung. Spotify only sends when lines
-begin, so the times of words are estimated from their syllables.
+begin, so the times of words are estimated from their syllables. Songs without
+lyrics at Spotify are looked up at [LRCLIB](https://lrclib.net), which gets their title,
+artist, album and length. Answers are kept for a month.
+
+Playlists may contain files of the user, of which Spotify only keeps the tags. They
+play from the folder under *Local files* in the settings, if title, artist and
+length (give or take two seconds) match. A file without a title goes by its name.
 
 Settings also has fonts (your own `.ttf` and `.otf` files, too), colors and haptic
 feedback. Five taps on the version there show frame rate, memory and processor

@@ -17,8 +17,9 @@ use librespot_protocol::playlist4_external::{
 use protobuf::{EnumOrUnknown, Message};
 use serde::{Deserialize, Serialize};
 
-use crate::client::{Client, Details, Job, BATCH, MAX_PAGES, PAGE};
+use crate::client::{run_blocking, Client, Details, Job, BATCH, MAX_PAGES, PAGE};
 use crate::folders::{self, FolderEdit, Folders};
+use crate::lrclib::{self, Song};
 use crate::lyrics::{self, Line};
 use crate::people::Person;
 use crate::web::picture;
@@ -858,15 +859,35 @@ impl Client {
         Ok(url)
     }
 
-    /// The words of a track with their times; `None` if there are none.
+    /// The words of a track with their times; `None` if there are none. What
+    /// Spotify does not have may be at LRCLIB.
     pub async fn lyrics_of(&self, uri: &str) -> Result<Option<Vec<Line>>> {
-        let SpotifyUri::Track { id } = SpotifyUri::from_uri(uri)? else {
-            return Ok(None);
+        let job = Job::of(uri)?;
+        let asked = match &job.uri {
+            SpotifyUri::Track { id } => match self.session.spclient().get_lyrics(id).await {
+                Ok(answer) => Ok(lyrics::lines(&answer)),
+                Err(e) if e.kind == librespot_core::error::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e.into()),
+            },
+            SpotifyUri::Local { .. } => Ok(None),
+            _ => return Ok(None),
         };
-        match self.session.spclient().get_lyrics(&id).await {
-            Ok(answer) => Ok(lyrics::lines(&answer)),
-            Err(e) if e.kind == librespot_core::error::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e.into()),
+        if let Ok(Some(lines)) = asked {
+            return Ok(Some(lines));
+        }
+        let Some(details) = self.details(&[job]).await?.pop().flatten() else {
+            return asked;
+        };
+        let song = Song {
+            title: details.known.title,
+            artist: details.known.artist,
+            album: details.known.album,
+            duration_ms: details.duration_ms,
+        };
+        // Without an answer from both, it is worth asking again.
+        match run_blocking(move || lrclib::find(&song)).await? {
+            Some(lines) => Ok(Some(lines)),
+            None => asked,
         }
     }
 

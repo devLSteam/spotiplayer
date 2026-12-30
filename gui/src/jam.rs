@@ -407,6 +407,7 @@ fn set(app: &App, jam: Option<Jam>) {
     let state = app.global::<JamState>();
     state.set_running(jam.is_some());
     app.global::<Playback>().set_jam(jam.is_some());
+    app.global::<Playback>().set_jam_guest(is_guest());
     let Some(jam) = jam else {
         *lock(&HELD) = None;
         state.set_offer_links(false);

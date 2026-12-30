@@ -16,3 +16,6 @@ __pycache__/
 /android/build
 /android/app/build
 /android/app/src/main/jniLibs
+
+# Of the tool that uploads the website
+/.wrangler/

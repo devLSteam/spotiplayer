@@ -36,6 +36,7 @@ mod frame;
 mod glow;
 mod jam;
 pub mod library;
+mod local;
 mod look;
 mod marks;
 mod menu;

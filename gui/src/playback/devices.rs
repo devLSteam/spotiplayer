@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, PoisonError};
 
 use slint::ComponentHandle;
-use spotiplayer_core::connect::{Ask, Device, Elsewhere, Load, Order};
+use spotiplayer_core::connect::{Ask, Device, Elsewhere, Load, Order, MAX_NEXT};
 use spotiplayer_core::youtube;
 use spotiplayer_player::together::{Host, Lag, OnGroupEvent};
 use spotiplayer_player::{Command, Context, Item, Repeat, Snapshot, Status};
@@ -47,6 +47,20 @@ pub(super) fn send_on(command: Command) {
     }
 }
 
+/// Spotify only knows how to replace all that comes. The last song goes if that
+/// gets too long. Without knowing what comes, these are queued.
+fn play_next(items: Vec<Item>, known: Option<(Vec<Item>, usize)>) -> Vec<Order> {
+    let uris = items.into_iter().map(|item| item.uri);
+    let Some((next, queued)) = known else {
+        return uris.map(Order::Enqueue).collect();
+    };
+    let mut uris: Vec<String> = uris.collect();
+    let queued = queued + uris.len();
+    uris.extend(next.into_iter().map(|item| item.uri));
+    uris.truncate(MAX_NEXT);
+    vec![Order::Queue(uris, queued.min(MAX_NEXT))]
+}
+
 /// Lets another device do it. What is shown changes at once; its answer takes
 /// a moment.
 pub(super) fn tell(device: &str, mut now: Snapshot, position: u32, command: Command) {
@@ -86,6 +100,10 @@ pub(super) fn tell(device: &str, mut now: Snapshot, position: u32, command: Comm
         }
         Command::Enqueue(items) => {
             orders.extend(items.into_iter().map(|item| Order::Enqueue(item.uri)));
+        }
+        Command::EnqueueNext(items) => {
+            let known = with(|state| state.far.clone()).flatten();
+            orders.extend(play_next(items, known));
         }
         Command::Open {
             context,
@@ -295,5 +313,29 @@ pub fn pick_device(app: &App, devices: &[Device], id: &str) {
             device.name.clone()
         };
         app.set_notice(format!("Moving the music to {name}").into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puts_songs_before_what_comes_elsewhere() {
+        let item = |uri: &str| Item {
+            uri: uri.into(),
+            ..Default::default()
+        };
+        let uris = |uris: &[&str]| uris.iter().map(|uri| uri.to_string()).collect::<Vec<_>>();
+        let known = (vec![item("q"), item("x")], 1);
+        assert_eq!(
+            play_next(vec![item("a"), item("b")], Some(known)),
+            [Order::Queue(uris(&["a", "b", "q", "x"]), 3)]
+        );
+        let queued = Order::Enqueue("a".into());
+        assert_eq!(play_next(vec![item("a")], None), [queued]);
+        let long = (vec![item("x"); MAX_NEXT], 0);
+        let orders = play_next(vec![item("a")], Some(long));
+        assert!(matches!(&orders[..], [Order::Queue(next, 1)] if next.len() == MAX_NEXT));
     }
 }

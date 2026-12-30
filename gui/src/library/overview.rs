@@ -111,6 +111,10 @@ pub fn refresh(app: &App) {
             .iter()
             .flat_map(|model| model.iter())
         {
+            // Nobody can download these.
+            if track.local {
+                continue;
+            }
             counts.add(track.state);
             if LIBRARY.with_borrow(|library| library.earlier.contains(&track.id)) {
                 earlier += 1;
