@@ -501,6 +501,7 @@ pub fn search(query: &str) -> Found {
         .collect();
     let people = 0..ARTISTS.len() as u32;
     Found {
+        podcasts: Vec::new(),
         artists: people
             .map(person)
             .filter(|p| p.title.to_lowercase().contains(&query))

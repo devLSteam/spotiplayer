@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::Path;
 
 use lofty::config::WriteOptions;
@@ -22,6 +23,9 @@ pub(crate) struct TrackTags {
 
 /// Length of an audio file; `None` if it cannot be read.
 pub(crate) fn duration_ms(path: &Path) -> Option<u64> {
+    if let Some(length) = mp4_duration_ms(path) {
+        return Some(length);
+    }
     let file = Probe::open(path)
         .ok()?
         .guess_file_type()
@@ -29,6 +33,25 @@ pub(crate) fn duration_ms(path: &Path) -> Option<u64> {
         .read()
         .ok()?;
     u64::try_from(file.properties().duration().as_millis()).ok()
+}
+
+/// Length as the head of an MP4 file tells. If the file comes in pieces, there
+/// is no other place for it.
+fn mp4_duration_ms(path: &Path) -> Option<u64> {
+    let mut head = Vec::new();
+    let file = std::fs::File::open(path).ok()?;
+    file.take(4096).read_to_end(&mut head).ok()?;
+    if head.get(4..8) != Some(b"ftyp") {
+        return None;
+    }
+    let start = head.windows(4).position(|name| name == b"mvhd")? + 4;
+    // Version 0, with two times before it.
+    let number = |at: usize| {
+        let bytes = head.get(start + at..start + at + 4)?;
+        Some(u64::from(u32::from_be_bytes(bytes.try_into().ok()?)))
+    };
+    let (scale, length) = (number(12)?, number(16)?);
+    (head.get(start) == Some(&0) && scale > 0).then(|| length * 1000 / scale)
 }
 
 /// Writes the tags in place. The container is detected from the content, as

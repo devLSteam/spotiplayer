@@ -41,7 +41,7 @@ const PROGRESS_STEP: u64 = 256 * 1024;
 
 /// Unfinished downloads wait in this folder below the download folder, to go
 /// on later.
-const PARTS_DIR: &str = ".spotidownloader";
+pub(crate) const PARTS_DIR: &str = ".spotidownloader";
 /// Older ones are not going to be continued any more.
 const PART_LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// The end of a file may not have reached the disk when the computer went off,
@@ -145,7 +145,7 @@ pub enum Event {
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 impl Known {
     /// Folder and file name, without extension.
-    fn target(&self, job: &Job, pattern: &str) -> (Option<String>, String) {
+    pub(crate) fn target(&self, job: &Job, pattern: &str) -> (Option<String>, String) {
         let pattern = pattern.trim();
         if pattern.is_empty() {
             let number = self.number.filter(|_| job.numbered);
@@ -597,7 +597,7 @@ async fn sleep_or_cancel(duration: Duration, cancel: &CancellationToken) -> Resu
 /// an image next to the audio find one. Skipped when it is already there,
 /// which keeps an album's cover from being fetched once per track. The bytes
 /// come from the cache, so an album's cover is fetched once per run at most.
-fn save_cover(dir: &Path, url: &str, cache: &CoverCache) -> Result<Option<PathBuf>> {
+pub(crate) fn save_cover(dir: &Path, url: &str, cache: &CoverCache) -> Result<Option<PathBuf>> {
     if dir.join("cover.png").exists() || dir.join("cover.jpg").exists() {
         return Ok(None);
     }

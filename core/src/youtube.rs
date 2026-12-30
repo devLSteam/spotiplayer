@@ -21,12 +21,22 @@ use sha1::{Digest, Sha1};
 
 use crate::auth::write_secret;
 use crate::browse::{now, Entry, Found, Kind, Link};
+use crate::naming::directory_name;
 use crate::web::{is_token, list, number, text};
 use crate::{Collection, Details, Error, Job, Known, Offer, Result};
 
+mod download;
+mod pages;
+
+pub use download::download;
+pub use pages::{artist, releases};
+
 const TRACK: &str = "spotify:yt-track:";
+const EPISODE: &str = "spotify:yt-episode:";
 const ALBUM: &str = "spotify:yt-album:";
 const LIST: &str = "spotify:yt-list:";
+const ARTIST: &str = "spotify:yt-artist:";
+const SHOW: &str = "spotify:yt-show:";
 
 /// Shown as the owner of lists from there.
 pub const NAME: &str = "YouTube Music";
@@ -41,9 +51,11 @@ const PLAYER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) \
 /// AAC in MP4 with 128 kbit/s, which every song has.
 const FORMAT: u64 = 140;
 
-/// Only songs, or only albums.
+/// Only one kind of results.
 const SONGS: &str = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
 const ALBUMS: &str = "EgWKAQIYAWoKEAkQChAFEAMQBA==";
+const ARTISTS: &str = "EgWKAQIgAWoKEAkQChAFEAMQBA==";
+const PODCASTS: &str = "EgWKAQJQAWoKEAkQChAFEAMQBA==";
 
 /// Pages of a list, in case they never end.
 const MAX_PAGES: usize = 100;
@@ -69,21 +81,25 @@ pub fn is(uri: &str) -> bool {
 
 /// The id of a song with this address.
 pub fn track_id(uri: &str) -> Option<&str> {
-    uri.strip_prefix(TRACK).filter(|id| is_token(id))
+    let id = uri
+        .strip_prefix(TRACK)
+        .or_else(|| uri.strip_prefix(EPISODE));
+    id.filter(|id| is_token(id))
 }
 
 /// The page on the website, to share it.
 pub fn link(uri: &str) -> Option<String> {
     let id = uri.rsplit(':').next()?;
     Some(match uri {
-        _ if uri.starts_with(TRACK) => format!("{SITE}/watch?v={id}"),
+        _ if track_id(uri).is_some() => format!("{SITE}/watch?v={id}"),
+        _ if uri.starts_with(ARTIST) => format!("{SITE}/channel/{id}"),
         _ if uri.starts_with(LIST) => {
             format!(
                 "{SITE}/playlist?list={}",
                 id.strip_prefix("VL").unwrap_or(id)
             )
         }
-        _ if uri.starts_with(ALBUM) => format!("{SITE}/browse/{id}"),
+        _ if uri.starts_with(ALBUM) || uri.starts_with(SHOW) => format!("{SITE}/browse/{id}"),
         _ => return None,
     })
 }
@@ -288,8 +304,21 @@ fn address(id: &str) -> Option<(String, Kind)> {
     match id {
         _ if id.starts_with("MPREb") => Some((format!("{ALBUM}{id}"), Kind::Album)),
         _ if id.starts_with("VL") => Some((format!("{LIST}{id}"), Kind::Playlist)),
+        _ if id.starts_with("MPSP") => Some((format!("{SHOW}{id}"), Kind::Podcast)),
+        _ if id.starts_with("UC") => Some((format!("{ARTIST}{id}"), Kind::Artist)),
         _ => None,
     }
+}
+
+/// The artists a text leads to.
+fn artists_in(text: &Value) -> Vec<Link> {
+    let runs = list(text, "runs").iter();
+    let links = runs.filter_map(|run| {
+        let (uri, _) = address(browse_id(run)?).filter(|(_, kind)| *kind == Kind::Artist)?;
+        let name = self::text(run, "text");
+        Some(Link { uri, name })
+    });
+    links.collect()
 }
 
 fn row(value: &Value) -> Option<(Job, Details)> {
@@ -331,6 +360,10 @@ fn row(value: &Value) -> Option<(Job, Details)> {
     };
     let mut details = describe(known, length.unwrap_or_default(), cover(value));
     details.album = album;
+    details.artists = columns
+        .iter()
+        .flat_map(|column| artists_in(column))
+        .collect();
     Some((job, details))
 }
 
@@ -351,8 +384,11 @@ pub(crate) fn describe(known: Known, duration_ms: u32, cover_url: Option<String>
 }
 
 fn rows(value: &Value) -> Vec<(Job, Details)> {
-    let rows = all(value, "musicResponsiveListItemRenderer");
-    rows.into_iter().filter_map(row).collect()
+    let songs = all(value, "musicResponsiveListItemRenderer");
+    let episodes = all(value, "musicMultiRowListItemRenderer");
+    let songs = songs.into_iter().filter_map(row);
+    let episodes = episodes.into_iter().filter_map(pages::episode);
+    songs.chain(episodes).collect()
 }
 
 /// Albums and playlists, as rows of a search or as tiles of the library.
@@ -363,7 +399,10 @@ fn entries(value: &Value) -> Vec<Entry> {
             uri,
             kind,
             title: words(&tile["title"]),
-            subtitle: NAME.into(),
+            subtitle: match kind {
+                Kind::Artist => String::new(),
+                _ => NAME.into(),
+            },
             cover_url: cover(&tile["thumbnailRenderer"]),
             added_at: 0,
         })
@@ -382,7 +421,11 @@ fn entries(value: &Value) -> Vec<Entry> {
             uri,
             kind,
             title: texts.first()?.clone(),
-            subtitle: below.split(" • ").nth(1).unwrap_or(NAME).to_string(),
+            subtitle: match kind {
+                Kind::Artist => String::new(),
+                Kind::Podcast => below.to_string(),
+                _ => below.split(" • ").nth(1).unwrap_or(NAME).to_string(),
+            },
             cover_url: cover(&row["thumbnail"]),
             added_at: 0,
         })
@@ -404,7 +447,7 @@ fn next_page(value: &Value) -> Option<String> {
 }
 
 /// Goes through a list and the pages after it.
-fn pages(first: &Value, mut read: impl FnMut(&Value)) -> Result<()> {
+fn each_page(first: &Value, mut read: impl FnMut(&Value)) -> Result<()> {
     read(first);
     let mut next = next_page(first);
     for _ in 1..MAX_PAGES {
@@ -430,13 +473,36 @@ fn known() -> MutexGuard<'static, HashMap<String, Details>> {
     KNOWN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// An album tells more of its songs than a search. Files are named after that,
+/// so it must not get lost.
+fn keep_more(new: &mut Details, old: Details) {
+    new.known.number = new.known.number.or(old.known.number);
+    new.known.disc = new.known.disc.or(old.known.disc);
+    if new.known.album_artist.is_empty() {
+        new.known.album_artist = old.known.album_artist;
+    }
+    if new.album.is_none() {
+        (new.album, new.known.album) = (old.album, old.known.album);
+    }
+    if new.duration_ms == 0 {
+        new.duration_ms = old.duration_ms;
+        new.offer = old.offer;
+    }
+}
+
 pub(crate) fn remember(songs: &[(Job, Details)]) {
     let mut known = known();
     if known.len() > MAX_KNOWN {
         known.clear();
     }
-    let songs = songs.iter();
-    known.extend(songs.map(|(job, details)| (job.uri.to_uri(), details.clone())));
+    for (job, details) in songs {
+        let uri = job.uri.to_uri();
+        let mut new = details.clone();
+        if let Some(old) = known.remove(&uri) {
+            keep_more(&mut new, old);
+        }
+        known.insert(uri, new);
+    }
 }
 
 pub fn search(query: &str) -> Result<Found> {
@@ -445,12 +511,25 @@ pub fn search(query: &str) -> Result<Found> {
         let body = json!({ "query": query, "params": what });
         web("search", body, session.as_ref())
     };
-    let tracks = rows(&ask(SONGS)?);
+    let kinds = [SONGS, ARTISTS, ALBUMS, PODCASTS];
+    let ask = &ask;
+    let [songs, artists, albums, podcasts] = std::thread::scope(|scope| {
+        kinds
+            .map(|kind| scope.spawn(move || ask(kind)))
+            .map(|asked| asked.join().unwrap_or_else(|_| Err(unknown())))
+    });
+    let tracks = rows(&songs?);
     remember(&tracks);
+    let only = |answer: Value, kind: Kind| {
+        let mut found = entries(&answer);
+        found.retain(|entry| entry.kind == kind);
+        found
+    };
     Ok(Found {
         tracks,
-        artists: Vec::new(),
-        albums: entries(&ask(ALBUMS)?),
+        artists: only(artists?, Kind::Artist),
+        albums: only(albums?, Kind::Album),
+        podcasts: only(podcasts?, Kind::Podcast),
     })
 }
 
@@ -465,7 +544,7 @@ pub fn library() -> Result<Vec<Entry>> {
         let Some(grid) = find(&answer, "gridRenderer") else {
             continue;
         };
-        pages(grid, |page| found.extend(entries(page)))?;
+        each_page(grid, |page| found.extend(entries(page)))?;
     }
     Ok(found)
 }
@@ -486,14 +565,26 @@ pub fn resolve(uri: &str) -> Result<Collection> {
             editable: false,
         });
     }
-    let (found, songs) = whole_list(uri)?;
+    let (mut found, songs) = whole_list(uri)?;
     remember(&songs);
+    // Where downloads of it go.
+    let (folder, numbered) = match uri.starts_with(ALBUM) {
+        true => (format!("{} - {}", found.artist, found.title), true),
+        false => (found.title.clone(), false),
+    };
+    let folder = directory_name(&folder);
+    for job in &mut found.jobs {
+        job.subdir = Some(folder.clone());
+        job.numbered = numbered;
+        job.cover_url = found.cover_url.clone().filter(|_| numbered);
+    }
     Ok(found)
 }
 
 /// An album or a playlist with the details of its songs.
 pub(crate) fn whole_list(uri: &str) -> Result<(Collection, Vec<(Job, Details)>)> {
     let id = uri.strip_prefix(ALBUM).or_else(|| uri.strip_prefix(LIST));
+    let id = id.or_else(|| uri.strip_prefix(SHOW));
     let id = id
         .filter(|id| is_token(id))
         .ok_or_else(|| Error::Unsupported(format!("cannot open {uri}")))?;
@@ -501,7 +592,7 @@ pub(crate) fn whole_list(uri: &str) -> Result<(Collection, Vec<(Job, Details)>)>
 }
 
 fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details)>)> {
-    let album = uri.starts_with(ALBUM);
+    let (album, show) = (uri.starts_with(ALBUM), uri.starts_with(SHOW));
     let head = find(answer, "musicResponsiveHeaderRenderer").ok_or_else(unknown)?;
     let title = words(&head["title"]);
     let artist = match words(&head["straplineTextOne"]) {
@@ -514,14 +605,24 @@ fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details
     let cover_url = cover(&head["thumbnail"]);
     let mut songs = Vec::new();
     // Below may be suggestions, which do not belong to the list.
-    let shelf = match album {
+    let shelf = match album || show {
         true => "musicShelfRenderer",
         false => "musicPlaylistShelfRenderer",
     };
     if let Some(shelf) = find(answer, shelf) {
-        pages(shelf, |page| songs.extend(rows(page)))?;
+        each_page(shelf, |page| songs.extend(rows(page)))?;
+    }
+    if show {
+        for (_, details) in &mut songs {
+            details.known.artist.clone_from(&title);
+            details.album = Some(Link {
+                uri: uri.to_string(),
+                name: title.clone(),
+            });
+        }
     }
     if album {
+        let artists = artists_in(&head["straplineTextOne"]);
         // Its rows leave out what is the same for all.
         for (_, details) in &mut songs {
             let known = &mut details.known;
@@ -531,6 +632,9 @@ fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details
             known.album.clone_from(&title);
             known.album_artist.clone_from(&artist);
             details.cover_url.clone_from(&cover_url);
+            if details.artists.is_empty() {
+                details.artists.clone_from(&artists);
+            }
             details.album = Some(Link {
                 uri: uri.to_string(),
                 name: title.clone(),
@@ -539,7 +643,11 @@ fn read_list(uri: &str, answer: &Value) -> Result<(Collection, Vec<(Job, Details
     }
     let about = find(&head["description"], "description").map(words);
     let found = Collection {
-        kind: if album { "Album" } else { "Playlist" },
+        kind: match (album, show) {
+            (true, _) => "Album",
+            (_, true) => "Podcast",
+            _ => "Playlist",
+        },
         uri: uri.to_string(),
         title,
         artist,
@@ -570,8 +678,8 @@ pub fn details(job: &Job) -> Result<Details> {
     };
     let length = number(video, "lengthSeconds") as u32;
     let details = describe(title, length.saturating_mul(1000), cover(video));
-    remember(&[(job.clone(), details.clone())]);
-    Ok(details)
+    // A list that was read in the meantime tells more.
+    Ok(known().entry(uri).or_insert(details).clone())
 }
 
 // The sound.
@@ -675,23 +783,33 @@ pub fn open(id: &str, folder: &Path) -> Result<File> {
     // The same song may be loaded twice at once.
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
     let part = folder.join(format!("{id}.{number}.part"));
-    let load = || -> Result<()> {
+    let loaded = load(id, &part, |_, _| Ok(())).and_then(|_| Ok(std::fs::rename(&part, &path)?));
+    loaded.inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
+    Ok(File::open(&path)?)
+}
+
+/// Loads the sound of a song into a file, and tells how much is there of how
+/// much. Returns its size.
+fn load(id: &str, part: &Path, tell: impl Fn(u64, u64) -> Result<()>) -> Result<u64> {
+    let load = || -> Result<u64> {
         let answer = player(id)?;
         let none = || Error::Unavailable("YouTube Music has no sound for this song".into());
         let (url, size) = sound(&answer).ok_or_else(none)?;
-        let mut file = File::create(&part)?;
+        let mut file = File::create(part)?;
         let mut done = 0;
         while done < size {
+            tell(done, size)?;
             let end = size.min(done + PIECE);
             let piece = crate::http::piece(url, PLAYER_AGENT, done, end)?;
             let piece = piece.ok_or_else(|| Error::Other(BLOCKED.into()))?;
             file.write_all(&piece)?;
             done = end;
         }
-        drop(file);
-        Ok(std::fs::rename(&part, &path)?)
+        Ok(size)
     };
-    let loaded = match load() {
+    match load() {
         // The address only works for the connection that asked for it, which
         // changes when a VPN is turned on or off. Sometimes it just fails.
         Err(Error::Other(e)) => {
@@ -700,11 +818,7 @@ pub fn open(id: &str, folder: &Path) -> Result<File> {
             load()
         }
         loaded => loaded,
-    };
-    loaded.inspect_err(|_| {
-        let _ = std::fs::remove_file(&part);
-    })?;
-    Ok(File::open(&path)?)
+    }
 }
 
 /// Removes the oldest files, also those of an attempt that was cut off.
@@ -726,6 +840,21 @@ fn make_room(folder: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_does_not_forget_the_number() {
+        let job = Job::of("spotify:yt-track:keeps_number").unwrap();
+        let known = |number, title: &str| Known {
+            number,
+            title: title.into(),
+            ..Default::default()
+        };
+        remember(&[(job.clone(), describe(known(Some(3), "Old"), 1000, None))]);
+        remember(&[(job.clone(), describe(known(None, "New"), 0, None))]);
+        let details = details(&job).unwrap();
+        assert_eq!((details.known.number, details.duration_ms), (Some(3), 1000));
+        assert_eq!(details.known.title, "New");
+    }
 
     #[test]
     fn tells_why_a_song_does_not_play() {
@@ -877,8 +1006,9 @@ mod tests {
         assert!(album.jobs.len() > 5, "{album:?}");
         let song = details(&album.jobs[0]).unwrap();
         assert!(song.duration_ms > 0 && !song.known.artist.is_empty());
-        known().clear();
-        assert!(!details(&album.jobs[0]).unwrap().known.title.is_empty());
+        // Other tests need the first one.
+        known().remove(&album.jobs[1].uri.to_uri());
+        assert!(!details(&album.jobs[1]).unwrap().known.title.is_empty());
         // Has more than one page.
         let long = resolve("spotify:yt-list:VLPL55713C70BA91BD6E").unwrap();
         assert!(long.jobs.len() > 100, "{}", long.jobs.len());

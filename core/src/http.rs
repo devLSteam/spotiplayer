@@ -88,6 +88,9 @@ pub fn online() -> bool {
 
 /// Downloads a cover image. Blocking.
 pub fn fetch_image(url: &str) -> Result<Vec<u8>> {
+    if let Some(own) = crate::local::cover(url) {
+        return own;
+    }
     let mut response = agent().get(url).call()?;
     if !response.status().is_success() {
         return Err(crate::Error::Other(format!(

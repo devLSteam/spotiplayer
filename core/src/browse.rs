@@ -76,9 +76,9 @@ impl Kind {
         Some(match parts.next()? {
             "playlist" | "yt-list" | "yt-own" => Self::Playlist,
             "album" | "yt-album" => Self::Album,
-            "artist" => Self::Artist,
-            "show" => Self::Podcast,
-            "episode" => Self::Episode,
+            "artist" | "yt-artist" => Self::Artist,
+            "show" | "yt-show" => Self::Podcast,
+            "episode" | "yt-episode" => Self::Episode,
             "track" | "yt-track" => Self::Track,
             "folder" => Self::Folder,
             "user" if uri.split(':').count() == 3 => Self::Profile,
@@ -116,6 +116,8 @@ pub struct Found {
     pub tracks: Vec<(Job, Details)>,
     pub artists: Vec<Entry>,
     pub albums: Vec<Entry>,
+    /// Spotify does not tell.
+    pub podcasts: Vec<Entry>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -411,6 +413,7 @@ impl Client {
             tracks,
             artists,
             albums,
+            podcasts: Vec::new(),
         })
     }
 
