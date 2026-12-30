@@ -74,12 +74,12 @@ impl Kind {
     pub fn of(uri: &str) -> Option<Self> {
         let mut parts = uri.split(':').skip(1);
         Some(match parts.next()? {
-            "playlist" => Self::Playlist,
-            "album" => Self::Album,
+            "playlist" | "yt-list" | "yt-own" => Self::Playlist,
+            "album" | "yt-album" => Self::Album,
             "artist" => Self::Artist,
             "show" => Self::Podcast,
             "episode" => Self::Episode,
-            "track" => Self::Track,
+            "track" | "yt-track" => Self::Track,
             "folder" => Self::Folder,
             "user" if uri.split(':').count() == 3 => Self::Profile,
             "page" | "genre" => Self::Category,

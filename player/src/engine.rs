@@ -176,6 +176,13 @@ enum Source {
     Spotify,
 }
 
+/// The address, if Spotify can play it.
+fn on_spotify(uri: &str) -> Option<SpotifyUri> {
+    SpotifyUri::from_uri(uri)
+        .ok()
+        .filter(SpotifyUri::is_playable)
+}
+
 struct Ending {
     uri: String,
     /// `None` during a pause.
@@ -511,8 +518,7 @@ impl Running {
             }
             News::Paused(_) | News::Seeked(_) => {}
             News::Unavailable
-                if self.source == Source::Files
-                    && SpotifyUri::from_uri(&mixing.item.uri).is_ok() =>
+                if self.source == Source::Files && on_spotify(&mixing.item.uri).is_some() =>
             {
                 let item = mixing.item.clone();
                 self.load_from_spotify(&item, 0);
@@ -660,7 +666,7 @@ impl Running {
         // The download is gone, so Spotify has to help out.
         if news == News::Unavailable && self.source == Source::Files {
             if let Some(item) = self.machine.item().filter(|item| item.uri == uri).cloned() {
-                if SpotifyUri::from_uri(&item.uri).is_ok() {
+                if on_spotify(&item.uri).is_some() {
                     let position = self.machine.position_ms();
                     self.load_from_spotify(&item, position);
                     return;
@@ -842,12 +848,16 @@ impl Running {
                     self.load(item, position_ms);
                 }
                 Action::Preload(item) => {
-                    if item.file.is_some() || self.source != Source::Spotify {
+                    if let Some(file) = item.file {
+                        // It may have to be loaded from the network first.
+                        let open = self.hooks.open.clone();
+                        std::thread::spawn(move || drop(open(&file)));
                         continue;
                     }
-                    if let (Some((player, _)), Ok(uri)) =
-                        (&self.player, SpotifyUri::from_uri(&item.uri))
-                    {
+                    if self.source != Source::Spotify {
+                        continue;
+                    }
+                    if let (Some((player, _)), Some(uri)) = (&self.player, on_spotify(&item.uri)) {
                         self.claim = self.claim_keys();
                         player.preload(uri);
                     }
@@ -994,7 +1004,7 @@ impl Running {
 
     fn load_from_spotify(&mut self, item: &Item, position_ms: u32) {
         self.stop(Source::Spotify);
-        let Ok(uri) = SpotifyUri::from_uri(&item.uri) else {
+        let Some(uri) = on_spotify(&item.uri) else {
             self.news(&item.uri, News::Unavailable);
             return;
         };

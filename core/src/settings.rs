@@ -53,6 +53,8 @@ pub struct Settings {
     pub volume: f32,
     /// The user knows about the account.
     pub welcomed: bool,
+    /// Works without Spotify until somebody logs in there.
+    pub without_spotify: bool,
     /// Other devices of the user may work this one.
     pub remote: bool,
     /// Closing the window of a computer does not end the app.
@@ -117,6 +119,7 @@ impl Default for Settings {
             cache_mb: 500,
             volume: 1.0,
             welcomed: false,
+            without_spotify: false,
             remote: false,
             stays: true,
             library_width: 0,
@@ -189,6 +192,7 @@ mod tests {
             cache_mb: 0,
             volume: 0.5,
             welcomed: true,
+            without_spotify: true,
             remote: true,
             stays: false,
             library_width: 400,

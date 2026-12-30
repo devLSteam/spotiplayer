@@ -102,6 +102,28 @@ pub fn fetch_image(url: &str) -> Result<Vec<u8>> {
         .read_to_vec()?)
 }
 
+/// Bytes `from` to `end` of a file, without the last one. Blocking.
+pub(crate) fn piece(url: &str, user_agent: &str, from: u64, end: u64) -> Result<Vec<u8>> {
+    let mut response = agent()
+        .get(url)
+        .header("User-Agent", user_agent)
+        .header("Range", format!("bytes={from}-{}", end - 1))
+        .call()?;
+    let status = response.status().as_u16();
+    let body = response.body_mut().with_config().limit(end - from + 1);
+    let bytes = if status == 206 {
+        body.read_to_vec()?
+    } else {
+        Vec::new()
+    };
+    if bytes.len() as u64 != end - from {
+        return Err(crate::Error::Other(format!(
+            "a part of the file is missing, status {status}"
+        )));
+    }
+    Ok(bytes)
+}
+
 /// Opens something large. Returns its length, if that is known.
 pub(crate) fn open(url: &str, longest: Duration) -> Result<(Option<u64>, impl std::io::Read)> {
     let response = agent()

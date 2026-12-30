@@ -1,5 +1,6 @@
 //! Plays downloads, and tones for the demo.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
@@ -145,10 +146,13 @@ fn open_source(open: &Open, file: &str) -> Result<Box<dyn Source + Send>, String
 fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>) {
     let mut track: Option<Track> = None;
     let mut playing = false;
+    let mut waiting = VecDeque::new();
     let mut samples = Vec::with_capacity(2048);
     loop {
         // Without anything to play, this sleeps until there is an order.
-        let order = if playing && track.is_some() {
+        let order = if let Some(order) = waiting.pop_front() {
+            Some(order)
+        } else if playing && track.is_some() {
             match orders.try_recv() {
                 Ok(order) => Some(order),
                 Err(TryRecvError::Empty) => None,
@@ -160,6 +164,16 @@ fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>
                 Err(_) => return,
             }
         };
+        if matches!(order, Some(Order::Load { .. })) {
+            // Opening one may take a while. If the user has gone on to others
+            // in the meantime, only the last one counts.
+            waiting.extend(orders.try_iter());
+            let ends = |order: &Order| matches!(order, Order::Load { .. } | Order::Stop);
+            if let Some(last) = waiting.iter().rposition(ends) {
+                waiting.drain(..last);
+                continue;
+            }
+        }
         match order {
             Some(Order::Load {
                 uri,

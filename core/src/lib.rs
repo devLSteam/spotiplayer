@@ -22,6 +22,7 @@ pub mod folders;
 pub mod format;
 mod http;
 pub mod jam;
+pub mod local;
 mod lyrics;
 pub mod naming;
 pub mod party;
@@ -39,6 +40,7 @@ pub mod tempo;
 pub mod update;
 pub mod uri;
 mod web;
+pub mod youtube;
 
 pub use client::{connect, AudioCache, Client, Collection, Details, Job, KeyClaim, Known};
 pub use download::{pace_delay, Event, EventSink, Lookup, Options, Saved};

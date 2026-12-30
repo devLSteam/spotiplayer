@@ -214,6 +214,11 @@ impl SpotifyUri {
             format!("spotify:user:{user}:{item_type}:{id}")
         } else {
             let name = self.to_id();
+            // Changed for spotiplayer: a type that is not known keeps its name.
+            let item_type = match self {
+                SpotifyUri::Unknown { kind, .. } => kind,
+                _ => item_type,
+            };
             format!("spotify:{item_type}:{name}")
         }
     }
