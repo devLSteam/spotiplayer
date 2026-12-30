@@ -13,6 +13,9 @@ const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 
 fn agent() -> Agent {
+    // Also asked for things before the first connection to Spotify.
+    #[cfg(feature = "rustls")]
+    crate::client::choose_crypto_provider();
     let tls = if cfg!(feature = "native-tls") {
         TlsConfig::builder()
             .provider(TlsProvider::NativeTls)

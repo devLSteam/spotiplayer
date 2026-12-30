@@ -170,8 +170,7 @@ impl Drop for KeyClaim {
     }
 }
 
-/// The dependencies enable two crypto providers in rustls, which then panics
-/// on the first connection unless one is chosen.
+/// The one that all of rustls uses. ureq brings none of its own.
 #[cfg(feature = "rustls")]
 pub(crate) fn choose_crypto_provider() {
     // Fails when already set, i.e. on every connection but the first.
