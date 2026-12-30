@@ -129,6 +129,8 @@ struct Shared {
     refused: AtomicU32,
     /// Spotify wants no more, so the rest of the downloads is left out.
     halted: AtomicBool,
+    /// The user does not want to sign in to Spotify.
+    without_spotify: AtomicBool,
     /// Space for streamed music.
     cache_bytes: AtomicU64,
 }
@@ -150,6 +152,7 @@ impl Worker {
             loading: Default::default(),
             refused: AtomicU32::new(0),
             halted: AtomicBool::new(false),
+            without_spotify: AtomicBool::new(false),
             cache_bytes: AtomicU64::new(0),
         });
 
@@ -196,6 +199,10 @@ impl Worker {
         if let Some(runtime) = &self.runtime {
             runtime.spawn(task);
         }
+    }
+
+    pub fn set_without_spotify(&self, on: bool) {
+        self.shared.without_spotify.store(on, Ordering::Relaxed);
     }
 
     /// Applies to the next connection.
@@ -730,6 +737,9 @@ impl Shared {
     async fn source(&self, cancel: &CancellationToken) -> Result<Source> {
         if crate::demo::active() {
             return Ok(Source::Demo);
+        }
+        if self.without_spotify.load(Ordering::Relaxed) && !self.auth.is_signed_in() {
+            return Ok(Source::YouTube);
         }
         self.client(cancel).await.map(Source::Spotify)
     }

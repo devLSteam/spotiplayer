@@ -39,6 +39,29 @@ icons (ISC).
 The AppImage adds itself to the application menu when started
 (`~/.local/share/applications`), as taskbars take the icon from there.
 
+## YouTube Music
+
+Takes the place of Spotify for people without Premium (`core/src/youtube.rs`): *Use
+without an account* at the first start, or *Use without Spotify* in the settings. Search,
+albums, playlists and playing work. Artists, lyrics, radio, downloads and other devices
+only work with Spotify.
+
+Liked songs, saved albums and own playlists are kept in `local.json` next to
+`tokens.json` (`core/src/local.rs`). Once somebody logs in to Spotify, YouTube Music is
+gone from the whole app, and all of this moves there: each song is searched for, with a pause in between, and
+has to have the same title, artist and about the same length. After an error or a restart,
+it goes on where it was. What Spotify does not have is named at the end.
+
+An account at YouTube Music is not needed. With one, its playlists and albums are in Your
+Library, and move to Spotify, too. To sign in, paste the `Cookie` header of a request to
+music.youtube.com in *Settings > Account*. It is kept in `youtube.json` next to
+`tokens.json`, readable only by the user, until everything has moved. It gives access to
+the Google account, so treat it like a password.
+
+Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next one
+ahead of time, and the last 20 are kept in the cache. Google documents none of this: if it
+stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows where.
+
 ## Android
 
 `android/build.sh` builds the same app as an APK for 64-bit ARM phones with

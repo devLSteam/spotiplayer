@@ -336,7 +336,13 @@ pub fn first_track(id: i32) -> Option<String> {
 /// The download of a track, or the tone that stands for it.
 pub fn file(uri: &str) -> Option<String> {
     let file = LIBRARY.with_borrow(|library| library.files.get(uri).map(SharedString::to_string));
-    file.or_else(|| crate::demo::file(uri))
+    file.or_else(|| without_download(uri))
+}
+
+/// What the player opens for a track that does not come from Spotify.
+fn without_download(uri: &str) -> Option<String> {
+    let youtube = spotiplayer_core::youtube::track_id(uri).map(|_| uri.to_string());
+    youtube.or_else(|| crate::demo::file(uri))
 }
 
 /// Only shows the tracks of the opened list that contain the text.
@@ -804,7 +810,7 @@ mod playing {
                 .files
                 .get(&track.uri)
                 .map(|file| file.to_string())
-                .or_else(|| crate::demo::file(&track.uri)),
+                .or_else(|| without_download(&track.uri)),
             suggested: false,
             spoken: false,
         }

@@ -15,7 +15,9 @@ use super::{
     share, show, show_open, show_recent, shown_list, signed_in, with, Pages, Place, PAGES,
 };
 use crate::covers::EntryModel;
-use crate::{account, boards, covers, library, App, Client, Controller, Page, Preferences, Prompt};
+use crate::{
+    account, boards, covers, library, App, Client, Controller, Page, Preferences, Prompt, YouTube,
+};
 
 pub fn connect(app: &App, c: &Rc<Controller>) {
     let pages = Pages {
@@ -155,7 +157,7 @@ fn connect_account(app: &App, c: &Rc<Controller>) {
         open_uri(&c, &app, &uri, &artist)
     });
     on!(client.on_refresh, c, |c, app| {
-        if app.get_signed_in() {
+        if app.get_signed_in() || app.global::<YouTube>().get_alone() {
             refresh_account(&c, &app, true)
         } else {
             app.invoke_login()

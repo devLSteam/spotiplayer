@@ -15,11 +15,13 @@ use std::time::Duration;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 use spotiplayer_core::browse::{ArtistPage, Entry, Found, Kind, NewEpisode};
 use spotiplayer_core::uri::{normalize_uri, LIKED_SONGS};
+use spotiplayer_core::youtube;
 use spotiplayer_player::{Context, Item};
 
 use crate::covers::{EntryModel, Row};
 use crate::{
     account, boards, covers, library, playback, App, Client, Controller, Page, Preferences, Shelf,
+    YouTube,
 };
 
 pub use artist::shown_artist;
@@ -565,6 +567,14 @@ pub fn played(context: &Context, cover_url: Option<String>) {
 }
 
 pub fn share(app: &App, uri: &str) {
+    if let Some(link) = youtube::link(uri) {
+        crate::sharing::pass_on(app, link);
+        return;
+    }
+    if youtube::is(uri) {
+        app.set_message("Only you have this playlist".into());
+        return;
+    }
     let mut parts = uri.split(':').skip(1);
     if let (Some(kind), Some(id)) = (parts.next(), parts.next()) {
         crate::sharing::pass_on(app, format!("https://open.spotify.com/{kind}/{id}"));
@@ -572,7 +582,7 @@ pub fn share(app: &App, uri: &str) {
 }
 
 fn refresh_account(c: &Rc<Controller>, app: &App, wanted: bool) {
-    if app.get_signed_in() {
+    if app.get_signed_in() || app.global::<YouTube>().get_alone() {
         account::sync(c, app, wanted);
     }
 }

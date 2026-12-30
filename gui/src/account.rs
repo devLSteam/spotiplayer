@@ -305,6 +305,17 @@ pub fn put_playlist(uri: &str, title: &str) {
     save_library();
 }
 
+/// Drops what was played from YouTube Music, which only works without Spotify.
+pub fn forget_youtube() {
+    let of_youtube = |entry: &Entry| spotiplayer_core::youtube::is(&entry.uri);
+    STATE.with_borrow_mut(|state| {
+        let history = &mut state.history;
+        history.played.retain(|(entry, _)| !of_youtube(entry));
+        history.searches.retain(|entry| !of_youtube(entry));
+    });
+    save_history();
+}
+
 /// Remembers a list that is played now.
 pub fn played(entry: Entry) {
     STATE.with_borrow_mut(|state| {

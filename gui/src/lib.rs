@@ -64,6 +64,7 @@ mod visuals;
 mod widgets;
 mod wishes;
 mod worker;
+mod youtube;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -148,6 +149,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         backup::connect(&app, &controller);
         cloud::connect(&app, &controller);
         update::connect(&app, &controller);
+        youtube::connect(&app, &controller);
         playback::start(&app, &controller);
         #[cfg(target_os = "android")]
         {

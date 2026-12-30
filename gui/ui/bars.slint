@@ -246,11 +246,11 @@ export component PlayBar inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 Label {
-                    text: Playback.title;
+                    text: Playback.active ? Playback.title : "";
                     title := TouchArea { enabled: Playback.active; mouse-cursor: pointer; clicked => { Playback.open-album(); } }
                 }
                 Label {
-                    text: Playback.artist;
+                    text: Playback.active ? Playback.artist : "";
                     font-size: 12px;
                     color: artist.has-hover ? Theme.text : Theme.muted;
                     artist := TouchArea { mouse-cursor: pointer; clicked => { Sheet.open-at(self.absolute-position.x, self.absolute-position.y - 200px); Playback.open-artists(); } }

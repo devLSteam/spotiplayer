@@ -1,6 +1,6 @@
 // The first page.
 
-import { Client, Wishes } from "client.slint";
+import { Client, Wishes, YouTube } from "client.slint";
 import { Avatar, Chip, EntryCover, EntryPlay, EntryTouch, Playing, Shelves } from "entries.slint";
 import { Playback } from "playback.slint";
 import { Icon, Label, PageScroll, Pill, Theme } from "theme.slint";
@@ -77,9 +77,9 @@ export component HomePage inherits Rectangle {
         alignment: center;
         spacing: 12px;
         HorizontalLayout { alignment: center; Icon { source: @image-url("icons/music.svg"); tint: Theme.accent; width: 56px; height: 56px; } }
-        Label { text: Client.signed-in ? "Nothing here yet" : "Your music in one place"; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
+        Label { text: Client.signed-in || YouTube.alone ? "Nothing here yet" : "Your music in one place"; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
         Label {
-            text: Client.signed-in ? "" : "Log in with Spotify Premium";
+            text: Client.signed-in ? "" : YouTube.alone ? "Search for songs on YouTube Music" : "Log in with Spotify Premium";
             color: Theme.muted;
             wrap: word-wrap;
             horizontal-alignment: center;
@@ -87,7 +87,7 @@ export component HomePage inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
-            if !Client.signed-in: Pill { text: "Log in"; primary: true; clicked => { Client.refresh(); } }
+            if !Client.signed-in && !YouTube.alone: Pill { text: "Log in"; primary: true; clicked => { Client.refresh(); } }
             Pill { text: "Paste link"; primary: Client.signed-in; clicked => { root.paste(); } }
         }
     }

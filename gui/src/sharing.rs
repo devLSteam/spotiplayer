@@ -121,10 +121,18 @@ pub fn invite(c: &Controller, app: &App, uri: &str) {
     request(c, app, INVITING, ask, pass_on);
 }
 
+fn ask_to_log_in(app: &App) {
+    // Somebody without Spotify only does that in the settings.
+    match app.global::<crate::YouTube>().get_alone() {
+        true => app.set_message("Log in to Spotify for this".into()),
+        false => app.invoke_login(),
+    }
+}
+
 /// Shares a link to a new Blend.
 pub fn blend(c: &Controller, app: &App) {
     if !app.get_signed_in() {
-        app.invoke_login();
+        ask_to_log_in(app);
         return;
     }
     let ask = |source: Source| async move { source.invite_to_blend().await };
@@ -139,7 +147,7 @@ pub fn invited(c: &Controller, app: &App, text: &str) -> bool {
         return false;
     };
     if !app.get_signed_in() {
-        app.invoke_login();
+        ask_to_log_in(app);
         return true;
     }
     request(

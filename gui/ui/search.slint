@@ -237,7 +237,7 @@ export component SearchPage inherits Rectangle {
             if !root.wide && !root.idle && Client.search-filter != 1: VerticalLayout {
                 for entry in Client.found: EntryRow { data: entry; cover-size: 48px; }
             }
-            if !root.top && !root.idle && Client.search-filter < 2: VerticalLayout {
+            if !root.top && !root.idle && (Client.search-filter < 2 || Client.search-filter == 5): VerticalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
                 for track in Client.found-tracks: TrackRow {

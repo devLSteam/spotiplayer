@@ -1,6 +1,6 @@
 // What comes up over the pages: the menu at the left, Create, and questions.
 
-import { Client } from "client.slint";
+import { Client, YouTube } from "client.slint";
 import { Desk } from "desk.slint";
 import { Frame } from "frame.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
@@ -94,7 +94,7 @@ export component Drawer inherits Rectangle {
                             spacing: 2px;
                             horizontal-stretch: 1;
                             Label { text: Client.name != "" ? Client.name : Client.signed-in ? "Your account" : "Welcome"; font-size: 18px; font-weight: 700; }
-                            Label { text: Client.signed-in ? "Signed in" : "Not signed in"; font-size: 13px; color: Theme.muted; }
+                            if Client.signed-in || !YouTube.alone: Label { text: Client.signed-in ? "Signed in" : "Not signed in"; font-size: 13px; color: Theme.muted; }
                         }
                     }
                     Rectangle { height: 1px; background: Theme.divider; }

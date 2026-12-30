@@ -15,7 +15,7 @@ use super::merge::{merge, Prefer};
 use crate::{account, drama, mix, tempo, wishes, App, Controller};
 
 /// Settings that say something about the device.
-const OF_DEVICE: [&str; 10] = [
+const OF_DEVICE: [&str; 11] = [
     "output_dir",
     "lag_ms",
     "volume",
@@ -23,6 +23,7 @@ const OF_DEVICE: [&str; 10] = [
     "cache_mb",
     "wifi_only",
     "welcomed",
+    "without_spotify",
     "remote",
     "stays",
     "library_width",

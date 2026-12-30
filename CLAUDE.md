@@ -5,8 +5,10 @@
   name: the app ID `app.spotidownloader`, the folders for settings and music, `APP_ID`
   on desktops and the mark in backups. With another ID or signing key, Android would
   not install updates over the app.
-- Spotify Premium only. Nothing that gets around ads, Premium or blocks. Ask
-  Spotify for little: bundle, cache, wait when it says so.
+- Spotify Premium only. Nothing that gets around ads, Premium or blocks of Spotify.
+  Ask Spotify for little: bundle, cache, wait when it says so.
+- Without Spotify, music comes from YouTube Music (`core/src/youtube.rs`). Its addresses
+  (`spotify:yt-…`) never go to Spotify.
 - Never commit or log tokens, keys, music, or personal data such as names, e-mail
   addresses and paths of a user's computer. This repository is public.
 - The interface does not explain what is obvious.

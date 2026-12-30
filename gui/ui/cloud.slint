@@ -1,5 +1,6 @@
 // The account of spotiplayer, and the first start.
 
+import { YouTube } from "client.slint";
 import { DrawerRow } from "drawer.slint";
 import { Feel, Haptics } from "look.slint";
 import { Sheet } from "sheet.slint";
@@ -517,6 +518,7 @@ export component WelcomePage inherits Rectangle {
             if root.signing-in: HorizontalLayout { alignment: center; Spinner { width: 40px; height: 40px; tint: Theme.accent; } }
             if root.signing-in: TextButton { text: "Cancel"; clicked => { root.stop(); } }
             if !root.signing-in: BigButton { text: "Log in with Spotify"; clicked => { root.login(); } }
+            if !root.signing-in: TextButton { before: "No Spotify Premium?"; text: "Use without an account"; clicked => { YouTube.set-alone(true); Cloud.skip(); } }
             if root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
         }
         if Cloud.step == 2: Tour { done => { Cloud.new = true; Cloud.place = 0; Cloud.asked = false; Cloud.step = 3; } skip => { Cloud.skip(); } }

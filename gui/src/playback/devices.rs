@@ -5,6 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 use slint::ComponentHandle;
 use spotiplayer_core::connect::{Ask, Device, Elsewhere, Load, Order};
+use spotiplayer_core::youtube;
 use spotiplayer_player::together::{Host, Lag, OnGroupEvent};
 use spotiplayer_player::{Command, Context, Item, Repeat, Snapshot, Status};
 
@@ -29,7 +30,19 @@ pub(super) fn send_on(command: Command) {
             }
             with(|state| state.engine.send(command));
         }
-        Some((device, now, position)) => tell(&device, now, position, command),
+        Some((device, now, position)) => match &command {
+            // Other devices only know Spotify.
+            Command::Open { items, .. } if items.iter().any(|item| youtube::is(&item.uri)) => {
+                tell(&device, now, position, Command::Pause);
+                with(|state| state.engine.send(command));
+            }
+            Command::Enqueue(items) if items.iter().any(|item| youtube::is(&item.uri)) => {
+                if let Some(app) = with(|state| state.controller.app.upgrade()).flatten() {
+                    app.set_message("Other devices cannot play YouTube Music".into());
+                }
+            }
+            _ => tell(&device, now, position, command),
+        },
         None => drop(with(|state| state.engine.send(command))),
     }
 }

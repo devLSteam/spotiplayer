@@ -97,6 +97,7 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
         app.on_account_changed,
         controller,
         |c, app| if app.get_signed_in() {
+            crate::youtube::give_way(&c, &app);
             c.check_followed(&app);
             pages::signed_in(&c, &app)
         } else {

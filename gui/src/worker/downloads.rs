@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use slint::Image;
 use spotiplayer_core::{
-    online, CancellationToken, Client, Error, Event, EventSink, Job, Known, Offer, Options, Result,
-    Saved,
+    online, youtube, CancellationToken, Client, Error, Event, EventSink, Job, Known, Offer,
+    Options, Result, Saved,
 };
 
 use super::covers::load_artwork;
@@ -113,6 +113,11 @@ impl Shared {
         });
         if crate::demo::active() {
             return self.pretend(id).await;
+        }
+        if youtube::is(&job.uri.to_uri()) {
+            return Err(Error::Unsupported(
+                "Songs of YouTube Music can only be played".into(),
+            ));
         }
         let client = self.client(cancel).await?;
         let ui = self.ui.clone();

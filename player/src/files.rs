@@ -23,9 +23,11 @@ pub enum Media {
     },
 }
 
+/// Fails with [`BLOCKED`] if trying the next one makes no sense.
 type OpenFile = dyn Fn(&str) -> std::io::Result<Media> + Send + Sync;
 /// Finds the media for the `file` of an item. May block.
 pub type Open = Arc<OpenFile>;
+pub const BLOCKED: std::io::ErrorKind = std::io::ErrorKind::ConnectionRefused;
 /// Takes the address of the item and what happened.
 pub type Report = Arc<dyn Fn(&str, News) + Send + Sync>;
 
@@ -127,17 +129,17 @@ impl Track {
     }
 }
 
-fn open_source(open: &Open, file: &str) -> Result<Box<dyn Source + Send>, String> {
-    Ok(match open(file).map_err(|e| e.to_string())? {
+fn open_source(open: &Open, file: &str) -> std::io::Result<Box<dyn Source + Send>> {
+    Ok(match open(file)? {
         Media::File(file) => {
-            let size = file.metadata().map_err(|e| e.to_string())?.len();
+            let size = file.metadata()?.len();
             let decoder = rodio::Decoder::builder()
                 .with_data(std::io::BufReader::new(file))
                 // Without it, going back is not possible.
                 .with_byte_len(size)
                 .with_seekable(true)
                 .build();
-            Box::new(decoder.map_err(|e| e.to_string())?)
+            Box::new(decoder.map_err(std::io::Error::other)?)
         }
         Media::Tone { seed, duration_ms } => Box::new(Tone::new(seed, duration_ms)),
     })
@@ -200,7 +202,11 @@ fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>
                 Err(e) => {
                     log::warn!("cannot play the download of {uri}: {e}");
                     track = None;
-                    report(&uri, News::Unavailable);
+                    let news = match e.kind() {
+                        BLOCKED => News::Broken(e.to_string()),
+                        _ => News::Unavailable,
+                    };
+                    report(&uri, news);
                 }
             },
             Some(Order::Play) => {

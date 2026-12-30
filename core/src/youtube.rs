@@ -54,6 +54,14 @@ const MAX_FILES: usize = 20;
 /// Songs whose details are remembered.
 const MAX_KNOWN: usize = 5000;
 
+/// Many use the same address there, so YouTube takes them for a robot.
+const BLOCKED: &str = "YouTube blocks this connection. With a VPN, try another server";
+
+/// Whether other songs will not play either.
+pub fn is_blocked(error: &Error) -> bool {
+    matches!(error, Error::Unavailable(reason) | Error::Other(reason) if reason == BLOCKED)
+}
+
 /// Whether this address is from here and not from Spotify.
 pub fn is(uri: &str) -> bool {
     uri.starts_with("spotify:yt-")
@@ -175,7 +183,10 @@ fn post(url: &str, headers: &[(&str, &str)], body: &Value) -> Result<Value> {
     let (status, answer) = crate::http::json(url, headers, Some(body))?;
     if !(200..300).contains(&status) {
         return Err(Error::Other(match status {
-            401 | 403 => "YouTube Music wants you to log in again".into(),
+            401 | 403 if headers.iter().any(|(name, _)| *name == "Cookie") => {
+                "YouTube Music wants you to log in again".into()
+            }
+            403 | 429 => BLOCKED.into(),
             _ => format!("YouTube Music answered with status {status}"),
         }));
     }
@@ -568,6 +579,10 @@ pub fn details(job: &Job) -> Result<Details> {
 /// Who asks, given out by YouTube. Without it, there is no sound.
 static VISITOR: Mutex<Option<String>> = Mutex::new(None);
 
+fn forget_visitor() {
+    *VISITOR.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 fn visitor() -> Result<String> {
     let mut visitor = VISITOR.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(visitor) = &*visitor {
@@ -580,7 +595,28 @@ fn visitor() -> Result<String> {
     Ok(new)
 }
 
+/// Why a song does not play, or nothing if it does.
+fn refusal(state: &Value) -> Option<String> {
+    if state["status"] == "OK" {
+        return None;
+    }
+    let reason = text(state, "reason");
+    Some(match reason.as_str() {
+        "" => "This song cannot be played".into(),
+        reason if reason.contains("not a bot") => BLOCKED.into(),
+        reason => format!("YouTube Music: {reason}"),
+    })
+}
+
 fn player(id: &str) -> Result<Value> {
+    match ask_player(id) {
+        // As somebody new, there may be more luck.
+        Err(Error::Unavailable(reason)) if reason == BLOCKED => ask_player(id),
+        answer => answer,
+    }
+}
+
+fn ask_player(id: &str) -> Result<Value> {
     let visitor = visitor()?;
     let body = json!({
         "context": { "client": {
@@ -603,15 +639,9 @@ fn player(id: &str) -> Result<Value> {
     ];
     let url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
     let answer = post(url, &headers, &body)?;
-    let state = &answer["playabilityStatus"];
-    if state["status"] != "OK" {
-        // A new visitor may have more luck the next time.
-        *VISITOR.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        let reason = match text(state, "reason") {
-            reason if reason.is_empty() => "This song cannot be played".into(),
-            reason => reason,
-        };
-        return Err(Error::Unavailable(format!("YouTube Music: {reason}")));
+    if let Some(reason) = refusal(&answer["playabilityStatus"]) {
+        forget_visitor();
+        return Err(Error::Unavailable(reason));
     }
     Ok(answer)
 }
@@ -642,25 +672,36 @@ pub fn open(id: &str, folder: &Path) -> Result<File> {
     }
     std::fs::create_dir_all(folder)?;
     make_room(folder);
-    let answer = player(id)?;
-    let none = || Error::Unavailable("YouTube Music has no sound for this song".into());
-    let (url, size) = sound(&answer).ok_or_else(none)?;
     // The same song may be loaded twice at once.
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
     let part = folder.join(format!("{id}.{number}.part"));
     let load = || -> Result<()> {
+        let answer = player(id)?;
+        let none = || Error::Unavailable("YouTube Music has no sound for this song".into());
+        let (url, size) = sound(&answer).ok_or_else(none)?;
         let mut file = File::create(&part)?;
         let mut done = 0;
         while done < size {
             let end = size.min(done + PIECE);
             let piece = crate::http::piece(url, PLAYER_AGENT, done, end)?;
+            let piece = piece.ok_or_else(|| Error::Other(BLOCKED.into()))?;
             file.write_all(&piece)?;
             done = end;
         }
         drop(file);
         Ok(std::fs::rename(&part, &path)?)
     };
-    load().inspect_err(|_| {
+    let loaded = match load() {
+        // The address only works for the connection that asked for it, which
+        // changes when a VPN is turned on or off. Sometimes it just fails.
+        Err(Error::Other(e)) => {
+            log::info!("loading {id} again: {e}");
+            forget_visitor();
+            load()
+        }
+        loaded => loaded,
+    };
+    loaded.inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })?;
     Ok(File::open(&path)?)
@@ -685,6 +726,19 @@ fn make_room(folder: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_why_a_song_does_not_play() {
+        let state = |status, reason| json!({ "status": status, "reason": reason });
+        assert_eq!(refusal(&state("OK", "")), None);
+        let bot = state(
+            "LOGIN_REQUIRED",
+            "Sign in to confirm you\u{2019}re not a bot",
+        );
+        assert_eq!(refusal(&bot).unwrap(), BLOCKED);
+        let age = refusal(&state("LOGIN_REQUIRED", "Sign in to confirm your age"));
+        assert_eq!(age.unwrap(), "YouTube Music: Sign in to confirm your age");
+    }
 
     fn run(text: &str, id: &str) -> Value {
         json!({ "text": text, "navigationEndpoint": { "browseEndpoint": { "browseId": id } } })

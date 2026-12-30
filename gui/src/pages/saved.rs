@@ -125,7 +125,10 @@ pub(super) fn show_library(app: &App) {
     // What is not pinned stays in its order.
     all.sort_by_key(|row| place(row).unwrap_or(usize::MAX));
     let liked = liked_row(&by_uri);
-    if folder.is_none() && (app.get_signed_in() || liked.id > 0) && fits(&liked) {
+    if folder.is_none()
+        && (app.get_signed_in() || app.global::<crate::YouTube>().get_alone() || liked.id > 0)
+        && fits(&liked)
+    {
         let above = |row: &&Row| place(row) < place(&liked);
         let above = match place(&liked) {
             Some(_) => all.iter().take_while(above).count(),

@@ -195,3 +195,14 @@ export global Sound {
     callback toggle-normalise();
     callback set-cache(int);
 }
+
+export global YouTube {
+    in property <bool> signed-in;
+    in property <bool> busy;
+    // Without Spotify, until somebody logs in there.
+    in property <bool> alone;
+    callback set-alone(bool);
+    callback open-site();
+    callback login(string);
+    callback logout();
+}

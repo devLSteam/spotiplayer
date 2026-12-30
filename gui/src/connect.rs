@@ -8,6 +8,7 @@ use std::time::Duration;
 use spotiplayer_core::browse::Kind;
 use spotiplayer_core::connect::{self, Ask, Device, Elsewhere, Load, Now, Order, Report};
 use spotiplayer_core::uri::LIKED_SONGS;
+use spotiplayer_core::youtube;
 use spotiplayer_core::{CancellationToken, Client, Details, Job};
 use spotiplayer_player::{Command, Context, Engine, Event, Item, Repeat, Snapshot, Status};
 use tokio::sync::{mpsc, watch};
@@ -58,7 +59,8 @@ pub fn heard(event: &Event) {
 
 /// Whether the player here makes sound, or is about to.
 pub fn playing() -> bool {
-    to_now(&link().player.borrow()).playing
+    let status = link().player.borrow().now.status;
+    matches!(status, Status::Playing | Status::Loading)
 }
 
 /// What comes at this place of the queue.
@@ -169,7 +171,14 @@ async fn watch_player(client: &Client, engine: &Engine, now: &watch::Sender<Now>
     loop {
         let current = player.borrow_and_update().clone();
         let told = to_now(&current);
+        let other = |item: &Item| youtube::is(&item.uri);
+        let silent = current.now.item.as_ref().is_some_and(other);
         now.send_if_modified(|now| {
+            // What Spotify knows of has ended.
+            if silent && now.playing {
+                now.playing = false;
+                return true;
+            }
             let new = !told.uri.is_empty() && *now != told;
             if new {
                 *now = told;
@@ -195,6 +204,10 @@ async fn watch_player(client: &Client, engine: &Engine, now: &watch::Sender<Now>
 fn to_now(player: &Player) -> Now {
     let now = &player.now;
     let item = now.item.clone().unwrap_or_default();
+    if youtube::is(&item.uri) {
+        // None of Spotify's business.
+        return Now::default();
+    }
     Now {
         uri: item.uri,
         context: if is_public(&now.context.uri) {
@@ -208,7 +221,12 @@ fn to_now(player: &Player) -> Now {
         shuffle: now.shuffle,
         repeat_all: now.repeat == Repeat::All,
         repeat_one: now.repeat == Repeat::One,
-        next: player.next.iter().map(|item| item.uri.clone()).collect(),
+        next: player
+            .next
+            .iter()
+            .map(|item| item.uri.clone())
+            .filter(|uri| !youtube::is(uri))
+            .collect(),
         queued: player.queued,
         private: crate::private::active(),
     }
@@ -217,7 +235,8 @@ fn to_now(player: &Player) -> Now {
 /// Whether other apps know this list, unlike those that were put together
 /// here.
 fn is_public(uri: &str) -> bool {
-    uri == LIKED_SONGS || (uri.split(':').count() == 3 && Kind::of(uri).is_some())
+    uri == LIKED_SONGS
+        || (!youtube::is(uri) && uri.split(':').count() == 3 && Kind::of(uri).is_some())
 }
 
 /// What is playing here, for another device to go on with.

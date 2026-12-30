@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString};
 use spotiplayer_core::browse::{Entry, Kind};
 use spotiplayer_core::connect::{Device, Elsewhere};
 use spotiplayer_core::studio::Studio;
-use spotiplayer_core::{CancellationToken, Line};
+use spotiplayer_core::{youtube, CancellationToken, Line};
 use spotiplayer_player::{
     Command, Context, Engine, Event, Gains, Hooks, Item, Media, Mix, Repeat, Snapshot, Status,
     Streaming, Watch,
@@ -761,6 +761,7 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
         connect: worker.connector(),
         open: Arc::new(move |file: &str| match demo_tone(file) {
             Some(tone) => Ok(tone),
+            None if youtube::is(file) => open_from_youtube(file),
             None => platform::open_audio(for_files().output_dir.as_deref(), file).map(Media::File),
         }),
         streaming: Box::new(move || {
@@ -776,6 +777,23 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
             let _ = weak.upgrade_in_event_loop(move |app| receive(&app, event));
         }),
     }
+}
+
+/// Songs of YouTube Music, which are played again more often than not.
+pub fn youtube_folder() -> std::path::PathBuf {
+    platform::cache_dir().with_file_name("youtube")
+}
+
+fn open_from_youtube(uri: &str) -> std::io::Result<Media> {
+    let id = youtube::track_id(uri).unwrap_or_default();
+    let file = youtube::open(id, &youtube_folder()).map_err(|e| {
+        let kind = match youtube::is_blocked(&e) {
+            true => spotiplayer_player::BLOCKED,
+            false => std::io::ErrorKind::Other,
+        };
+        std::io::Error::new(kind, e.to_string())
+    })?;
+    Ok(Media::File(file))
 }
 
 /// Files of the demo are named "demo:<number>:<milliseconds>".
