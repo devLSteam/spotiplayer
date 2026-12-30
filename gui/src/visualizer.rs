@@ -26,7 +26,6 @@ struct Look {
     tall: f32,
     song: (usize, [u8; 3]),
     style: VisualStyle,
-    next: bool,
     /// As large as the screen, in pixels, with all that is laid over it.
     screen: Option<(u32, u32)>,
 }
@@ -34,8 +33,6 @@ struct Look {
 #[derive(Default)]
 struct State {
     thread: Option<SyncSender<Look>>,
-    /// The user wants another effect.
-    next: bool,
     /// The loudest since the last picture.
     levels: [f32; 3],
 }
@@ -92,9 +89,6 @@ fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>, bool)
             visuals.set_song(look.song.0, look.song.1);
         }
         visuals.set_style(look.style);
-        if look.next {
-            visuals.next();
-        }
         // After a pause it goes on where it was.
         let seconds = last.elapsed().as_secs_f32().min(0.07);
         last = Instant::now();
@@ -154,11 +148,10 @@ fn tick(c: &Rc<Controller>, app: &App) {
             tall: shown.get_tall(),
             song,
             style: c.settings.borrow().visual_style,
-            next: state.next,
             screen,
         };
         match thread.try_send(look) {
-            Ok(()) => (state.next, state.levels) = (false, [0.0; 3]),
+            Ok(()) => state.levels = [0.0; 3],
             Err(TrySendError::Full(_)) => {}
             Err(TrySendError::Disconnected(_)) => state.thread = None,
         }
@@ -219,7 +212,6 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             tick(&c, &app);
         }
     });
-    shown.on_next(|| STATE.with_borrow_mut(|state| state.next = true));
 }
 
 #[cfg(test)]
@@ -235,7 +227,6 @@ mod tests {
                 tall,
                 song: (tall as usize, [200, 30, 30]),
                 style: VisualStyle::Milkdrop,
-                next: tall < 2.0,
                 screen: (tall < 1.0).then_some((800, 400)),
             };
             send.send(look).unwrap();

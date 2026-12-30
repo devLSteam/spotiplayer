@@ -496,11 +496,6 @@ export component SettingsPage inherits Rectangle {
                         Toggle { text: "Spicy lyrics"; checked: Look.lively; toggled => { Look.toggle-lively(); } }
                         Toggle { text: "Canvas"; checked: Look.canvas; toggled => { Look.toggle-canvas(); } }
                         Toggle { text: "Visualizer"; checked: Visualizer.on; toggled => { Visualizer.toggle(); } }
-                        if Visualizer.on: HorizontalLayout {
-                            alignment: start;
-                            spacing: 8px;
-                            for name[i] in ["Modern", "MilkDrop"]: Pill { text: name; selected: Visualizer.style == i; clicked => { Visualizer.set-style(i); } }
-                        }
                         Toggle { text: "Hide podcasts"; checked: Wishes.hide-podcasts; toggled => { Wishes.toggle-podcasts(); } }
                         if Wishes.blocked.length > 0: Label { text: "Never played"; color: Theme.muted; font-size: 13px; }
                         for name[i] in Wishes.blocked: HorizontalLayout {

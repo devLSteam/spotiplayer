@@ -34,8 +34,6 @@ export global Visualizer {
     callback set-style(int);
     callback toggle();
     callback tick();
-    // Another effect.
-    callback next();
 }
 
 // Covers a whole phone. The parent moves it.
@@ -181,7 +179,7 @@ export component PlayerPage inherits Rectangle {
                             dx: swipe.dx;
                             way: root.width;
                         }
-                        if Visualizer.on && root.behind: TouchArea { clicked => { Haptics.play(Feel.step); Visualizer.next(); turning.running = true; } }
+                        if Visualizer.on && root.behind: TouchArea { clicked => { Haptics.play(Feel.step); Visualizer.set-style(1 - Visualizer.style); turning.running = true; } }
                         // Comes in again whenever the track changes.
                         if root.big > 0: Reveal {
                             at-once: root.big < 1;
