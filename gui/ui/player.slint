@@ -285,17 +285,24 @@ export component PlayerPage inherits Rectangle {
                     }
                     if !root.beside: Controls { }
                     // Below the buttons of Controls, one each.
-                    HorizontalLayout {
+                    if !Playback.podcast: HorizontalLayout {
                         height: 48px;
                         Rectangle { width: 48px; if Playback.can-connect: SmallButton { x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
                         Rectangle { }
-                        Rectangle { width: 48px; if !Playback.podcast: SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : #ffffffd0; clicked => { Studio.open = true; } } }
+                        Rectangle { width: 48px; SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : #ffffffd0; clicked => { Studio.open = true; } } }
                         Rectangle { }
-                        Rectangle { width: 64px; if !Playback.podcast: SmallButton { icon: @image-url("icons/headphones.svg"); label: "3D sound"; tint: Studio.space ? Theme.accent : #ffffffd0; clicked => { Studio.around = true; } } }
+                        Rectangle { width: 64px; SmallButton { icon: @image-url("icons/headphones.svg"); label: "3D sound"; tint: Studio.space ? Theme.accent : #ffffffd0; clicked => { Studio.around = true; } } }
                         Rectangle { }
                         Rectangle { width: 48px; SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } } }
                         Rectangle { }
                         Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
+                    }
+                    // Stories have fewer, spread evenly.
+                    if Playback.podcast: HorizontalLayout {
+                        height: 48px;
+                        alignment: space-around;
+                        if Playback.can-connect: SmallButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } }
+                        SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } }
                     }
                     // There is no bar with it.
                     if root.full: HorizontalLayout {
