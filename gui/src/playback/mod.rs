@@ -665,6 +665,7 @@ fn show(app: &App, mut now: Snapshot) {
         // The animation only looks at it later, so it stays until the next one.
         playback.set_backwards(with(|state| state.back) == Some(true));
         playback.set_uri_hash(playback.get_uri_hash().wrapping_add(1));
+        platform::tidy_soon();
         show_liked(app);
         tempo::show(app, playback.get_uri().as_str());
         if playback.get_open() {

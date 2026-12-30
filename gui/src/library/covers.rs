@@ -75,6 +75,7 @@ pub(super) fn request_covers(app: &App) {
         new
     });
     forget_covers(app);
+    crate::platform::tidy_soon();
     let load = LIBRARY.with_borrow(|library| library.on_covers.clone());
     if let Some(load) = load.filter(|_| !wanted.is_empty()) {
         load(wanted);
@@ -116,4 +117,5 @@ pub fn show_cover(app: &App, track_id: i32, cover: Option<Image>) {
         set_image(app, track_id, cover);
     }
     forget_covers(app);
+    crate::platform::tidy_soon();
 }

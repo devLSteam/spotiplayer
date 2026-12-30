@@ -135,6 +135,7 @@ pub fn loaded(url: String, size: u32, art: Option<Artwork>) {
     for model in models.iter().filter(|model| model.size == key.1) {
         model.cover_loaded(&key.0);
     }
+    crate::platform::tidy_soon();
     pump();
 }
 
