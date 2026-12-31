@@ -9,7 +9,7 @@ use spotiplayer_core::youtube;
 use spotiplayer_player::together::{Host, Lag, OnGroupEvent};
 use spotiplayer_player::{Command, Context, Item, Repeat, Snapshot, Status};
 
-use super::{duration_ms, show, show_queue, with, State};
+use super::{casts, duration_ms, show, show_queue, with, State};
 use crate::{connect, platform, together, App, Controller, Playback};
 
 pub(super) fn send_on(command: Command) {
@@ -193,7 +193,6 @@ pub fn show_devices(
     let playback = app.global::<Playback>();
     // The sound comes from the host, whatever others do.
     let elsewhere = along().or(elsewhere);
-    playback.set_can_connect(!devices.is_empty());
     let name = elsewhere.as_ref().and_then(|elsewhere| {
         if elsewhere.device == together::HOST {
             return Some(together::host_name());
@@ -212,8 +211,10 @@ pub fn show_devices(
         was.is_some() || state.elsewhere.is_some()
     });
     if change != Some(true) {
+        casts::show_name(app);
         return;
     }
+    casts::show_name(app);
     let now = match elsewhere {
         Some(playing) => {
             let item = Item {
@@ -268,6 +269,8 @@ pub fn show_along(app: &App, playing: Option<Elsewhere>) {
 }
 
 pub fn host(name: &str, lag: Lag, event: OnGroupEvent) -> std::io::Result<Host> {
+    // Only what is heard here can be shared.
+    casts::stop();
     let engine = with(|state| state.engine.clone());
     let engine = engine.ok_or(std::io::ErrorKind::NotFound)?;
     engine.host(name, lag, event)
@@ -279,6 +282,9 @@ pub fn play_alone() {
 
 /// How loud the other device is that plays, if that can be changed.
 pub fn device_volume() -> Option<f32> {
+    if casts::is_casting() {
+        return casts::volume();
+    }
     with(|state| {
         let elsewhere = state.elsewhere.as_ref()?;
         let mut devices = state.devices.iter();
@@ -288,6 +294,9 @@ pub fn device_volume() -> Option<f32> {
 }
 
 pub fn set_device_volume(volume: f32) {
+    if casts::is_casting() {
+        return casts::set_volume(volume);
+    }
     let device = with(|state| {
         let elsewhere = state.elsewhere.clone()?;
         let mut devices = state.devices.iter_mut();
@@ -301,10 +310,17 @@ pub fn set_device_volume(volume: f32) {
 }
 
 pub fn pick_device(app: &App, devices: &[Device], id: &str) {
+    if casts::pick(app, id) {
+        return;
+    }
     let Some(device) = devices.iter().find(|device| device.id == id) else {
         return;
     };
-    if !device.active {
+    let casting = casts::is_casting();
+    if casting {
+        casts::stop();
+    }
+    if !device.active && !(casting && device.this) {
         crate::usage::used("connect");
         let elsewhere = with(|state| state.elsewhere.is_some());
         connect::move_to(device, elsewhere == Some(true));

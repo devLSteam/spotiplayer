@@ -205,8 +205,8 @@ fn connect_song(app: &App, c: &Rc<Controller>) {
     );
     on!(playback.on_toggle_liked, c, |c, app| toggle_liked(&c, &app));
     on!(playback.on_device_menu, c, |c, app| {
-        let devices = with(|state| state.devices.clone());
-        crate::menu::device_menu(&app, devices.unwrap_or_default())
+        super::casts::show_menu(&app);
+        super::casts::look(&app);
     });
     on!(playback.on_sleep_menu, c, |c, app| crate::menu::sleep_menu(
         &app

@@ -15,7 +15,7 @@ component HeroCover inherits Rectangle {
     width: root.size;
     height: root.size;
     border-radius: 8px;
-    background: #333333;
+    background: Theme.grey(#333333);
     drop-shadow-blur: 32px;
     drop-shadow-offset-y: 6px;
     drop-shadow-color: #00000080;
@@ -25,7 +25,7 @@ component HeroCover inherits Rectangle {
         clicked => { Haptics.play(Feel.tick); Client.change-cover(root.data.uri); }
         if change.has-hover && Theme.wide: Rectangle {
             border-radius: 8px;
-            background: #000000a0;
+            background: Theme.shade.with-alpha(0.627);
             Icon { source: @image-url("icons/pencil.svg"); width: 40px; height: 40px; }
         }
     }
@@ -62,8 +62,8 @@ component Hero inherits Rectangle {
             if root.wide: Headline { text: root.data.title; }
             if !root.wide: Label { text: root.data.title; font-size: 22px; font-weight: 700; wrap: word-wrap; preferred-width: 0px; max-height: 84px; }
             if root.data.artist != "": HeroArtist { data: root.data; }
-            if root.wide && root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; color: #ffffffb3; preferred-width: 0px; }
-            if root.wide && root.data.info != "": Label { text: root.data.info; color: root.data.failed ? Theme.error : #ffffffb3; preferred-width: 0px; }
+            if root.wide && root.data.about != "" && root.data.kind == "Playlist": Label { text: root.data.about; color: Theme.text.with-alpha(0.702); preferred-width: 0px; }
+            if root.wide && root.data.info != "": Label { text: root.data.info; color: root.data.failed ? Theme.error : Theme.text.with-alpha(0.702); preferred-width: 0px; }
         }
     }
     if !root.wide && !root.podcast: VerticalLayout {
@@ -96,10 +96,10 @@ component ListSearch inherits Rectangle {
     changed enabled => { if (root.enabled && root.waits) { root.waits = false; find.focus(); } }
     height: 42px;
     border-radius: 4px;
-    background: root.tint.mix(#ffffff, 88%);
+    background: Theme.tinted(root.tint.mix(#ffffff, 88%), root.tint);
     clip: true;
-    Icon { x: 10px; source: @image-url("icons/search.svg"); width: 20px; height: 20px; tint: #ffffffd0; }
-    Label { x: 38px; width: parent.width - 44px; text: find.text != "" ? "" : root.data.kind == "Audiobook" ? "Search in this book" : root.data.kind == "Podcast" ? "Search in this podcast" : "Search in this list"; color: #ffffffd0; }
+    Icon { x: 10px; source: @image-url("icons/search.svg"); width: 20px; height: 20px; tint: Theme.text.with-alpha(0.816); }
+    Label { x: 38px; width: parent.width - 44px; text: find.text != "" ? "" : root.data.kind == "Audiobook" ? "Search in this book" : root.data.kind == "Podcast" ? "Search in this podcast" : "Search in this list"; color: Theme.text.with-alpha(0.816); }
     find := TextInput {
         x: 38px;
         width: parent.width - 46px;
@@ -110,7 +110,7 @@ component ListSearch inherits Rectangle {
         single-line: true;
         enabled: root.enabled;
         selection-background-color: Theme.accent;
-        selection-foreground-color: #000000;
+        selection-foreground-color: Theme.on-accent;
         init => { if (Client.finding) { self.focus(); root.waits = !root.enabled; } }
         edited => { Client.find-tracks(self.text); }
         key-pressed(event) => {
@@ -240,7 +240,7 @@ export component CollectionPage inherits Rectangle {
             y: 0;
             width: flick.visible-width;
             height: root.hero-height + (root.wide ? 232px : 48px);
-            background: @linear-gradient(180deg, root.tint 0%, root.tint.mix(Theme.background, 45%) 60%, Theme.background 100%);
+            background: @linear-gradient(180deg, Theme.tinted(root.tint, root.tint) 0%, Theme.tinted(root.tint.mix(Theme.background, 45%), root.tint) 60%, Theme.background 100%);
         }
         Hero {
             x: 0;
@@ -296,7 +296,7 @@ export component CollectionPage inherits Rectangle {
                         height: 32px;
                         border-radius: 16px;
                         border-width: 1px;
-                        border-color: follow-touch.has-hover && Theme.wide ? #ffffff : #ffffff80;
+                        border-color: follow-touch.has-hover && Theme.wide ? Theme.text : Theme.text.with-alpha(0.502);
                         follow := Label { width: self.preferred-width + 28px; text: Client.open-saved ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
                     }
                     accessible-role: button;
@@ -510,9 +510,9 @@ export component CollectionPage inherits Rectangle {
                 property <length> left: root.wide ? 56px : 0px;
                 y: i * self.height;
                 height: root.wide ? 56px : 64px;
-                Rectangle { x: parent.left; width: parent.cover; height: parent.cover; border-radius: 4px; background: #2a2a2a; }
-                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 - 15px; width: parent.width * (0.28 + 0.06 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: #2a2a2a; }
-                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 + 5px; width: parent.width * 0.18; height: 10px; border-radius: 5px; background: #242424; }
+                Rectangle { x: parent.left; width: parent.cover; height: parent.cover; border-radius: 4px; background: Theme.grey(#2a2a2a); }
+                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 - 15px; width: parent.width * (0.28 + 0.06 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: Theme.grey(#2a2a2a); }
+                Rectangle { x: parent.left + parent.cover + 12px; y: parent.height / 2 + 5px; width: parent.width * 0.18; height: 10px; border-radius: 5px; background: Theme.grey(#242424); }
             }
         }
         // Only as many rows as fit on the screen exist, however long the
@@ -606,7 +606,7 @@ export component CollectionPage inherits Rectangle {
         width: parent.width - 2 * root.side + 16px;
         height: root.row-height;
         border-radius: 6px;
-        background: #333333;
+        background: Theme.grey(#333333);
         TrackRow { x: 8px; width: parent.width - 16px; compact: !root.wide; editing: true; track: root.tracks[root.held]; }
     }
     if root.editing: Rectangle {
@@ -623,7 +623,7 @@ export component CollectionPage inherits Rectangle {
         height: root.inset-top + 56px;
         opacity: root.covered;
         visible: root.covered > 0;
-        background: root.tint.mix(#000000, 55%);
+        background: Theme.tinted(root.tint.mix(#000000, 55%), root.tint);
         property <length> left: Theme.wide ? root.side + 52px : 64px;
         if Theme.wide && root.covered > 0.5: RoundButton {
             x: root.side;

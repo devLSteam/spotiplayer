@@ -12,7 +12,7 @@ component HomeTile inherits Rectangle {
     height: 48px;
     border-radius: 4px;
     clip: true;
-    background: touch.down || touch.over ? #3d3d3d : #2a2a2a;
+    background: touch.down || touch.over ? Theme.grey(#3d3d3d) : Theme.grey(#2a2a2a);
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
@@ -29,7 +29,7 @@ component HomeTile inherits Rectangle {
         width: parent.width - 64px;
         height: 3px;
         border-radius: 1.5px;
-        background: #5a5a5a;
+        background: Theme.grey(#5a5a5a);
         Rectangle { x: 0; width: parent.width * clamp(root.data.progress, 0, 1); background: Theme.accent; border-radius: 1.5px; }
     }
     touch := EntryTouch {
@@ -108,7 +108,7 @@ export component HomePage inherits Rectangle {
             if !root.beside: Avatar { }
             for name[i] in Wishes.hide-podcasts ? [] : ["All", "Music", "Podcasts"]: Chip {
                 text: name;
-                base: #333333;
+                base: Theme.grey(#333333);
                 selected: Client.home-filter == i;
                 clicked => { Client.home-filter = i; Client.home-y = 0; Client.show-home(); }
             }

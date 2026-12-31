@@ -155,8 +155,17 @@ const AWAY: &str = "away:";
 const IN_TIME: &str = "Play in time with other devices (beta)";
 
 /// What cannot be done with YouTube Music.
-const ONLY_SPOTIFY: [&str; 9] = [
-    "radio", "credits", "invite", "access", "pin", "ignore", "format", "quality", "jam",
+const ONLY_SPOTIFY: [&str; 10] = [
+    "radio",
+    "credits",
+    "invite",
+    "access",
+    "pin",
+    "ignore",
+    "format",
+    "quality",
+    "jam",
+    together::HOST,
 ];
 
 #[derive(Default)]
@@ -637,7 +646,8 @@ pub fn sleep_menu(app: &App) {
     menu.show(app, Target::Sleep);
 }
 
-pub fn device_menu(app: &App, devices: Vec<Device>) {
+/// `casts` are those in the network, which know nothing of Spotify.
+pub fn device_menu(app: &App, devices: Vec<Device>, casts: Vec<playback::CastRow>) {
     let icons = app.global::<Icons>();
     let mut menu = Menu(Vec::new());
     for device in &devices {
@@ -654,13 +664,23 @@ pub fn device_menu(app: &App, devices: Vec<Device>) {
         };
         menu.add(&device.id, icon, name);
         if let Some(action) = menu.0.last_mut() {
-            action.active = device.active;
+            action.active = device.active && !casts.iter().any(|cast| cast.active);
         }
+    }
+    for cast in &casts {
+        let icon = match cast.screen {
+            true => icons.get_tv(),
+            false => icons.get_speaker(),
+        };
+        menu.add(&cast.id, icon, &cast.name);
+        menu.mark_last(cast.active);
     }
     let sheet = app.global::<Sheet>();
     sheet.set_cover(app.global::<crate::Playback>().get_cover());
     sheet.set_title("Connect".into());
-    sheet.set_subtitle(match devices.len() {
+    let alone = app.global::<crate::YouTube>().get_alone();
+    sheet.set_subtitle(match devices.len() + casts.len() {
+        0 if alone => "Looking for devices".into(),
         0 | 1 => "Open Spotify on another device to see it here".into(),
         _ => "Where the music plays".into(),
     });
@@ -688,6 +708,10 @@ pub fn together_menu(app: &App, contents: together::Menu) {
     sheet.set_title("In time (beta)".into());
     sheet.set_subtitle(contents.about.into());
     menu.show(app, Target::Together);
+}
+
+pub fn shows_devices() -> bool {
+    TARGET.with_borrow(|target| matches!(target, Target::Devices(_)))
 }
 
 pub fn shows_together() -> bool {

@@ -291,6 +291,11 @@ pub fn leave(app: &App) {
     }
 }
 
+/// Whether others play along with this device.
+pub fn is_hosting() -> bool {
+    STATE.with_borrow(|state| state.host.is_some())
+}
+
 /// With whom this device plays along.
 pub fn host_name() -> String {
     STATE.with_borrow(|state| state.along_with.clone())

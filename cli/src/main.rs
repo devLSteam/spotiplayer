@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use spotiplayer_core::auth::{self, Auth, Prompt};
 use spotiplayer_core::{
-    connect, naming, pace_delay, playlist, CancellationToken, Client, Error, Event, EventSink,
-    FormatPreference, Lookup, Options, Quality,
+    connect, naming, pace_delay, playlist, vault, CancellationToken, Client, Error, Event,
+    EventSink, FormatPreference, Lookup, Options, Quality,
 };
 
 fn main() {
@@ -32,6 +32,7 @@ fn real_main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    vault::protect_with_system();
     let access_token = Auth::new(auth::default_token_path()).access_token(
         args.force_login,
         &CancellationToken::new(),

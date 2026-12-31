@@ -43,13 +43,13 @@ pub(crate) fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String
     Ok((status, response.body_mut().read_to_string()?))
 }
 
-/// Asks an API that speaks JSON. Without a body it is a GET, else a POST.
-pub(crate) fn json(
+/// A GET without a body, else a POST of JSON.
+fn ask(
     url: &str,
     headers: &[(&str, &str)],
     body: Option<&serde_json::Value>,
-) -> Result<(u16, String)> {
-    let mut response = match body {
+) -> Result<ureq::http::Response<ureq::Body>> {
+    Ok(match body {
         None => {
             let mut request = agent().get(url);
             for (name, value) in headers {
@@ -64,7 +64,16 @@ pub(crate) fn json(
             }
             request.send(body.to_string())?
         }
-    };
+    })
+}
+
+/// Asks an API that speaks JSON. Without a body it is a GET, else a POST.
+pub(crate) fn json(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, String)> {
+    let mut response = ask(url, headers, body)?;
     let status = response.status().as_u16();
     let body = response.body_mut().with_config().limit(MAX_JSON_BYTES);
     Ok((status, body.read_to_string()?))
@@ -150,4 +159,35 @@ pub(crate) fn open(url: &str, longest: Duration) -> Result<(Option<u64>, impl st
     }
     let body = response.into_body();
     Ok((body.content_length(), body.into_reader()))
+}
+
+/// An answer of an API that limits how often it is asked.
+pub(crate) struct Limited {
+    pub status: u16,
+    pub body: String,
+    /// Requests left until the limit starts over.
+    pub remaining: Option<u64>,
+    /// Seconds until then.
+    pub reset_in: Option<u64>,
+}
+
+/// Like [`json`], with what the server says about its limit.
+pub(crate) fn json_limited(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<Limited> {
+    let mut response = ask(url, headers, body)?;
+    let number = |name: &str| -> Option<u64> {
+        let value = response.headers().get(name)?;
+        value.to_str().ok()?.trim().parse().ok()
+    };
+    let remaining = number("x-ratelimit-remaining");
+    let reset_in = number("x-ratelimit-reset-in");
+    Ok(Limited {
+        status: response.status().as_u16(),
+        remaining,
+        reset_in,
+        body: response.body_mut().read_to_string()?,
+    })
 }

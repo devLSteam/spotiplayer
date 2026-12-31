@@ -149,7 +149,7 @@ export component ActionSheet inherits Rectangle {
                     width: 100%;
                     height: root.entry;
                     opacity: action.off ? 0.4 : 1;
-                    background: touch.pressed || touch.has-hover ? #ffffff1a : transparent;
+                    background: touch.pressed || touch.has-hover ? Theme.text.with-alpha(0.102) : transparent;
                     accessible-role: button;
                     accessible-label: action.text;
                     accessible-enabled: !action.off;

@@ -8,6 +8,9 @@ them was downloaded before. On Android, links can be shared to the app from Spot
 and retry downloads, remembers its settings and writes title, artist, album, track
 number and cover into the files. It shares the sign-in with the CLI.
 
+Ctrl+K opens a box that jumps to any page or anything in the library (`gui/src/jump.rs`); Ctrl+F
+is the search.
+
 The app runs once. `spotiplayer-app <link>` opens a link in the one that
 runs. *Open Spotify links here* in the settings makes it the app for `spotify:`
 links and gives them back when turned off. Media keys and the controls of the
@@ -67,6 +70,27 @@ own one. Private playlists cannot be opened, but unlisted ones can.
 Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next
 one ahead of time, and the last 20 are kept in the cache. Google documents none of this:
 if it stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows where.
+A daily check on the developers' server runs these tests (`tools/check-youtube.sh`) and
+sends a notification when they fail and again when they pass.
+
+## Chromecast and network players
+
+The menu for devices also shows Chromecast devices and players that speak DLNA (UPnP).
+The code is in `player/src/cast*`; in the engine it takes the place of the speaker, so
+queue, repeat and statistics work as always. Effects, crossfade, mixes and the
+visualizer need the sound here and do not apply.
+
+- Only music from YouTube Music and the user's own files is cast, never anything from
+  Spotify, streamed or downloaded. `core/src/casting.rs` decides by the address and
+  `Offer::new` in `player/src/cast/serve.rs` is the only way to hand out a file. It ignores
+  downloads, and files in the folder for downloads do not count as the user's own. The
+  queue skips such songs with a message.
+- The device loads the song from a small server in the app. It runs only while casting, at
+  the address in the local network, and knows the current and the next song under random
+  paths. These addresses do not go into logs.
+- Devices are looked for (mDNS and SSDP) while the menu is open.
+- Chromecasts have certificates that nobody vouches for, so they are not checked.
+- `player/src/cast/tests.rs` has pretended devices on localhost.
 
 ## Android
 
@@ -132,14 +156,30 @@ old app first.
 
 The first run opens a browser for OAuth Authorization Code + PKCE (spotifast's
 playback client, `streaming` scope). Tokens are cached in
-`%APPDATA%\spotidownloader\tokens.json` (`~/spotidownloader/tokens.json` on
+`%APPDATA%\spotidownloader\tokens.sealed` (`~/spotidownloader/tokens.sealed` on
 Linux) and refreshed automatically; use
-`--login` to sign in again from scratch.
+`--login` to sign in again from scratch. App and CLI take turns with a lock file, so only
+one of them renews a token.
+
+`core/src/vault.rs` seals this file, the session of the account (`cloud.sealed`) and the
+keys of paired devices (`partners.sealed`). `Secret::new(path)` is all that something new
+needs. librespot stores no sign-in.
+
+- Linux: the Secret Service keeps a random key, the files are encrypted with it.
+- Windows: DPAPI. Android: an AES key in the Keystore that cannot be exported (`Keys.java`).
+- Without any of them there is a plain file (`.json`) that only the user can read, and one
+  line in the log. It moves as soon as sealing works, and is removed only after the sealed
+  one was read back. If both are there, the plain one is newer.
+- A locked keyring is an error, not a sign-out: nothing is overwritten or removed. The
+  system asks to unlock it once per start, and nobody waits longer than 30 seconds for it.
+- If the key is gone for good, the user has to sign in again. Versions before this one
+  cannot read sealed files either.
+- The demo and tests use plain files and never touch the keyring.
 
 ## Updates
 
 `gui/src/update.rs` asks GitLab for the latest release 8 seconds after the start and every
-12 hours, and sends nothing but the question. "Later" lasts a day.
+hour, on phones also when the user comes back, and sends nothing but the question. "Later" lasts a day.
 
 - Windows and the AppImage: the file is fetched next to the program, takes its place and
   starts. Windows keeps the old one as `.old` until the next start.
@@ -150,3 +190,12 @@ Linux) and refreshed automatically; use
 Files have to keep their names in the release and lie in the package `spotiplayer` with the
 number of the version. The release has to be published last. The popup shows the points below
 the first `##` of its notes, up to the first colon or full stop.
+
+## ListenBrainz
+
+Off until the user pastes their token under Account. `core/src/listenbrainz.rs` has
+the rules and the API, `gui/src/scrobble.rs` the thread that sends. A song counts after
+half of it or 4 minutes of heard time; podcasts, episodes, audiobooks and audio dramas
+never do, and nothing does in a private session or on another device. What could not be
+sent waits in `scrobbles.json` (at most 2000). The token is in `listenbrainz.json`,
+neither synced nor in backups nor logged; removing it also empties the queue.

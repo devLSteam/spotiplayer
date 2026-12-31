@@ -38,6 +38,21 @@ pub fn tidy_soon() {
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn tidy_soon() {}
 
+/// Whether an address of a document on Android is below that of a folder. If
+/// that cannot be told, it says yes.
+#[cfg(any(test, target_os = "android"))]
+fn is_document_in(place: &str, folder: &str) -> bool {
+    let place = place.rsplit_once("/document/");
+    let folder = folder.split_once("/tree/");
+    let (Some((_, place)), Some((_, folder))) = (place, folder) else {
+        return true;
+    };
+    let (place, folder) = (place.to_lowercase(), folder.to_lowercase());
+    let folder = folder.split('/').next().unwrap_or_default();
+    let rest = place.strip_prefix(folder);
+    rest.is_some_and(|rest| rest.starts_with("%2f") || folder.ends_with("%3a"))
+}
+
 type SharedCallback = Rc<dyn Fn(String)>;
 
 thread_local! {
@@ -97,4 +112,27 @@ pub enum Remote {
     Jump(usize),
     /// Another app says something short.
     Duck(bool),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_document_in;
+
+    #[test]
+    fn knows_what_is_in_a_folder() {
+        let tree = "content://x/tree/primary%3AMusic";
+        let song = format!("{tree}/document/primary%3AMusic%2FNew%2FSong.ogg");
+        assert!(is_document_in(&song, tree));
+        assert!(is_document_in(
+            &song,
+            "content://x/tree/primary%3AMusic%2Fnew"
+        ));
+        assert!(is_document_in(&song, "content://x/tree/primary%3A"));
+        assert!(!is_document_in(
+            &song,
+            "content://x/tree/primary%3AMusic%2FNe"
+        ));
+        assert!(!is_document_in(&song, "content://x/tree/1234%3AMusic"));
+        assert!(is_document_in("elsewhere", tree));
+    }
 }

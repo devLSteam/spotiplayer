@@ -31,6 +31,10 @@ pub fn use_folder(folder: PathBuf) {
     let _ = DEMO.set(folder);
 }
 
+pub fn protect_sign_ins() {
+    spotiplayer_core::vault::protect_with_system();
+}
+
 pub fn token_path() -> PathBuf {
     match DEMO.get() {
         Some(folder) => folder.join("tokens.json"),
@@ -93,6 +97,18 @@ pub fn files_in(folder: &Path) -> std::io::Result<Vec<(String, String)>> {
 /// Opens one of [`files_in`].
 pub fn open_file(place: &str) -> std::io::Result<std::fs::File> {
     std::fs::File::open(place)
+}
+
+/// Whether this one of [`files_in`] is in the folder for downloads, the usual
+/// or the chosen one. Blocking.
+pub fn is_download(chosen: Option<&Path>, place: &str) -> bool {
+    // Links may lead there, too.
+    let Ok(place) = Path::new(place).canonicalize() else {
+        return true;
+    };
+    let folders = [output_dir(None), output_dir(chosen)];
+    let mut folders = folders.iter().filter_map(|dir| dir.canonicalize().ok());
+    folders.any(|dir| place.starts_with(dir))
 }
 
 /// To the thread that talks to the system.

@@ -53,7 +53,7 @@ pub fn heard(event: &Event) {
             player.next = next.iter().take(connect::MAX_NEXT).cloned().collect();
             player.queued = *queued;
         }
-        Event::Error(_) | Event::Tempo(..) => {}
+        Event::Error(_) | Event::Tempo(..) | Event::Cast(_) | Event::CastVolume(_) => {}
     });
 }
 

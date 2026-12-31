@@ -18,7 +18,7 @@ export global Playback {
     // Moves behind the big player instead of the cover.
     in property <image> canvas;
     in property <bool> has-canvas;
-    in property <color> tint: #333333;
+    in property <color> tint: Theme.grey(#333333);
     in property <string> context-uri;
     in property <string> context-kind;
     in property <string> context-title;
@@ -70,8 +70,9 @@ export global Playback {
     // The cover, but nothing to recognize.
     in property <image> backdrop;
     in property <string> sleep;
-    // There are other devices, and the name of the one that plays.
-    in property <bool> can-connect;
+    // The name of the other device that plays, and whether it plays what is
+    // in the queue here.
+    in property <bool> casting;
     // Only the small player, above all other windows.
     in property <bool> mini;
     callback toggle-mini();
@@ -159,7 +160,7 @@ export component ModeButton inherits Rectangle {
         source: root.icon;
         width: root.icon-size;
         height: self.width;
-        tint: root.on ? Theme.accent : touch.has-hover ? Theme.text : #ffffffd0;
+        tint: root.on ? Theme.accent : touch.has-hover ? Theme.text : Theme.text.with-alpha(0.816);
         opacity: touch.pressed ? 0.6 : 1;
     }
     if root.on: Rectangle {
@@ -196,12 +197,12 @@ export component PlayButton inherits Rectangle {
         width: root.size * root.scale;
         height: self.width;
         border-radius: self.width / 2;
-        background: Playback.active ? #ffffff : #7f7f7f;
+        background: Playback.active ? Theme.text : #7f7f7f;
         opacity: Playback.loading ? 0.7 : 1;
         animate opacity { duration: Theme.fade; }
         Icon {
             source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
-            tint: #000000;
+            tint: Theme.on-accent;
             width: root.size * 0.44;
             height: self.width;
         }
@@ -226,7 +227,7 @@ export component LikeButton inherits Rectangle {
     animate size { duration: 220ms; easing: cubic-bezier(0.3, 2.2, 0.5, 1); }
     Icon {
         source: Playback.liked ? @image-url("icons/check-badge.svg") : @image-url("icons/circle-plus.svg");
-        tint: Playback.liked ? Theme.accent : #ffffffd0;
+        tint: Playback.liked ? Theme.accent : Theme.text.with-alpha(0.816);
         width: root.icon-size * root.size;
         height: self.width;
     }
@@ -236,7 +237,7 @@ export component LikeButton inherits Rectangle {
 export component SmallButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
-    in property <color> tint: #ffffffd0;
+    in property <color> tint: Theme.text.with-alpha(0.816);
     in property <length> icon-size: 24px;
     in property <bool> enabled: true;
     callback clicked();

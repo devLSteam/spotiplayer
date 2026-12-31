@@ -40,6 +40,7 @@ async fn plays_pauses_and_goes_on() {
                 }),
                 None => Err(std::io::ErrorKind::NotFound.into()),
             }),
+            lend: std::sync::Arc::new(|_, _| Err(std::io::ErrorKind::PermissionDenied.into())),
             streaming: Box::new(|| Streaming {
                 kbps: 320,
                 normalise: true,

@@ -25,10 +25,12 @@ import { ActionSheet, Icons, Sheet } from "sheet.slint";
 import { Studio } from "studio.slint";
 import { Update, UpdatePage } from "update.slint";
 import { Usage, UsagePage } from "usage.slint";
+import { Scrobble } from "scrobble.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
+import { Jump, JumpBox, JumpRow } from "jump.slint";
 
-export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
+export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Jump, JumpRow, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Scrobble, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
 
 enum Menu { none, format, quality }
 
@@ -64,7 +66,7 @@ component BottomMenu inherits Rectangle {
             y: 0;
             height: parent.height + (root.sheet ? 16px : 0px);
             border-radius: root.sheet ? 16px : 4px;
-            background: #282828;
+            background: Theme.grey(#282828);
             drop-shadow-blur: root.sheet ? 0px : 24px;
             drop-shadow-offset-y: root.sheet ? 0px : 8px;
             drop-shadow-color: root.sheet ? transparent : #00000080;
@@ -78,7 +80,7 @@ component BottomMenu inherits Rectangle {
             y: root.top + i * root.entry-height;
             width: 100%;
             height: root.entry-height;
-            background: entry-touch.pressed || entry-touch.has-hover ? #ffffff1a : transparent;
+            background: entry-touch.pressed || entry-touch.has-hover ? Theme.text.with-alpha(0.102) : transparent;
             animate background { duration: 80ms; }
             accessible-role: button;
             accessible-label: choice;
@@ -124,8 +126,8 @@ component Tab inherits Rectangle {
         width: 40px;
         height: 40px;
         border-radius: 20px;
-        background: #ffffff;
-        Icon { source: root.icon; tint: #000000; width: 24px; height: 24px; }
+        background: Theme.text;
+        Icon { source: root.icon; tint: Theme.on-accent; width: 24px; height: 24px; }
     }
     if !root.circled: VerticalLayout {
         alignment: center;
@@ -155,9 +157,9 @@ component Banner inherits Rectangle {
         spacing: 12px;
         if root.warning: VerticalLayout {
             alignment: center;
-            Icon { source: @image-url("icons/triangle-alert.svg"); }
+            Icon { source: @image-url("icons/triangle-alert.svg"); tint: #ffffff; }
         }
-        Label { text: root.text; wrap: word-wrap; horizontal-stretch: 1; preferred-width: 0px; }
+        Label { text: root.text; color: #ffffff; wrap: word-wrap; horizontal-stretch: 1; preferred-width: 0px; }
         VerticalLayout {
             alignment: center;
             Pill { text: root.action; clicked => { root.clicked(); } }
@@ -169,6 +171,9 @@ export component App inherits Window {
     title: "spotiplayer";
     icon: Look.icons[Look.icon];
     background: Theme.bar;
+    // The DJ desk and the stories are dark in both designs.
+    property <bool> stage: Desk.open || Recap.story;
+    changed stage => { Theme.stage = root.stage; }
     default-font-family: Theme.font;
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -329,6 +334,8 @@ export component App inherits Window {
     changed story => { if (!root.story) { keys.focus(); } }
     property <bool> desk: Desk.open;
     changed desk => { if (!root.desk) { keys.focus(); } }
+    property <bool> jumping: Jump.open;
+    changed jumping => { if (!root.jumping) { keys.focus(); } }
     property <bool> welcome: Cloud.step > 0;
     changed welcome => { if (!root.welcome) { keys.focus(); } }
     changed page => { if (root.page != Page.search) { keys.focus(); } }
@@ -349,6 +356,10 @@ export component App inherits Window {
             if (root.full && event.modifiers.control && (event.text == "m" || event.text == "f" || event.text == "k")) { Playback.toggle-full(); }
             if (((event.text == Key.Back || event.text == Key.Escape) && Playback.mini) || (event.modifiers.control && event.text == "m" && root.folder-is-path)) {
                 Playback.toggle-mini();
+                return accept;
+            }
+            if (!Playback.mini && root.folder-is-path && event.modifiers.control && event.text == "k") {
+                if (Cloud.step == 0 && !Update.open && !Usage.open && !Prompt.open) { Jump.show(); }
                 return accept;
             }
             if (!Playback.mini && event.modifiers.control && (event.text == "f" || event.text == "k")) {
@@ -449,7 +460,7 @@ export component App inherits Window {
                 Rectangle {
                     width: 48px;
                     border-radius: 24px;
-                    background: Theme.field;
+                    background: Theme.light ? #ffffff : Theme.field;
                     RoundButton {
                         icon: root.page == Page.home ? @image-url("icons/house-filled.svg") : @image-url("icons/house.svg");
                         tint: root.page == Page.home ? Theme.text : Theme.muted;
@@ -462,7 +473,7 @@ export component App inherits Window {
                     horizontal-stretch: 1;
                     max-width: 474px;
                     border-radius: 24px;
-                    background: Theme.field;
+                    background: Theme.light ? #ffffff : Theme.field;
                     placeholder: "What do you want to listen to?";
                     text <=> Client.query;
                     entered => { if (root.page != Page.search) { Client.switch-tab(1); } }
@@ -472,12 +483,12 @@ export component App inherits Window {
                 if !root.signed-in && !YouTube.alone: Rectangle {
                     width: 100px;
                     border-radius: 24px;
-                    background: login-touch.has-hover ? #f0f0f0 : #ffffff;
+                    background: login-touch.has-hover ? Theme.primary-hover : Theme.text;
                     opacity: root.signing-in ? 0.5 : 1;
                     accessible-role: button;
                     accessible-label: "Log in";
                     accessible-action-default => { root.login(); }
-                    Label { text: "Log in"; color: #000000; font-size: 16px; font-weight: 700; }
+                    Label { text: "Log in"; color: Theme.on-accent; font-size: 16px; font-weight: 700; }
                     login-touch := TouchArea {
                         enabled: !root.signing-in;
                         mouse-cursor: pointer;
@@ -759,7 +770,7 @@ export component App inherits Window {
             y: 0;
             width: 100%;
             height: root.page-top;
-            background: @linear-gradient(180deg, #00000066 0%, #00000000 100%);
+            background: @linear-gradient(180deg, Theme.shade.with-alpha(0.400) 0%, Theme.shade.transparentize(1) 100%);
         }
         if root.create-shown > 0: CreateSheet { x: 0; y: 0; width: 100%; height: 100%; shown: root.create-shown; inset-bottom: root.bottom; }
         if root.compact: Rectangle {
@@ -768,7 +779,7 @@ export component App inherits Window {
             width: 100%;
             height: root.bars + 24px;
             // The page shows through a little.
-            background: @linear-gradient(180deg, #00000000 0%, #000000eb 45%, #000000 100%);
+            background: @linear-gradient(180deg, Theme.shade.transparentize(1) 0%, Theme.shade.with-alpha(0.922) 45%, Theme.shade 100%);
             if root.jam-bar > 0: JamBar {
                 opacity: root.jam-bar;
                 x: 8px;
@@ -847,11 +858,11 @@ export component App inherits Window {
             width: min(root.width - 24px, 736px);
             height: 48px;
             border-radius: 6px;
-            background: #ffffff;
+            background: Theme.text;
             opacity: 0;
             animate opacity { duration: Theme.fade; }
             init => { self.opacity = 1; }
-            Label { x: 16px; width: parent.width - 32px; text: root.notice; color: #121212; font-weight: 700; }
+            Label { x: 16px; width: parent.width - 32px; text: root.notice; color: Theme.background; font-weight: 700; }
             TouchArea { clicked => { Haptics.play(Feel.tick); root.notice = ""; } }
             Timer { interval: 2800ms; running: true; triggered => { root.notice = ""; } }
         }
@@ -861,8 +872,8 @@ export component App inherits Window {
             width: stats.preferred-width + 16px;
             height: 22px;
             border-radius: 4px;
-            background: #000000c0;
-            stats := Label { text: Look.stats; font-size: 11px; color: #ffffff; horizontal-alignment: center; overflow: clip; }
+            background: Theme.shade.with-alpha(0.753);
+            stats := Label { text: Look.stats; font-size: 11px; color: Theme.text; horizontal-alignment: center; overflow: clip; }
         }
         if root.sheet-shown > 0: ActionSheet {
             x: 0;
@@ -935,5 +946,6 @@ export component App inherits Window {
     }
     if Update.open && Cloud.step == 0 && !Playback.mini: UpdatePage { x: 0; y: 0; width: root.width; height: root.height; }
     if Usage.open && !Update.open && Cloud.step == 0 && !Playback.mini: UsagePage { x: 0; y: 0; width: root.width; height: root.height; }
+    if Jump.open && !Playback.mini: JumpBox { x: 0; y: 0; width: root.width; height: root.height; }
     if Playback.mini: MiniWindow { x: 0; y: 0; width: root.width; height: root.height; }
 }

@@ -36,6 +36,7 @@ mod drama;
 mod frame;
 mod glow;
 mod jam;
+mod jump;
 pub mod library;
 mod local;
 mod look;
@@ -52,6 +53,7 @@ mod private;
 mod recap;
 mod scenes;
 mod screen;
+mod scrobble;
 mod sharing;
 mod smart;
 mod source;
@@ -96,6 +98,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     crash::watch();
+    if !demo::active() {
+        platform::protect_sign_ins();
+    }
     let started = std::time::Instant::now();
     let app = App::new()?;
     {
@@ -132,6 +137,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     controller.show_settings();
     controller.worker.load_covers(covers);
     callbacks::connect(&app, &controller);
+    jump::connect(&app, &controller);
     {
         controller.pass_preferences();
         wishes::connect(&app, &controller);
@@ -155,6 +161,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         update::connect(&app, &controller);
         youtube::connect(&app, &controller);
         usage::connect(&app, &controller);
+        scrobble::connect(&app);
         playback::start(&app, &controller);
         #[cfg(target_os = "android")]
         {

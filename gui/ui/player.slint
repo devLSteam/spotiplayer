@@ -1,7 +1,6 @@
 // The big player.
 
 import { Slide } from "bars.slint";
-import { YouTube } from "client.slint";
 import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
 import { Controls, LyricsLines, LyricsPage, SungLines } from "lyrics.slint";
 import { LikeButton, Playback, SmallButton } from "playback.slint";
@@ -12,7 +11,7 @@ import { AboutText, Cover, Icon, Label, Reveal, RoundButton, Slider, Theme } fro
 
 component CardFrame inherits Rectangle {
     border-radius: 12px;
-    background: #282828;
+    background: Theme.grey(#282828);
     clip: true;
     @children
 }
@@ -108,7 +107,7 @@ export component PlayerPage inherits Rectangle {
             y: 0;
             width: root.width;
             height: root.height * 1.15;
-            background: @linear-gradient(180deg, root.tint.brighter(25%) 0%, root.tint.mix(#121212, 60%) 70%, Theme.background 100%);
+            background: @linear-gradient(180deg, Theme.tinted(root.tint.brighter(25%), root.tint) 0%, Theme.tinted(root.tint.mix(#121212, 60%), root.tint) 70%, Theme.background 100%);
         }
         if Studio.moves && !root.behind: Glow { x: 0; y: 0; width: root.width; height: root.height; tint: root.tint; }
         if Visualizer.picture.width > 0: Rectangle {
@@ -119,9 +118,9 @@ export component PlayerPage inherits Rectangle {
             opacity: 1 - root.big;
             Image { width: 100%; height: 100%; source: Visualizer.picture; image-fit: cover; }
             if !Visualizer.whole: Image { width: 100%; height: 100%; opacity: 0.75; source: Visualizer.grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
-            if !Visualizer.whole: Rectangle { background: root.flat ? @linear-gradient(90deg, #00000000 25%, #000000b8 60%, #000000c8 100%) : @linear-gradient(180deg, #000000a0 0%, #00000000 18%, #00000000 30%, #000000b8 66%, Theme.background 100%); }
-            if root.sings && root.flat: Rectangle { background: @linear-gradient(180deg, #00000000 15%, #000000a0 60%, #000000b0 100%); }
-            if root.sings && !root.flat: Rectangle { background: @linear-gradient(180deg, #00000000 20%, #00000080 48%, #00000060 70%, #00000000 90%); }
+            if !Visualizer.whole || Theme.light: Rectangle { background: root.flat ? @linear-gradient(90deg, Theme.shade.transparentize(1) 25%, Theme.shade.with-alpha(0.722) 60%, Theme.shade.with-alpha(0.784) 100%) : @linear-gradient(180deg, Theme.shade.with-alpha(0.627) 0%, Theme.shade.transparentize(1) 18%, Theme.shade.transparentize(1) 30%, Theme.shade.with-alpha(0.722) 66%, Theme.background 100%); }
+            if root.sings && root.flat: Rectangle { background: @linear-gradient(180deg, Theme.shade.transparentize(1) 15%, Theme.shade.with-alpha(0.627) 60%, Theme.shade.with-alpha(0.690) 100%); }
+            if root.sings && !root.flat: Rectangle { background: @linear-gradient(180deg, Theme.shade.transparentize(1) 20%, Theme.shade.with-alpha(0.502) 48%, Theme.shade.with-alpha(0.376) 70%, Theme.shade.transparentize(1) 90%); }
         }
         if root.has-canvas: Rectangle {
             x: 0;
@@ -131,9 +130,9 @@ export component PlayerPage inherits Rectangle {
             opacity: 0;
             animate opacity { duration: 400ms; }
             init => { self.opacity = 1; }
-            background: #000000;
+            background: Theme.shade;
             Image { width: 100%; height: 100%; source: Playback.canvas; image-fit: cover; }
-            Rectangle { background: @linear-gradient(180deg, #00000080 0%, #00000000 20%, #00000000 50%, #000000b3 75%, Theme.background 100%); }
+            Rectangle { background: @linear-gradient(180deg, Theme.shade.with-alpha(0.502) 0%, Theme.shade.transparentize(1) 20%, Theme.shade.transparentize(1) 50%, Theme.shade.with-alpha(0.702) 75%, Theme.background 100%); }
         }
         page := VerticalLayout {
             width: root.width;
@@ -196,7 +195,7 @@ export component PlayerPage inherits Rectangle {
                                 drop-shadow-blur: 32px;
                                 drop-shadow-offset-y: 8px;
                                 drop-shadow-color: #00000066;
-                                background: #333333;
+                                background: Theme.grey(#333333);
                                 Cover { size: parent.width; source: Playback.cover; }
                                 // Holding it keeps it as a picture.
                                 cover-touch := TouchArea {
@@ -264,7 +263,7 @@ export component PlayerPage inherits Rectangle {
                                 height: 22px;
                                 mouse-cursor: pointer;
                                 clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height); Playback.open-artists(); }
-                                Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: #ffffffb3; opacity: artist.pressed ? 0.6 : 1; }
+                                Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: Theme.text.with-alpha(0.702); opacity: artist.pressed ? 0.6 : 1; }
                             }
                         }
                         if Playback.likable: VerticalLayout { alignment: center; LikeButton { width: 40px; } }
@@ -280,37 +279,37 @@ export component PlayerPage inherits Rectangle {
                     }
                     HorizontalLayout {
                         height: 16px;
-                        if !root.beside: Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: #ffffffb3; }
-                        if root.about != "": Label { text: root.about; font-size: 11px; color: Playback.device != "" || Playback.sleep != "" ? Theme.accent : #ffffffb3; horizontal-alignment: center; }
-                        if !root.beside: Label { text: Playback.duration; font-size: 11px; color: #ffffffb3; horizontal-alignment: right; }
+                        if !root.beside: Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: Theme.text.with-alpha(0.702); }
+                        if root.about != "": Label { text: root.about; font-size: 11px; color: Playback.device != "" || Playback.sleep != "" ? Theme.accent : Theme.text.with-alpha(0.702); horizontal-alignment: center; }
+                        if !root.beside: Label { text: Playback.duration; font-size: 11px; color: Theme.text.with-alpha(0.702); horizontal-alignment: right; }
                     }
                     if !root.beside: Controls { }
                     // Below the buttons of Controls, one each.
                     if !Playback.podcast: HorizontalLayout {
                         height: 48px;
-                        Rectangle { width: 48px; if Playback.can-connect || YouTube.alone: SmallButton { enabled: !YouTube.alone; x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
+                        Rectangle { width: 48px; SmallButton { x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
                         Rectangle { }
-                        Rectangle { width: 48px; SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : #ffffffd0; clicked => { Studio.open = true; } } }
+                        Rectangle { width: 48px; SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { Studio.open = true; } } }
                         Rectangle { }
-                        Rectangle { width: 64px; SmallButton { icon: @image-url("icons/headphones.svg"); label: "3D sound"; tint: Studio.space ? Theme.accent : #ffffffd0; clicked => { Studio.around = true; } } }
+                        Rectangle { width: 64px; SmallButton { icon: @image-url("icons/headphones.svg"); label: "3D sound"; tint: Studio.space ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { Studio.around = true; } } }
                         Rectangle { }
-                        Rectangle { width: 48px; SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } } }
+                        Rectangle { width: 48px; SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } } }
                         Rectangle { }
-                        Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
+                        Rectangle { width: 48px; if Playback.device == "" || Playback.casting: SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
                     }
                     // Stories have fewer, spread evenly.
                     if Playback.podcast: HorizontalLayout {
                         height: 48px;
                         alignment: space-around;
-                        if Playback.can-connect || YouTube.alone: SmallButton { enabled: !YouTube.alone; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } }
-                        SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } }
+                        SmallButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } }
+                        SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : Theme.text.with-alpha(0.816); clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } }
                     }
                     // There is no bar with it.
                     if root.full: HorizontalLayout {
                         height: 48px;
                         alignment: center;
                         spacing: 12px;
-                        VerticalLayout { alignment: center; Icon { source: Playback.volume == 0 ? @image-url("icons/volume-x.svg") : @image-url("icons/volume-2.svg"); tint: #ffffffd0; width: 20px; height: 20px; } }
+                        VerticalLayout { alignment: center; Icon { source: Playback.volume == 0 ? @image-url("icons/volume-x.svg") : @image-url("icons/volume-2.svg"); tint: Theme.text.with-alpha(0.816); width: 20px; height: 20px; } }
                         VerticalLayout { alignment: center; Slider { width: 180px; label: "Volume"; live: true; value: Playback.volume; changed-to(value) => { Playback.volume = value; Playback.set-volume(value); } } }
                     }
                     Rectangle { height: root.flat ? 0px : 20px; }
@@ -322,7 +321,7 @@ export component PlayerPage inherits Rectangle {
                 spacing: 16px;
                 if Playback.lyrics.length > 0: CardFrame {
                     height: 300px;
-                    background: Playback.tint.mix(#ffffff, 82%);
+                    background: Theme.tinted(Playback.tint.mix(#ffffff, 82%), Playback.tint);
                     Label { x: 16px; y: 14px; height: 24px; text: "Lyrics"; font-size: 16px; font-weight: 700; }
                     Rectangle {
                         x: 16px;
@@ -345,8 +344,8 @@ export component PlayerPage inherits Rectangle {
                         width: 112px;
                         height: 32px;
                         border-radius: 16px;
-                        background: #ffffff;
-                        Label { text: "Show lyrics"; font-size: 13px; font-weight: 700; color: #000000; overflow: clip; }
+                        background: Theme.text;
+                        Label { text: "Show lyrics"; font-size: 13px; font-weight: 700; color: Theme.on-accent; overflow: clip; }
                     }
                     TouchArea { clicked => { Haptics.play(Feel.tick); Playback.show-lyrics = true; } }
                 }
@@ -359,7 +358,7 @@ export component PlayerPage inherits Rectangle {
                         height: Playback.about-cover.width > 0 ? min(self.width * 0.75, 300px) : 48px;
                         clip: true;
                         Image { width: 100%; height: 100%; source: Playback.about-cover; image-fit: cover; }
-                        Rectangle { background: @linear-gradient(180deg, #00000080 0%, #00000000 40%); }
+                        Rectangle { background: @linear-gradient(180deg, Theme.shade.with-alpha(0.502) 0%, Theme.shade.transparentize(1) 40%); }
                         Label { x: 16px; y: 14px; height: 24px; text: "About the artist"; font-size: 16px; font-weight: 700; }
                     }
                     about-column := VerticalLayout {
@@ -375,7 +374,7 @@ export component PlayerPage inherits Rectangle {
                                 height: 32px;
                                 border-radius: 16px;
                                 border-width: 1px;
-                                border-color: #ffffff80;
+                                border-color: Theme.text.with-alpha(0.502);
                                 follow := Label { text: Playback.about-followed ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
                                 TouchArea { clicked => { Haptics.play(Feel.like); Playback.follow-about(); } }
                             }
@@ -441,7 +440,7 @@ export component PlayerPage inherits Rectangle {
         width: 100%;
         height: root.inset-top + 64px;
         opacity: root.collapsed;
-        background: root.tint;
+        background: Theme.tinted(root.tint, root.tint);
         TouchArea { clicked => { Haptics.play(Feel.tick); flick.content-y = 0; } }
         HorizontalLayout {
             y: root.inset-top;
@@ -456,12 +455,12 @@ export component PlayerPage inherits Rectangle {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 Label { text: Playback.title; font-size: 14px; font-weight: 700; }
-                Label { text: Playback.artist; font-size: 13px; color: #ffffffb3; }
+                Label { text: Playback.artist; font-size: 13px; color: Theme.text.with-alpha(0.702); }
             }
             if Playback.likable: VerticalLayout { alignment: center; LikeButton { icon-size: 24px; } }
             VerticalLayout { alignment: center; RoundButton { icon: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); icon-size: 26px; tint: Theme.text; label: Playback.playing ? "Pause" : "Play"; clicked => { Playback.toggle(); } } }
         }
-        Rectangle { x: 0; y: parent.height - 2px; width: parent.width * clamp(Playback.progress, 0, 1); height: 2px; background: #ffffff; }
+        Rectangle { x: 0; y: parent.height - 2px; width: parent.width * clamp(Playback.progress, 0, 1); height: 2px; background: Theme.text; }
     }
     if Playback.show-lyrics: lyrics-pull := PullDown {
         ready: lyrics.at-top;

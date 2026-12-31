@@ -1,0 +1,38 @@
+import { Field, Label, Pill, Theme } from "theme.slint";
+
+export global Scrobble {
+    // Empty while there is no token.
+    in property <string> user;
+    // The token is no longer taken.
+    in property <bool> denied;
+    in property <string> note;
+    in property <bool> busy;
+    callback connect(string);
+    callback remove();
+}
+
+export component ScrobbleRows inherits VerticalLayout {
+    spacing: 12px;
+    Label { text: "Listens are public at ListenBrainz. Songs may count twice if Spotify is already connected there."; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    if Scrobble.user != "": Label {
+        text: Scrobble.denied ? "The token of " + Scrobble.user + " is no longer valid" : "Scrobbling as " + Scrobble.user;
+        wrap: word-wrap;
+    }
+    if Scrobble.user == "" || Scrobble.denied: VerticalLayout {
+        spacing: 8px;
+        field := Field {
+            placeholder: "User token";
+            input-type: InputType.password;
+            accepted => { Scrobble.connect(self.text); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Pill { text: Scrobble.busy ? "Checking…" : "Connect"; enabled: !Scrobble.busy && field.text != ""; clicked => { Scrobble.connect(field.text); } }
+        }
+    }
+    if Scrobble.note != "": Label { text: Scrobble.note; color: Theme.muted; wrap: word-wrap; }
+    if Scrobble.user != "": HorizontalLayout {
+        alignment: start;
+        Pill { text: "Remove"; clicked => { Scrobble.remove(); } }
+    }
+}

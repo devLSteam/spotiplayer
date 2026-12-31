@@ -10,6 +10,7 @@
 pub mod auth;
 pub mod browse;
 pub mod canvas;
+pub mod casting;
 pub mod categories;
 mod client;
 pub mod cloud;
@@ -22,6 +23,7 @@ pub mod folders;
 pub mod format;
 mod http;
 pub mod jam;
+pub mod listenbrainz;
 pub mod local;
 pub mod lrclib;
 mod lyrics;
@@ -41,6 +43,7 @@ mod tags;
 pub mod tempo;
 pub mod update;
 pub mod uri;
+pub mod vault;
 mod web;
 pub mod youtube;
 

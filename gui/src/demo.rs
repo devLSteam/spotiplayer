@@ -25,6 +25,7 @@ use spotiplayer_core::{Collection, Details, Error, Job, Line, Offer, Result};
 #[cfg(not(target_os = "android"))]
 use spotiplayer_player::{Context, Item};
 
+use crate::account::now;
 #[cfg(not(target_os = "android"))]
 use crate::diary::{moment, Diary, Heard};
 use crate::platform;
@@ -273,11 +274,6 @@ pub fn wav(title: &str, artist: &str, seconds: u32) -> Vec<u8> {
         chunk("data", &sound),
     ];
     chunk("RIFF", &parts.concat())
-}
-
-fn now() -> i64 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    since.map_or(0, |since| since.as_secs() as i64)
 }
 
 fn detail(job: &Job) -> Option<Details> {

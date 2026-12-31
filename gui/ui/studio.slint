@@ -226,7 +226,7 @@ export component AroundPage inherits Rectangle {
     in property <color> tint;
     background: Theme.background;
     TouchArea { }
-    Rectangle { x: 0; y: 0; width: 100%; height: 60%; background: @linear-gradient(180deg, root.tint.mix(#121212, 55%) 0%, #12121200 100%); }
+    Rectangle { x: 0; y: 0; width: 100%; height: 60%; background: @linear-gradient(180deg, Theme.tinted(root.tint.mix(#121212, 55%), root.tint) 0%, Theme.background.with-alpha(0.000) 100%); }
     HorizontalLayout {
         y: root.inset-top;
         height: 56px;

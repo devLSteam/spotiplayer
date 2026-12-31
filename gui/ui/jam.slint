@@ -60,7 +60,7 @@ component Face inherits Rectangle {
     width: root.size;
     height: root.size;
     border-radius: root.size / 2;
-    background: #535353;
+    background: Theme.grey(#535353);
     clip: true;
     if root.source.width == 0: Icon { source: @image-url("icons/user.svg"); width: root.size * 0.5; height: self.width; }
     if root.source.width > 0: Image { source: root.source; width: 100%; height: 100%; image-fit: cover; }
@@ -96,7 +96,7 @@ component Ring inherits Rectangle {
     border-radius: 20px;
     border-width: 1px;
     border-color: #7c7c7c;
-    background: touch.pressed || touch.has-hover ? #ffffff1a : transparent;
+    background: touch.pressed || touch.has-hover ? Theme.text.with-alpha(0.102) : transparent;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -111,7 +111,7 @@ component Wide inherits Rectangle {
     callback clicked();
     height: 48px;
     border-radius: 24px;
-    background: root.green ? Theme.accent : #ffffff;
+    background: root.green ? Theme.accent : Theme.text;
     opacity: touch.pressed || JamState.busy ? 0.7 : 1;
     accessible-role: button;
     accessible-label: root.text;
@@ -119,8 +119,8 @@ component Wide inherits Rectangle {
     HorizontalLayout {
         alignment: center;
         spacing: 8px;
-        VerticalLayout { alignment: center; Icon { source: root.icon; tint: #000000; width: 20px; height: 20px; } }
-        Label { text: root.text; color: #000000; font-size: 16px; font-weight: 700; overflow: clip; }
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-accent; width: 20px; height: 20px; } }
+        Label { text: root.text; color: Theme.on-accent; font-size: 16px; font-weight: 700; overflow: clip; }
     }
     touch := TouchArea { enabled: !JamState.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
@@ -137,7 +137,7 @@ component Head inherits Rectangle {
 component Code inherits Rectangle {
     in property <image> code: JamState.code;
     border-radius: 8px;
-    background: #ffffff;
+    background: Theme.text;
     clip: true;
     Image { width: 100%; height: 100%; source: root.code; image-fit: contain; accessible-role: image; accessible-label: "QR code"; }
 }
@@ -147,7 +147,7 @@ component Main inherits Rectangle {
     out property <bool> at-top: flick.content-y >= -1px && !rows.moving;
     property <bool> edit;
     // Only the player of the host knows its queue well enough.
-    property <bool> can-edit: JamState.own && Playback.device == "";
+    property <bool> can-edit: JamState.own && (Playback.device == "" || Playback.casting);
     Label { x: 16px; y: 0; width: parent.width - 32px; height: 48px; text: JamState.title; font-size: 20px; font-weight: 700; }
     HorizontalLayout {
         x: 16px;
@@ -167,7 +167,7 @@ component Main inherits Rectangle {
                 border-radius: 20px;
                 border-width: 1px;
                 border-color: #7c7c7c;
-                background: end.pressed || end.has-hover ? #ffffff1a : transparent;
+                background: end.pressed || end.has-hover ? Theme.text.with-alpha(0.102) : transparent;
                 accessible-role: button;
                 accessible-label: end-text.text;
                 accessible-action-default => { JamState.end(); }
@@ -466,7 +466,7 @@ export component JamSheet inherits Rectangle {
 export component JamBar inherits Rectangle {
     height: 40px;
     border-radius: 6px;
-    background: Playback.tint.brighter(22%);
+    background: Theme.tinted(Playback.tint.brighter(22%), Playback.tint);
     animate background { duration: 400ms; }
     accessible-role: button;
     accessible-label: JamState.title;

@@ -34,7 +34,7 @@ component FollowPill inherits Rectangle {
         height: 32px;
         border-radius: 16px;
         border-width: 1px;
-        border-color: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff : #ffffff80;
+        border-color: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text : Theme.text.with-alpha(0.502);
         label := Label { text: root.on ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.on ? Feel.unlike : Feel.like); root.clicked(); } }
@@ -73,7 +73,7 @@ export component ArtistSheet inherits Rectangle {
                 for artist[i] in People.artists: Rectangle {
                     y: i * root.pitch;
                     height: root.pitch;
-                    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+                    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
                     accessible-role: button;
                     accessible-label: artist.title;
                     accessible-action-default => { People.visit(artist); }
@@ -128,7 +128,7 @@ component Friend inherits TouchArea {
                 border-radius: 28px;
                 clip: true;
                 background: #4c5fd5;
-                if root.picture.width == 0: Icon { source: @image-url("icons/user.svg"); width: 26px; height: 26px; }
+                if root.picture.width == 0: Icon { source: @image-url("icons/user.svg"); tint: #ffffff; width: 26px; height: 26px; }
                 if root.picture.width > 0: Image { source: root.picture; width: 100%; height: 100%; image-fit: ImageFit.cover; }
             }
         }

@@ -66,7 +66,7 @@ export component LibraryPage inherits Rectangle {
             width: root.width - 32px;
             height: 48px;
             border-radius: 6px;
-            background: note.pressed ? #333333 : #2a2a2a;
+            background: note.pressed ? Theme.grey(#333333) : Theme.grey(#2a2a2a);
             accessible-role: button;
             accessible-label: "Downloads: " + root.summary;
             accessible-action-default => { root.downloads(); }
@@ -149,7 +149,7 @@ export component LibraryPage inherits Rectangle {
                 alignment: start;
                 if Client.filter != "": Rectangle {
                     width: 32px;
-                    Rectangle { width: 32px; height: 32px; border-radius: 16px; background: #2a2a2a; Icon { source: @image-url("icons/x.svg"); width: 18px; height: 18px; } }
+                    Rectangle { width: 32px; height: 32px; border-radius: 16px; background: Theme.grey(#2a2a2a); Icon { source: @image-url("icons/x.svg"); width: 18px; height: 18px; } }
                     accessible-role: button;
                     accessible-label: "Clear filter";
                     accessible-action-default => { clear.clicked(); }

@@ -30,7 +30,7 @@ export component BoardPage inherits Rectangle {
             padding-bottom: root.inset-bottom + 24px;
             alignment: start;
             Rectangle {
-                background: @linear-gradient(180deg, root.tint 0%, Theme.background 100%);
+                background: @linear-gradient(180deg, Theme.tinted(root.tint, root.tint) 0%, Theme.background 100%);
                 VerticalLayout {
                     padding: 16px;
                     padding-top: root.head + 8px;
@@ -43,7 +43,7 @@ export component BoardPage inherits Rectangle {
                             border-radius: root.portrait / 2;
                             clip: true;
                             background: #4c5fd5;
-                            if Board.cover.width == 0: Icon { source: @image-url("icons/user.svg"); width: 44px; height: 44px; }
+                            if Board.cover.width == 0: Icon { source: @image-url("icons/user.svg"); tint: #ffffff; width: 44px; height: 44px; }
                             if Board.cover.width > 0: Image { source: Board.cover; width: 100%; height: 100%; image-fit: cover; }
                         }
                         VerticalLayout {
@@ -77,9 +77,9 @@ export component BoardPage inherits Rectangle {
                 for i in 6: Rectangle {
                     y: i * 64px;
                     height: 64px;
-                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: #242424; }
+                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: Theme.grey(#242424); }
                 }
             }
             if Board.tiles.length > 0: CategoryTiles { width: root.width; tiles: Board.tiles; tints: Board.tile-tints; }
@@ -112,7 +112,7 @@ export component BoardPage inherits Rectangle {
         width: 100%;
         height: root.inset-top + 56px;
         opacity: root.covered;
-        background: root.tint.mix(#000000, 55%);
+        background: Theme.tinted(root.tint.mix(#000000, 55%), root.tint);
         Label { x: Theme.wide ? 16px : 64px; y: root.inset-top; width: parent.width - self.x - 16px; height: 56px; text: Board.title; font-size: 16px; font-weight: 700; }
     }
     if !Theme.wide: BackButton { x: 12px; y: root.inset-top + 8px; clicked => { root.back(); } }
