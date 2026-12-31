@@ -1,15 +1,27 @@
 Notes, chats and a song of the day with your friends.
 
+## New in 2.12.1
+- Confirming at Spotify that it is you, for notes and chats, works. It also does in 2.12.0
+- Large buttons no longer cut off the end of their text
+- Chats show the names and pictures of people you do not follow, and say why somebody cannot get a message yet
+
 ## New in 2.12.0
-- Notes: a line and a song for 24 hours, above the picture of whoever shares them. Friends can be tagged, and answer with a heart or a line
-- Messages with friends: text, songs, reactions to what they hear, and invites to a Jam. Others can send one request first
+- Notes: share a line, a song or both for 24 hours. A song can start at any place
+- Notes show above the pictures of friends in the menu at the left and above the chats, those with a note first
+- Friends can be mentioned in a note and are told. They answer with a heart or a short reply, which only you see
+- Messages, from the button on the first page or in the menu: chats with text and songs, with how many are new
+- "Send to a friend", "Comment on this moment", "Share as a note" and "Make this your song of the day" in the menus of songs, and "Message" in those of people
 - Comments on a moment show up when the song gets there
+- React to what a friend is hearing, and invite friends to a Jam in a chat
+- Friends who follow each other can write at once. Everybody else sends one request first, and only sees that you read it once you accept
+- Messages and chats can be deleted, and people blocked, unblocked and reported. Messages are gone after 90 days
 - Song of the day: share yours to see those of your friends
 - This week: who listens how much, and how well your music fits. Only among those who take part
-- The words of spicy lyrics light up when they are sung. LRCLIB knows the times for many songs; for the others they are still estimated
-- Spicy lyrics move smoothly on computers
-- Titles that are too long run through in the player
-- "Debug mode" in the settings under "About": frame rate, memory, and all about the song, lyrics and canvas, to look at and to copy
+- All of this needs Spotify and an account of spotiplayer, and one confirmation at Spotify that it is you. "Stop using notes and chats" removes everything again
+- The words of spicy lyrics light up when they are sung. LRCLIB knows the times for many songs; for the others they are still estimated. The delay of speakers and headphones counts, too
+- Spicy lyrics move smoothly on computers, with softer colors behind them
+- Titles that are too long run through: in the bar, the player, the lyrics, the queue and the small window
+- "Debug mode" in the settings under "About", or five taps on the version: frame rate, memory and processor on every page. A tap shows all about the app, song, sound, lyrics and canvas, to look at and to copy
 
 ## New in 2.11.0
 - A light design, in the settings under "Appearance"

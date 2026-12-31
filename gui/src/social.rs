@@ -597,6 +597,7 @@ fn take(c: &Rc<Controller>, app: &App, found: Found) {
     });
     show(app, new);
     find_songs(c);
+    find_people(c);
     tell_new(app);
 }
 
@@ -619,6 +620,32 @@ fn show(app: &App, to_end: bool) {
         SocialPage::Pick => show_friends(),
         SocialPage::Chats => {}
     }
+}
+
+/// Titles and pictures of those who are no friends.
+fn find_people(c: &Rc<Controller>) {
+    if demo::active() {
+        return;
+    }
+    let names = with(|state| {
+        let chats = state.chats.iter().map(|chat| chat.with.clone());
+        let open = std::iter::once(state.open.with.clone());
+        chats.chain(open).chain(state.blocked.clone()).collect()
+    });
+    let names = notes::unknown(names);
+    if names.is_empty() {
+        return;
+    }
+    c.worker.ask(
+        move |source| async move { Ok(notes::find_people(&source, names).await) },
+        |app, people| {
+            let Ok(people) = people else { return };
+            if !people.is_empty() {
+                notes::keep_people(people);
+                show(app, false);
+            }
+        },
+    );
 }
 
 /// Names and covers of the songs that are shown without them.
@@ -752,6 +779,7 @@ pub fn open_chat(c: &Rc<Controller>, app: &App, uri: &str) {
     people::load_friends(c, app);
     turn(c, app, SocialPage::Chat);
     find_songs(c);
+    find_people(c);
 }
 
 /// From the menu of a song. With a place, the message is about that.
