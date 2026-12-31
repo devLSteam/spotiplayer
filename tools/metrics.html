@@ -22,6 +22,8 @@ dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 dt { color: var(--soft); font-size: 13px }
 dd { margin: 0; font-size: 28px; font-weight: 650 }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px }
+.scroll { overflow-x: auto }
+.part { font-size: 18px; margin: 28px 0 16px }
 .wide { grid-column: 1 / -1 }
 .rows { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 8px 10px; align-items: center }
 .rows i { height: 12px; min-width: 2px; background: var(--bar); border-radius: 0 4px 4px 0 }
@@ -54,6 +56,30 @@ summary { cursor: pointer } details table { margin-top: 12px }
   </form>
 </section>
 <div id="numbers" hidden>
+  <div id="usage" hidden>
+    <h2 class="part">Everybody who sends statistics</h2>
+    <dl id="use_tiles"></dl>
+    <div class="grid">
+      <section class="wide"><h2>Active installations per day</h2><div id="use_active"></div></section>
+      <section class="wide"><h2>New installations per day</h2><div id="use_installs"></div></section>
+      <section class="wide"><h2>Features, share of active installations in 30 days</h2><div id="use_features" class="rows"></div></section>
+      <section><h2>Music from, 30 days</h2><div id="use_sources" class="rows"></div></section>
+      <section><h2>spotiplayer account, 30 days</h2><div id="use_accounts" class="rows"></div></section>
+      <section><h2>System, 30 days</h2><div id="use_systems" class="rows"></div></section>
+      <section><h2>Version, 7 days</h2><div id="use_versions" class="rows"></div></section>
+      <section class="wide"><details><summary>All days as a table</summary><table id="use_table"></table></details></section>
+    </div>
+  </div>
+  <div id="failed" hidden>
+    <h2 class="part">Crashes</h2>
+    <div class="grid">
+      <section class="wide"><h2>Crash reports per day</h2><div id="crash_days"></div></section>
+      <section class="wide scroll"><h2>Most frequent, 30 days</h2><table id="crash_top"></table></section>
+    </div>
+  </div>
+  <div>
+    <h2 class="part">spotiplayer accounts</h2>
+  </div>
   <dl id="tiles"></dl>
   <div class="grid">
     <section class="wide"><h2>New accounts per day</h2><div id="accounts"></div></section>
@@ -68,11 +94,23 @@ summary { cursor: pointer } details table { margin-top: 12px }
 <div id="tip" hidden></div>
 </main>
 <script type="module">
-// Shows what the function `metrics` in supabase/ counts: devices with an
-// account. The key only names the project; the server decides who sees this.
+// Shows what the functions in supabase/ count: `metrics` devices with an
+// account, `usage_metrics` all that send statistics, `crash_metrics` where
+// the app failed. The key only names the project; the server decides who sees this.
 const SERVER = 'https://cmckphcavujmjuazsbjq.supabase.co'
 const KEY = 'sb_publishable_dlmCA0cn4K230WEiJJliAQ_-VShvSF2'
 const NAMES = { google: 'Google', github: 'GitHub', gitlab: 'GitLab', discord: 'Discord', apple: 'Apple', email: 'E-mail', android: 'Android', windows: 'Windows', linux: 'Linux', other: 'Other' }
+const FEATURES = {
+  music: 'Music', podcasts: 'Podcasts', dramas: 'Audio dramas', downloads: 'Downloads', search: 'Search',
+  lyrics: 'Lyrics', queue: 'Queue', speed: 'Podcast speed', sleep: 'Sleep timer', smart_shuffle: 'Smart Shuffle',
+  connect: 'Spotify Connect', desk: 'DJ desk', desk_remote: 'DJ desk for another device', jam: 'Jam',
+  vote: 'Guests vote', in_time: 'Devices in time', mix: 'Automatic mix', mini: 'Mini player', backup: 'Backup file',
+  orders: 'Download on another device', statistics: 'Statistics page', widgets: 'Widgets', car: 'Android Auto',
+  crossfade: 'Crossfade', equalizer: 'Equalizer', studio: 'Sound studio', visualizer: 'Visualizer',
+  lossless: 'Lossless', local_files: 'Local files', remote: 'Control from other devices', color: 'Other color',
+  icon: 'Other icon', font: 'Other font',
+}
+const SOURCES = { spotify: 'Spotify', youtube: 'YouTube Music, without Spotify', none: 'Not set up' }
 const $ = id => document.getElementById(id)
 const store = sessionStorage
 
@@ -147,14 +185,53 @@ function perDay(place, days, key) {
   place.replaceChildren(chart)
 }
 
-function rows(place, counts, name = key => NAMES[key] ?? key, order = (a, b) => b[1] - a[1]) {
+function rows(place, counts, name = key => NAMES[key] ?? key, order = (a, b) => b[1] - a[1], of = 0) {
   const all = Object.entries(counts).sort(order), most = Math.max(1, ...all.map(entry => entry[1]))
   place.replaceChildren(...all.flatMap(([key, count]) => {
     const bar = el('i')
     bar.style.width = `${count / most * 100}%`
-    return [el('span', name(key)), bar, el('b', count.toLocaleString('en'))]
+    return [el('span', name(key)), bar, el('b', count.toLocaleString('en') + (of ? ` (${Math.round(count / of * 100)}%)` : ''))]
   }))
   if (!all.length) place.append(el('span', 'None yet'))
+}
+
+function tiles(place, all) {
+  place.replaceChildren(...Object.entries(all).map(([name, value]) => {
+    const tile = el('div')
+    tile.append(el('dt', name), el('dd', value.toLocaleString('en')))
+    return tile
+  }))
+}
+const line = (cells, kind) => { const row = el('tr'); row.append(...cells.map(cell => el(kind, cell))); return row }
+const newest = (a, b) => b[0].localeCompare(a[0], 'en', { numeric: true })
+
+function drawUsage(use) {
+  $('usage').hidden = !use
+  if (!use) return
+  tiles($('use_tiles'), {
+    Installations: use.installs, 'Of them really new': use.fresh, 'Active today': use.active_day,
+    'Active in 7 days': use.active_week, 'Active in 30 days': use.active_month,
+    'Without Spotify, 30 days': use.sources.youtube ?? 0,
+  })
+  perDay($('use_active'), use.days, 'active')
+  perDay($('use_installs'), use.days, 'installs')
+  const share = (id, counts, name, order) => rows($(id), counts, name, order, use.active_month)
+  share('use_features', use.features, key => FEATURES[key] ?? key)
+  share('use_sources', use.sources, key => SOURCES[key] ?? key)
+  share('use_accounts', use.accounts, key => key === 'true' ? 'With' : 'Without')
+  share('use_systems', use.systems)
+  rows($('use_versions'), use.versions, undefined, newest, use.active_week)
+  $('use_table').replaceChildren(line(['Day', 'Active', 'New installations'], 'th'), ...[...use.days].reverse().map(day => line([day.day, day.active, day.installs], 'td')))
+}
+
+function drawCrashes(crashes) {
+  $('failed').hidden = !crashes
+  if (!crashes) return
+  perDay($('crash_days'), crashes.days, 'crashes')
+  $('crash_top').replaceChildren(line(['Count', 'Place', 'Reason', 'Version', 'System', 'App ended', 'Last'], 'th'),
+    ...crashes.top.map(crash => line([crash.n, crash.place, crash.reason, crash.app,
+      crash.systems.split(', ').map(name => NAMES[name] ?? name).join(', '), crash.fatal ? 'Yes' : 'No', dayName(crash.last)], 'td')))
+  if (!crashes.top.length) $('crash_top').replaceChildren(line(['None'], 'td'))
 }
 
 let shown
@@ -162,23 +239,19 @@ function draw(numbers = shown) {
   if (!numbers) return
   shown = numbers
   $('numbers').hidden = false
-  const tiles = {
+  drawUsage(numbers.usage)
+  drawCrashes(numbers.crashes)
+  tiles($('tiles'), {
     Accounts: numbers.accounts, Devices: numbers.devices, 'Active today': numbers.active_day,
     'Active in 7 days': numbers.active_week, 'Active in 30 days': numbers.active_month,
     'Synced data': size(numbers.bytes), Database: size(numbers.database_bytes),
-  }
-  $('tiles').replaceChildren(...Object.entries(tiles).map(([name, value]) => {
-    const tile = el('div')
-    tile.append(el('dt', name), el('dd', value.toLocaleString('en')))
-    return tile
-  }))
+  })
   perDay($('accounts'), numbers.days, 'accounts')
   perDay($('devices'), numbers.days, 'devices')
   rows($('systems'), numbers.systems)
-  rows($('versions'), numbers.versions, undefined, (a, b) => b[0].localeCompare(a[0], 'en', { numeric: true }))
+  rows($('versions'), numbers.versions, undefined, newest)
   rows($('providers'), numbers.providers)
   rows($('per_account'), numbers.per_account, key => key === '1' ? '1 device' : `${key} devices`, (a, b) => a[0] - b[0])
-  const line = (cells, kind) => { const row = el('tr'); row.append(...cells.map(cell => el(kind, cell))); return row }
   $('table').replaceChildren(line(['Day', 'New accounts', 'New devices'], 'th'), ...[...numbers.days].reverse().map(day => line([day.day, day.accounts, day.devices], 'td')))
 }
 
@@ -187,6 +260,10 @@ async function show() {
   if (token) {
     try {
       const numbers = await ask('/rest/v1/rpc/metrics', {}, token)
+      // Not there before their migrations.
+      const maybe = name => ask(`/rest/v1/rpc/${name}`, {}, token)
+        .catch(error => { if (error.status !== 404) throw error })
+      ;[numbers.usage, numbers.crashes] = await Promise.all([maybe('usage_metrics'), maybe('crash_metrics')])
       $('in').hidden = true
       $('again').hidden = $('out').hidden = false
       return draw(numbers)

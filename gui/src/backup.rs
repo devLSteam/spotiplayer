@@ -48,6 +48,7 @@ fn here(mut settings: Settings, now: &Settings) -> Settings {
 }
 
 fn save(c: &Controller, app: &App) {
+    crate::usage::used("backup");
     let file = File {
         app: APP.into(),
         settings: Settings {

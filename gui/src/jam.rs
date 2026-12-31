@@ -99,6 +99,7 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
     let playing = app.global::<Playback>();
     on!(playing.on_open_jam, c, |c, app| show(&c, &app));
     on!(state.on_start, c, |c, app| {
+        crate::usage::used("jam");
         let start = |source: Source| async move { source.start_jam().await };
         begin(&c, &app, "Cannot start a Jam", start)
     });
@@ -236,6 +237,7 @@ fn join(c: &Rc<Controller>, app: &App, link: String) {
 
 /// Joins after the user agreed.
 pub fn join_now(c: &Rc<Controller>, app: &App, link: String) {
+    crate::usage::used("jam");
     let state = app.global::<JamState>();
     state.set_page(JamPage::Main);
     state.set_open(true);

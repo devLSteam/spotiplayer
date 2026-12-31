@@ -470,6 +470,7 @@ fn choose(app: &App, index: i32) {
     }
     with(|state| {
         if let Some(link) = &state.link {
+            crate::usage::used("desk_remote");
             link.reach(&computer.id);
         }
         state.target = Some(computer.id);
@@ -525,6 +526,7 @@ fn look(app: &App) {
 
 fn open(c: &Rc<Controller>, app: &App) {
     let ui = app.global::<crate::Desk>();
+    crate::usage::used("desk");
     ui.set_open(true);
     ui.set_problem(SharedString::default());
     ui.set_can_tilt(cfg!(target_os = "android"));

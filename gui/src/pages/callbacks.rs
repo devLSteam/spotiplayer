@@ -99,7 +99,10 @@ fn connect_ways(app: &App, c: &Rc<Controller>) {
     on!(client.on_visit, c, |c, app, page| {
         let place = match page {
             Page::Recent => Place::Recent,
-            Page::Listening => Place::Listening,
+            Page::Listening => {
+                crate::usage::used("statistics");
+                Place::Listening
+            }
             Page::Downloads => Place::Downloads,
             Page::Settings => Place::Settings,
             _ => Place::Tab(0),
@@ -198,7 +201,12 @@ fn connect_library(app: &App, c: &Rc<Controller>) {
 /// Search.
 fn connect_search(app: &App, c: &Rc<Controller>) {
     let client = client(app);
-    on!(client.on_search, c, |c, app, text| search(&c, &app, &text));
+    on!(client.on_search, c, |c, app, text| {
+        if !text.trim().is_empty() {
+            crate::usage::used("search");
+        }
+        search(&c, &app, &text)
+    });
     on!(client.on_filter_search, c, |c, app, filter| {
         app.global::<Client>().set_search_filter(filter);
         show_hits(&app)

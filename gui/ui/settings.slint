@@ -7,6 +7,7 @@ import { Feel, Haptics, Look } from "look.slint";
 import { Visualizer } from "player.slint";
 import { Frame } from "frame.slint";
 import { Update } from "update.slint";
+import { Usage } from "usage.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Field, Icon, Label, PageScroll, Pill, Reveal, RoundButton, Slider, Theme, Toggle } from "theme.slint";
 import { SearchInput } from "search.slint";
@@ -190,6 +191,8 @@ export component SettingsPage inherits Rectangle {
         { name: "Restore", part: 8 },
         { name: "Version", part: 9 },
         { name: "Check for updates", part: 9 },
+        { name: "Usage statistics", part: 9 },
+        { name: "Crash reports", part: 9 },
         { name: "Log", part: 9 },
     ];
     private property <length> bar: root.inset-top + 56px;
@@ -594,6 +597,7 @@ export component SettingsPage inherits Rectangle {
                         // As wide as the logo and moved by its padding, to line up with the text.
                         AboutSlint { x: -12px; width: 128px; height: 100%; }
                     }
+                    Toggle { text: "Send usage statistics and crash reports"; checked: Usage.on; toggled => { Usage.answer(!Usage.on); } }
                     Section {
                         HorizontalLayout {
                             alignment: start;

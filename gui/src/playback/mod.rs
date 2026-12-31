@@ -355,9 +355,14 @@ pub fn play(context: Context, items: Vec<Item>, start: Option<usize>) {
     if items.is_empty() {
         return;
     }
+    crate::usage::used(match items[start.unwrap_or(0)].uri.as_str() {
+        uri if is_episode(uri) => "podcasts",
+        _ => "music",
+    });
     // Episodes and dramas go on where the user stopped.
     let position_ms = match drama::open(&context, &mut items, start) {
         Some((part, position_ms)) => {
+            crate::usage::used("dramas");
             start = Some(part);
             position_ms
         }

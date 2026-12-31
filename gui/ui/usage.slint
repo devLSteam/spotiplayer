@@ -1,0 +1,44 @@
+// Which parts of the app are used and where it failed, for the developers.
+
+import { Label, Pill, Theme } from "theme.slint";
+
+export global Usage {
+    in property <bool> on: true;
+    // The note that is shown once.
+    in property <bool> open;
+    callback answer(bool);
+}
+
+export component UsagePage inherits Rectangle {
+    property <float> shown;
+    animate shown { duration: Theme.fade; }
+    init => { self.shown = 1; }
+    background: #000000.with-alpha(0.7 * root.shown);
+    opacity: root.shown;
+    TouchArea { }
+    Rectangle {
+        width: min(parent.width - 48px, 400px);
+        height: min(parent.height - 48px, card.preferred-height);
+        border-radius: 12px;
+        background: #282828;
+        clip: true;
+        card := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Label { text: "Statistics and crash reports"; font-size: 20px; font-weight: 700; }
+            Label {
+                text: "spotiplayer sends usage statistics and crash reports to help develop the app.";
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                padding-top: 4px;
+                spacing: 8px;
+                alignment: end;
+                Pill { text: "Turn off"; clicked => { Usage.answer(false); } }
+                Pill { text: "OK"; primary: true; clicked => { Usage.answer(true); } }
+            }
+        }
+    }
+}

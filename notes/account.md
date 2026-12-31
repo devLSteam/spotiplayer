@@ -1,8 +1,8 @@
 # The account
 
 An account of spotiplayer has nothing to do with the one at Spotify. It keeps what the
-app knows the same on all devices of a user. It is optional, and nothing is sent before
-somebody signs in.
+app knows the same on all devices of a user. It is optional, and nothing of that is sent
+before somebody signs in. What the app counts for everybody is in `usage.md`.
 
 Supabase stores it. `supabase/migrations/` has the tables. Users can only read their own
 rows, and all changes go through functions. `core/src/cloud.rs` is the client,
@@ -80,7 +80,8 @@ could make an account for the address of another person and share it with them l
 
 ## Numbers
 
-`tools/metrics.html` shows sums: accounts, devices, systems, versions. It works for users
+`tools/metrics.html` shows sums: accounts, devices, systems, versions, and what
+`usage.md` describes. It works for users
 in the table `developers`:
 
 ```sql

@@ -48,6 +48,7 @@ fn start(c: &Rc<Controller>, app: &App) {
     if with(|_| ()).is_some() {
         return;
     }
+    crate::usage::used("vote");
     let worker = c.worker.handle();
     let host = app.global::<Client>().get_name();
     // Guests do not need to know more than the first name.

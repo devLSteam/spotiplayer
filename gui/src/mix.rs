@@ -286,6 +286,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         let list = app.get_open().uri.to_string();
         STATE.with_borrow_mut(|state| {
             if !state.kept.lists.remove(&list) {
+                crate::usage::used("mix");
                 state.kept.lists.insert(list);
             }
         });

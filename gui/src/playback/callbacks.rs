@@ -88,6 +88,7 @@ fn connect_buttons(app: &App, c: &Rc<Controller>) {
         }
     });
     on!(playback.on_cycle_speed, c, |c, app| {
+        crate::usage::used("speed");
         let speed = with(|state| {
             state.speed = (state.speed + 1) % SPEEDS.len();
             state.engine.set_speed(SPEEDS[state.speed].0);
@@ -137,6 +138,13 @@ fn connect_time(app: &App, c: &Rc<Controller>) {
             show_position(&app);
             show_line(&app);
             show_sleep(&app);
+            let playback = app.global::<Playback>();
+            if playback.get_open() && playback.get_show_lyrics() {
+                crate::usage::used("lyrics");
+            }
+            if playback.get_open() && playback.get_show_queue() {
+                crate::usage::used("queue");
+            }
         }
         if with(|state| state.saved.elapsed() > SAVE_INTERVAL) == Some(true) {
             save();

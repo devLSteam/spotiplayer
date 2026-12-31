@@ -1,5 +1,5 @@
 //! The account of spotiplayer: signing in, and keeping everything the same on
-//! all devices. Nothing leaves the device before somebody signs in.
+//! all devices. Nothing of that leaves the device before somebody signs in.
 
 mod merge;
 pub mod orders;

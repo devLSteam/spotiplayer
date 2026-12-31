@@ -30,7 +30,7 @@ thread_local! {
     static ON_FOLDER: RefCell<Option<FolderCallback>> = const { RefCell::new(None) };
     static ON_FONT: RefCell<Option<FolderCallback>> = const { RefCell::new(None) };
     static ON_WANTED: RefCell<Option<super::SharedCallback>> = const { RefCell::new(None) };
-    static ON_RETURN: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static ON_RETURN: RefCell<Vec<Rc<dyn Fn()>>> = const { RefCell::new(Vec::new()) };
 }
 
 #[no_mangle]
@@ -388,13 +388,13 @@ extern "system" fn Java_app_spotidownloader_MainActivity_wanted(
 
 /// Calls back on the UI thread whenever the user comes back to the app.
 pub fn on_return(back: impl Fn() + 'static) {
-    ON_RETURN.set(Some(Rc::new(back)));
+    ON_RETURN.with_borrow_mut(|all| all.push(Rc::new(back)));
 }
 
 #[no_mangle]
 extern "system" fn Java_app_spotidownloader_MainActivity_returned(_env: JNIEnv, _class: JClass) {
     let _ = slint::invoke_from_event_loop(|| {
-        if let Some(back) = ON_RETURN.with_borrow(Clone::clone) {
+        for back in ON_RETURN.with_borrow(Clone::clone) {
             back();
         }
     });

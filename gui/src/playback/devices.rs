@@ -305,6 +305,7 @@ pub fn pick_device(app: &App, devices: &[Device], id: &str) {
         return;
     };
     if !device.active {
+        crate::usage::used("connect");
         let elsewhere = with(|state| state.elsewhere.is_some());
         connect::move_to(device, elsewhere == Some(true));
         let name = if device.this {

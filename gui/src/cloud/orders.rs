@@ -89,6 +89,7 @@ pub fn send(c: &Rc<Controller>, app: &App, to: &str, uri: &str, title: &str) {
     let Some(name) = name.map(|computer| computer.name) else {
         return;
     };
+    crate::usage::used("orders");
     let (to, uri) = (to.to_string(), uri.to_string());
     let title: String = title.chars().take(200).collect();
     let send = move |cloud: &spotiplayer_core::cloud::Cloud| cloud.send_order(&to, &uri, &title);

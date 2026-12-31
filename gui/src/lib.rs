@@ -25,6 +25,7 @@ mod cloud;
 mod connect;
 mod controller;
 mod covers;
+mod crash;
 // Phones only need the drawing part.
 mod car;
 #[cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
@@ -60,6 +61,7 @@ mod studio;
 mod tempo;
 mod together;
 mod update;
+mod usage;
 mod visualizer;
 mod visuals;
 mod widgets;
@@ -93,6 +95,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     if !platform::begin() {
         return Ok(());
     }
+    crash::watch();
     let started = std::time::Instant::now();
     let app = App::new()?;
     {
@@ -151,13 +154,17 @@ pub fn run() -> Result<(), slint::PlatformError> {
         cloud::connect(&app, &controller);
         update::connect(&app, &controller);
         youtube::connect(&app, &controller);
+        usage::connect(&app, &controller);
         playback::start(&app, &controller);
         #[cfg(target_os = "android")]
         {
             let c = controller.clone();
             platform::on_wanted(move |what| {
                 if let Some(app) = c.app.upgrade() {
-                    if !widgets::wanted(&c, &app, &what) {
+                    if widgets::wanted(&c, &app, &what) {
+                        usage::used("widgets");
+                    } else {
+                        usage::used("car");
                         car::wanted(&c, &app, &what);
                     }
                 }

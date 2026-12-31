@@ -2,7 +2,7 @@
 //! Spotify: signing in, and what all devices of the user share. It lives at
 //! Supabase; `supabase/` has the other end. All blocking.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -173,6 +173,55 @@ impl Session {
         }
         Ok(session)
     }
+}
+
+fn system() -> &'static str {
+    match std::env::consts::OS {
+        system @ ("android" | "windows" | "linux") => system,
+        _ => "other",
+    }
+}
+
+/// That the app is used, and which parts of it. Nothing in it says by whom.
+#[derive(Clone, Debug, Serialize)]
+pub struct Report {
+    pub app: &'static str,
+    /// `spotify`, `youtube` or `none`.
+    pub source: &'static str,
+    pub account: bool,
+    pub fresh: bool,
+    /// Days since the last report.
+    pub gap: Option<i64>,
+    /// What was used, and how many days ago that was reported before.
+    pub features: BTreeMap<String, Option<i64>>,
+}
+
+/// Needs no account and does not mention it.
+pub fn report(report: &Report) -> Result<()> {
+    send_to(SERVER, "report", report)
+}
+
+/// Where the app failed. Nothing in it says for whom.
+#[derive(Clone, Debug, Serialize)]
+pub struct Crash {
+    pub app: String,
+    /// The whole app ended.
+    pub fatal: bool,
+    /// The line in the source code.
+    pub place: String,
+    pub reason: String,
+}
+
+pub fn report_crash(crash: &Crash) -> Result<()> {
+    send_to(SERVER, "report_crash", crash)
+}
+
+fn send_to(server: &str, function: &str, what: &impl Serialize) -> Result<()> {
+    let mut body = serde_json::to_value(what).map_err(|e| Error::Other(e.to_string()))?;
+    body["system"] = system().into();
+    let url = format!("{server}/rest/v1/rpc/{function}");
+    let (status, answer) = http::json(&url, &[("apikey", KEY)], Some(&body))?;
+    parse(status, &answer).map(|_| ())
 }
 
 fn channels(server: &str) -> String {
@@ -373,11 +422,7 @@ impl Cloud {
             name: String,
             version: i64,
         }
-        let system = match std::env::consts::OS {
-            system @ ("android" | "windows" | "linux") => system,
-            _ => "other",
-        };
-        let body = json!({"device": device, "system": system, "app": app});
+        let body = json!({"device": device, "system": system(), "app": app});
         let rows = self.call("/rest/v1/rpc/look", Some(&body))?;
         let rows: Vec<Row> = serde_json::from_value(rows)
             .map_err(|_| Error::Other("unreadable answer of the server".into()))?;
@@ -527,6 +572,26 @@ mod tests {
             "user": {"id": "u1", "email": "a@example.invalid",
                 "app_metadata": {"provider": "email"}, "user_metadata": {"full_name": "Ada"}},
         })
+    }
+
+    #[test]
+    fn reports_without_saying_who() {
+        let (address, asked) = server(vec![(204, Value::Null)]);
+        let report = Report {
+            app: "1.0.0",
+            source: "youtube",
+            account: false,
+            fresh: true,
+            gap: None,
+            features: [("desk".to_string(), Some(2))].into(),
+        };
+        send_to(&address, "report", &report).unwrap();
+        let (head, body) = asked.recv().unwrap();
+        assert!(head.starts_with("POST /rest/v1/rpc/report "));
+        assert!(!head.to_lowercase().contains("authorization"));
+        let expected = json!({"system": system(), "app": "1.0.0", "source": "youtube",
+            "account": false, "fresh": true, "gap": null, "features": {"desk": 2}});
+        assert_eq!(body, expected);
     }
 
     #[test]

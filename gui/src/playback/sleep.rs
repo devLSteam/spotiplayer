@@ -11,6 +11,9 @@ use crate::{drama, App, Playback};
 /// Stops the music later, or at the end of the track for 0 minutes. `None`
 /// turns it off.
 pub fn sleep(app: &App, minutes: Option<u64>) {
+    if minutes.is_some() {
+        crate::usage::used("sleep");
+    }
     with(|state| {
         if let Some((_, cancel)) = state.sleep.take() {
             cancel.cancel();

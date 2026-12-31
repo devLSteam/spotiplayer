@@ -24,7 +24,7 @@
 - **Voting** on the next song in the browser of any phone, without an account
 - **DJ desk** for this device or, from the phone, for the computer
 - **Account** (optional) that keeps devices the same and lets the computer download for the phone
-- **Statistics** that stay on the device
+- **Statistics** of what you hear that stay on the device
 - **Android** widgets and Android Auto
 
 ## Install
@@ -57,12 +57,16 @@ cargo build --release                          # command line
 | `cli/` | The command line program |
 | `android/`, `linux/` | Packaging |
 | `docs/` | The website, <https://spotiplayer.pages.dev> |
-| `supabase/` | Tables and functions behind the account |
+| `supabase/` | Tables and functions behind the account and the usage statistics |
 | `tools/` | `metrics.html`: numbers for the developers |
 | `notes/` | How things work |
 | `vendor/` | Changed copies of librespot and Slint's core |
 
 ## Good to know
+
+Once a day, the app reports which of its features are used, without saying by whom or what
+is played, and at which place in its code it failed. It says so at the first start, and Settings > About turns it off.
+Details are in [notes/usage.md](notes/usage.md).
 
 Not made or endorsed by Spotify. Its terms do not allow saving music as files, and many
 downloads in a short time can get an account limited or blocked.

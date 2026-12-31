@@ -32,6 +32,7 @@ pub fn connect(app: &App) {
         let (window, playback) = (app.window(), app.global::<Playback>());
         let old = before.take();
         if old.is_none() {
+            crate::usage::used("mini");
             before.set(Some(Before {
                 size: window.size().to_logical(window.scale_factor()),
                 maximized: window.is_maximized(),

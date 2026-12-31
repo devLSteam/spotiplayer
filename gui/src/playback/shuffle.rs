@@ -37,6 +37,7 @@ pub(super) fn next_shuffle(app: &App) {
     match (shuffle, smart, context) {
         (false, ..) => send(Command::SetShuffle(true)),
         (true, false, Some(context)) => {
+            crate::usage::used("smart_shuffle");
             with(|state| state.smart = true);
             app.set_notice("Smart Shuffle: with songs that fit".into());
             mix_into(context, &uris);

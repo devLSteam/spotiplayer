@@ -354,6 +354,7 @@ impl Controller {
         if tracks.is_empty() {
             return;
         }
+        crate::usage::used("downloads");
         app.set_message(Default::default());
         self.stopped.set(false);
         let settings = self.settings.borrow();

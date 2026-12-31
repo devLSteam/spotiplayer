@@ -229,6 +229,7 @@ fn host(c: &Rc<Controller>, app: &App) {
     platform::set_multicast(true);
     match playback::host(&name(), lag, events(app)) {
         Ok(host) => {
+            crate::usage::used("in_time");
             STATE.with_borrow_mut(|state| {
                 state.names.clear();
                 state.host = Some(host);
@@ -260,6 +261,7 @@ fn join(_c: &Rc<Controller>, app: &App, host: String, address: SocketAddr) {
         };
         let _ = weak.upgrade_in_event_loop(move |app| match failed {
             None => {
+                crate::usage::used("in_time");
                 app.set_notice(format!("Playing along with {host}").into());
                 let playing = STATE.with_borrow_mut(|state| {
                     state.along_with = host;
