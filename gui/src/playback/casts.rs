@@ -29,7 +29,7 @@ thread_local! {
     static WATCH: Timer = Timer::default();
 }
 
-/// Name, whether it has a screen, whether it plays now, and the id.
+/// A device in the network, as the menu shows it.
 pub struct Row {
     pub id: String,
     pub name: String,

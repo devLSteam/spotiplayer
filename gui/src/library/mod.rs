@@ -17,6 +17,7 @@ use spotiplayer_core::local::is_local;
 use spotiplayer_core::playlist::Entry;
 use spotiplayer_core::{Details, FormatPreference, Job, Known, Offer, Quality};
 
+use crate::account::now;
 use crate::store::Links;
 use crate::{App, Collection, Track, TrackState};
 
@@ -101,11 +102,6 @@ fn collections() -> Rc<VecModel<Collection>> {
 /// All that is kept, and what was only opened.
 fn lists() -> [Rc<VecModel<Collection>>; 2] {
     LIBRARY.with_borrow(|library| [library.collections.clone(), library.visitors.clone()])
-}
-
-fn now() -> i64 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    since.map_or(0, |since| since.as_secs() as i64)
 }
 
 /// The row of a track. Rows of a list are numbered in a row most of the time,

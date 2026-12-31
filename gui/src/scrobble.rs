@@ -8,7 +8,6 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use spotiplayer_core::browse::Kind;
@@ -17,7 +16,7 @@ use spotiplayer_core::local;
 use spotiplayer_core::vault::Secret;
 use spotiplayer_player::{Context, Item};
 
-use crate::account::now;
+use crate::account::{load, now};
 use crate::{demo, drama, library, platform, playback, private, usage, App, Scrobble};
 
 const TOKEN_FILE: &str = "listenbrainz.json";
@@ -117,13 +116,6 @@ pub fn heard(item: &Item, context: &Context, ms: u64, over: bool) {
         }
         send(Message::Listened(listen));
     }
-}
-
-fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let bytes = std::fs::read(path).ok();
-    bytes
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
 }
 
 fn save(path: &Path, value: &impl Serialize) {
@@ -328,7 +320,7 @@ pub fn connect(app: &App) {
         app: app.as_weak(),
         account: Account::default(),
         locked: false,
-        queue: load(&queue_file),
+        queue: load(QUEUE_FILE),
         secret: Secret::new(token_file),
         queue_file,
         limit: Instant::now(),

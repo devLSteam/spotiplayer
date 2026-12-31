@@ -179,7 +179,7 @@ needs. librespot stores no sign-in.
 ## Updates
 
 `gui/src/update.rs` asks GitLab for the latest release 8 seconds after the start and every
-12 hours, and sends nothing but the question. "Later" lasts a day.
+hour, on phones also when the user comes back, and sends nothing but the question. "Later" lasts a day.
 
 - Windows and the AppImage: the file is fetched next to the program, takes its place and
   starts. Windows keeps the old one as `.old` until the next start.

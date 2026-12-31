@@ -43,13 +43,13 @@ pub(crate) fn post_form(url: &str, form: &[(&str, &str)]) -> Result<(u16, String
     Ok((status, response.body_mut().read_to_string()?))
 }
 
-/// Asks an API that speaks JSON. Without a body it is a GET, else a POST.
-pub(crate) fn json(
+/// A GET without a body, else a POST of JSON.
+fn ask(
     url: &str,
     headers: &[(&str, &str)],
     body: Option<&serde_json::Value>,
-) -> Result<(u16, String)> {
-    let mut response = match body {
+) -> Result<ureq::http::Response<ureq::Body>> {
+    Ok(match body {
         None => {
             let mut request = agent().get(url);
             for (name, value) in headers {
@@ -64,7 +64,16 @@ pub(crate) fn json(
             }
             request.send(body.to_string())?
         }
-    };
+    })
+}
+
+/// Asks an API that speaks JSON. Without a body it is a GET, else a POST.
+pub(crate) fn json(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, String)> {
+    let mut response = ask(url, headers, body)?;
     let status = response.status().as_u16();
     let body = response.body_mut().with_config().limit(MAX_JSON_BYTES);
     Ok((status, body.read_to_string()?))
@@ -168,22 +177,7 @@ pub(crate) fn json_limited(
     headers: &[(&str, &str)],
     body: Option<&serde_json::Value>,
 ) -> Result<Limited> {
-    let mut response = match body {
-        None => {
-            let mut request = agent().get(url);
-            for (name, value) in headers {
-                request = request.header(*name, *value);
-            }
-            request.call()?
-        }
-        Some(body) => {
-            let mut request = agent().post(url).content_type("application/json");
-            for (name, value) in headers {
-                request = request.header(*name, *value);
-            }
-            request.send(body.to_string())?
-        }
-    };
+    let mut response = ask(url, headers, body)?;
     let number = |name: &str| -> Option<u64> {
         let value = response.headers().get(name)?;
         value.to_str().ok()?.trim().parse().ok()
