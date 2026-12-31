@@ -3,6 +3,7 @@
 
 mod about;
 mod callbacks;
+mod casts;
 mod cover;
 mod devices;
 mod lyrics;
@@ -38,6 +39,7 @@ use crate::{
 };
 
 pub use about::find_tempo;
+pub use casts::Row as CastRow;
 pub use cover::{cover_ready, show_again, show_cover};
 pub use devices::{
     along, device_volume, far_uri, follow_devices, forget_devices, host, pick_device, play_alone,
@@ -79,6 +81,9 @@ struct State {
     /// The player here.
     here: Snapshot,
     devices: Vec<Device>,
+    /// Devices in the network that were found, and the one that plays.
+    casts: Vec<spotiplayer_player::cast::Target>,
+    cast: Option<casts::Cast>,
     /// The other device that plays.
     elsewhere: Option<String>,
     since: Instant,
@@ -231,6 +236,8 @@ pub fn start(app: &App, controller: &Rc<Controller>) {
         now: Snapshot::default(),
         here: Snapshot::default(),
         devices: Vec::new(),
+        casts: Vec::new(),
+        cast: None,
         elsewhere: None,
         since: Instant::now(),
         counted: Instant::now(),
@@ -756,11 +763,13 @@ fn receive(app: &App, event: Event) {
             let shown = with(|state| {
                 state.here = (*now).clone();
                 // Whatever starts here ends it elsewhere.
-                if playing && state.elsewhere.take().is_some() {
-                    app.global::<Playback>().set_device(Default::default());
-                }
-                state.elsewhere.is_none()
+                let back = playing && state.elsewhere.take().is_some();
+                (state.elsewhere.is_none(), back)
             });
+            let (shown, back) = shown.unzip();
+            if back == Some(true) {
+                casts::show_name(app);
+            }
             if shown == Some(true) {
                 show(app, *now);
             }
@@ -774,6 +783,8 @@ fn receive(app: &App, event: Event) {
             party::follow();
             widgets::publish();
         }
+        Event::Cast(target) => casts::changed(app, target),
+        Event::CastVolume(volume) => casts::heard_volume(app, volume),
         Event::Tempo(uri, bpm) => tempo::heard(app, uri, bpm),
         Event::Error(e) => {
             crate::look::play(crate::Feel::Fail);
@@ -788,7 +799,7 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
         preferences.clone()
     };
     let weak = app.as_weak();
-    let (for_files, for_streaming) = (read.clone(), read);
+    let (for_files, for_casts, for_streaming) = (read.clone(), read.clone(), read);
     Hooks {
         connect: worker.connector(),
         open: Arc::new(move |file: &str, wanted: Wanted| match demo_tone(file) {
@@ -796,6 +807,10 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
             None if youtube::is(file) => open_from_youtube(file, wanted),
             None if is_local(file) => local::open(file).map(Media::File),
             None => platform::open_audio(for_files().output_dir.as_deref(), file).map(Media::File),
+        }),
+        lend: Arc::new(move |uri, wanted| match youtube::is(uri) {
+            true => youtube_file(uri, wanted),
+            false => local::open_own(uri, for_casts().output_dir.as_deref()),
         }),
         streaming: Box::new(move || {
             let preferences = for_streaming();
@@ -818,15 +833,18 @@ pub fn youtube_folder() -> std::path::PathBuf {
 }
 
 fn open_from_youtube(uri: &str, wanted: Wanted) -> std::io::Result<Media> {
+    youtube_file(uri, wanted).map(Media::File)
+}
+
+fn youtube_file(uri: &str, wanted: Wanted) -> std::io::Result<std::fs::File> {
     let id = youtube::track_id(uri).unwrap_or_default();
-    let file = youtube::open(id, &youtube_folder(), wanted).map_err(|e| {
+    youtube::open(id, &youtube_folder(), wanted).map_err(|e| {
         let kind = match youtube::is_blocked(&e) {
             true => spotiplayer_player::BLOCKED,
             false => std::io::ErrorKind::Other,
         };
         std::io::Error::new(kind, e.to_string())
-    })?;
-    Ok(Media::File(file))
+    })
 }
 
 /// Files of the demo are named "demo:<number>:<milliseconds>".

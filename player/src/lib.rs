@@ -4,6 +4,7 @@
 //! runs it: it takes [`Command`]s and reports [`Event`]s.
 
 mod beats;
+pub mod cast;
 mod deck;
 mod engine;
 mod equalizer;

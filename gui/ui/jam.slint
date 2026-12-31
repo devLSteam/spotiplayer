@@ -147,7 +147,7 @@ component Main inherits Rectangle {
     out property <bool> at-top: flick.content-y >= -1px && !rows.moving;
     property <bool> edit;
     // Only the player of the host knows its queue well enough.
-    property <bool> can-edit: JamState.own && Playback.device == "";
+    property <bool> can-edit: JamState.own && (Playback.device == "" || Playback.casting);
     Label { x: 16px; y: 0; width: parent.width - 32px; height: 48px; text: JamState.title; font-size: 20px; font-weight: 700; }
     HorizontalLayout {
         x: 16px;

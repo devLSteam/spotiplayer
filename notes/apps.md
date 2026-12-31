@@ -73,6 +73,25 @@ if it stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows
 A daily check on the developers' server runs these tests (`tools/check-youtube.sh`) and
 sends a notification when they fail and again when they pass.
 
+## Chromecast and network players
+
+The menu for devices also shows Chromecast devices and players that speak DLNA (UPnP).
+The code is in `player/src/cast*`; in the engine it takes the place of the speaker, so
+queue, repeat and statistics work as always. Effects, crossfade, mixes and the
+visualizer need the sound here and do not apply.
+
+- Only music from YouTube Music and the user's own files is cast, never anything from
+  Spotify, streamed or downloaded. `core/src/casting.rs` decides by the address and
+  `Offer::new` in `player/src/cast/serve.rs` is the only way to hand out a file. It ignores
+  downloads, and files in the folder for downloads do not count as the user's own. The
+  queue skips such songs with a message.
+- The device loads the song from a small server in the app. It runs only while casting, at
+  the address in the local network, and knows the current and the next song under random
+  paths. These addresses do not go into logs.
+- Devices are looked for (mDNS and SSDP) while the menu is open.
+- Chromecasts have certificates that nobody vouches for, so they are not checked.
+- `player/src/cast/tests.rs` has pretended devices on localhost.
+
 ## Android
 
 `android/build.sh` builds the same app as an APK for 64-bit ARM phones with

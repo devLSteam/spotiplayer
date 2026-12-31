@@ -27,6 +27,7 @@ fn play(seconds: &[u32]) -> (Engine, Shown) {
                 duration_ms: seconds.parse::<u32>().unwrap() * 1000,
             })
         }),
+        lend: Arc::new(|_, _| Err(std::io::ErrorKind::PermissionDenied.into())),
         streaming: Box::new(|| Streaming {
             kbps: 320,
             normalise: false,

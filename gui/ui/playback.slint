@@ -70,8 +70,9 @@ export global Playback {
     // The cover, but nothing to recognize.
     in property <image> backdrop;
     in property <string> sleep;
-    // There are other devices, and the name of the one that plays.
-    in property <bool> can-connect;
+    // The name of the other device that plays, and whether it plays what is
+    // in the queue here.
+    in property <bool> casting;
     // Only the small player, above all other windows.
     in property <bool> mini;
     callback toggle-mini();

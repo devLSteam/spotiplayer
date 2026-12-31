@@ -10,6 +10,7 @@
 pub mod auth;
 pub mod browse;
 pub mod canvas;
+pub mod casting;
 pub mod categories;
 mod client;
 pub mod cloud;

@@ -109,16 +109,28 @@ pub fn is_missing(uri: &str) -> bool {
 
 /// Opens the file that an address stands for. Blocking.
 pub fn open(uri: &str) -> std::io::Result<std::fs::File> {
+    platform::open_file(&place(uri)?).map_err(|e| e.kind().into())
+}
+
+/// As [`open`], but only what is the user's own and may go to other devices.
+/// Downloads may be from Spotify, wherever the folder for local files is.
+pub fn open_own(uri: &str, downloads: Option<&Path>) -> std::io::Result<std::fs::File> {
+    let place = place(uri)?;
+    if platform::is_download(downloads, &place) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    platform::open_file(&place).map_err(|e| e.kind().into())
+}
+
+fn place(uri: &str) -> std::io::Result<String> {
     let reading = |folder: &mut Option<Folder>| folder.as_ref().is_some_and(|f| f.reading);
     let (folder, _) = READ
         .wait_timeout_while(folder(), PATIENCE, reading)
         .unwrap_or_else(PoisonError::into_inner);
     let files = folder.as_ref().map(|folder| folder.files.clone());
     drop(folder);
-    match files.as_ref().and_then(|files| files.get(uri)) {
-        Some(place) => platform::open_file(place).map_err(|e| e.kind().into()),
-        None => Err(std::io::ErrorKind::NotFound.into()),
-    }
+    let place = files.as_ref().and_then(|files| files.get(uri));
+    place.cloned().ok_or(std::io::ErrorKind::NotFound.into())
 }
 
 #[cfg(test)]
@@ -143,6 +155,15 @@ mod tests {
         set_folder(Some(&dir));
         assert!(open("spotify:local:Somebody::My+Song:1").is_ok());
         assert!(open("spotify:local:Somebody::Another:1").is_err());
+        // Downloads stay here, also if they are among the local files.
+        let own = |downloads: &Path| {
+            let file = open_own("spotify:local:Somebody::My+Song:1", Some(downloads));
+            file.map(drop).map_err(|e| e.kind())
+        };
+        let refused = Err(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(own(&dir), refused);
+        assert_eq!(own(&dir.join("Sub/../Sub")), refused);
+        assert_eq!(own(&dir.join("Other")), Ok(()));
         assert!(is_missing("spotify:local:Somebody::Another:1"));
         assert!(!is_missing("spotify:local:Somebody::My+Song:1"));
         assert!(!is_missing("spotify:track:1"));

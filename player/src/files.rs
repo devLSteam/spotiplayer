@@ -13,7 +13,7 @@ use crate::machine::News;
 use crate::speaker::Speaker;
 
 /// How long before the end the next track is prepared.
-const NEAR_END_MS: u32 = 20_000;
+pub(crate) const NEAR_END_MS: u32 = 20_000;
 
 pub enum Media {
     File(File),

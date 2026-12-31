@@ -16,6 +16,7 @@ use spotiplayer_core::{Client, KeyClaim};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::Instant;
 
+use crate::cast::{self, Caster, Lend, Report as FromCast, Target};
 use crate::equalizer::Gains;
 use crate::files::{Files, Open, Report};
 use crate::machine::{Action, Command, Context, Item, Machine, News, Status};
@@ -66,6 +67,10 @@ pub enum Event {
     Error(String),
     /// How fast the track with this address is, as far as one can hear it.
     Tempo(String, f32),
+    /// This device plays the queue now, or `None` if it plays here again.
+    Cast(Option<Target>),
+    /// How loud that device is.
+    CastVolume(f32),
 }
 
 type Connecting = Pin<Box<dyn Future<Output = Result<Client, String>> + Send>>;
@@ -76,6 +81,8 @@ pub struct Hooks {
     pub connect: Box<dyn Fn() -> Connecting + Send + Sync>,
     /// Opens the `file` of an [`Item`].
     pub open: Open,
+    /// Opens a song for a device in the network.
+    pub lend: Lend,
     pub streaming: Box<dyn Fn() -> Streaming + Send + Sync>,
     pub event: Box<dyn Fn(Event) + Send + Sync>,
 }
@@ -91,6 +98,10 @@ enum Input {
     Equalizer(Gains),
     FindTempo(String),
     Tap(Option<Tap>),
+    Cast(Option<Target>),
+    CastVolume(f32),
+    /// From the cast with this number.
+    FromCast(u64, FromCast),
     News(String, News),
     Connected(Result<Client, String>),
     /// The sound output failed.
@@ -165,6 +176,16 @@ impl Engine {
         let _ = self.0.send(Input::Tap(None));
     }
 
+    /// Plays there instead of here, or here again and paused.
+    pub fn cast(&self, target: Option<Target>) {
+        let _ = self.0.send(Input::Cast(target));
+    }
+
+    /// From 0 to 1, of the device that plays.
+    pub fn set_cast_volume(&self, volume: f32) {
+        let _ = self.0.send(Input::CastVolume(volume));
+    }
+
     pub fn set_equalizer(&self, gains: Gains) {
         let _ = self.0.send(Input::Equalizer(gains));
     }
@@ -175,6 +196,7 @@ enum Source {
     None,
     Files,
     Spotify,
+    Cast,
 }
 
 /// The address, if Spotify can play it.
@@ -253,6 +275,10 @@ struct Running {
     begins: bool,
     /// The source is on its way to another place.
     seeking: Option<Seeking>,
+    /// Plays in place of the speaker.
+    cast: Option<(Caster, Target)>,
+    /// How many there were.
+    casts: u64,
     inputs: tokio::sync::mpsc::WeakUnboundedSender<Input>,
 }
 
@@ -304,6 +330,8 @@ impl Running {
             tapped: false,
             begins: false,
             seeking: None,
+            cast: None,
+            casts: 0,
             inputs: inputs.downgrade(),
         }
     }
@@ -413,6 +441,19 @@ impl Running {
                     self.reload(position);
                 }
             }
+            Input::Cast(target) => self.set_cast(target),
+            Input::CastVolume(volume) => {
+                if let Some((caster, _)) = &self.cast {
+                    caster.set_volume(volume);
+                }
+            }
+            Input::FromCast(number, report) => {
+                if number == self.casts && self.cast.is_some() {
+                    self.cast_says(report);
+                }
+            }
+            // It may be from before the music moved to another device.
+            Input::News(..) if self.cast.is_some() => {}
             Input::News(uri, news) => self.news(&uri, news),
             Input::Connected(result) => {
                 self.connecting = false;
@@ -430,10 +471,83 @@ impl Running {
                     }
                 }
             }
+            Input::Broken(_) if self.cast.is_some() => {}
             Input::Broken(reason) => {
                 if let Some(uri) = self.machine.item().map(|item| item.uri.clone()) {
                     self.news(&uri, News::Broken(reason));
                 }
+            }
+        }
+    }
+
+    fn set_cast(&mut self, target: Option<Target>) {
+        let position = self.position_ms();
+        let Some(target) = target else {
+            return self.leave_cast(position);
+        };
+        if self.cast.as_ref().is_some_and(|(_, now)| *now == target) {
+            return;
+        }
+        self.casts += 1;
+        let (number, inputs) = (self.casts, self.inputs.clone());
+        let report = Arc::new(move |report| {
+            if let Some(inputs) = inputs.upgrade() {
+                let _ = inputs.send(Input::FromCast(number, report));
+            }
+        });
+        match Caster::start(target.clone(), self.hooks.lend.clone(), report) {
+            Ok(caster) => {
+                if self.tempo.take().is_some() {
+                    self.speaker.listen(false);
+                }
+                // Ends the source here.
+                self.speaker.clear();
+                self.stop(Source::None);
+                self.cast = Some((caster, target));
+                self.reload(position);
+                self.speaker.close();
+            }
+            Err(e) => (self.hooks.event)(Event::Error(e.to_string())),
+        }
+    }
+
+    fn leave_cast(&mut self, position: u32) {
+        if self.cast.take().is_none() {
+            return;
+        }
+        let actions = self.machine.left(position);
+        self.since = Instant::now();
+        self.act(actions, true);
+        (self.hooks.event)(Event::Cast(None));
+    }
+
+    fn cast_says(&mut self, report: FromCast) {
+        match report {
+            FromCast::Connected => {
+                let target = self.cast.as_ref().map(|(_, target)| target.clone());
+                (self.hooks.event)(Event::Cast(target));
+            }
+            FromCast::News(uri, news) => self.news(&uri, news),
+            FromCast::Turned(uri, playing, position) => {
+                if self.machine.item().is_some_and(|item| item.uri == uri) {
+                    let command = match playing {
+                        true => Command::Play,
+                        false => Command::Pause,
+                    };
+                    self.handle(Input::Command(command));
+                    self.news(
+                        &uri,
+                        match playing {
+                            true => News::Playing(position),
+                            false => News::Paused(position),
+                        },
+                    );
+                }
+            }
+            FromCast::Volume(volume) => (self.hooks.event)(Event::CastVolume(volume)),
+            FromCast::Lost(reason) => {
+                self.leave_cast(self.position_ms());
+                (self.hooks.event)(Event::Error(reason));
             }
         }
     }
@@ -485,7 +599,7 @@ impl Running {
 
     /// How the current song goes over into the next in a list that is mixed.
     fn plan(&self) -> Option<Plan> {
-        let mix = self.mix.as_ref()?;
+        let mix = self.mix.as_ref().filter(|_| self.cast.is_none())?;
         let (item, next) = (self.machine.item()?, self.machine.follows()?);
         let here = self.machine.context().uri == mix.context;
         if !here || self.tapped || !is_song(item) || !is_song(next) {
@@ -535,7 +649,7 @@ impl Running {
                 self.load_from_spotify(&item, 0);
             }
             // The machine finds out when it gets there.
-            News::Unavailable | News::Refused | News::Broken(_) => {
+            News::Unavailable | News::Refused | News::Barred | News::Broken(_) => {
                 self.leave_mix();
             }
         }
@@ -649,7 +763,7 @@ impl Running {
 
     fn fade_ms(&self) -> u32 {
         let fades = |item: &Item| is_song(item) && item.duration_ms > 3 * self.crossfade_ms;
-        match self.machine.item().is_some_and(fades) {
+        match self.cast.is_none() && self.machine.item().is_some_and(fades) {
             true => self.crossfade_ms,
             false => 0,
         }
@@ -759,6 +873,7 @@ impl Running {
         }
         match (self.source, &self.player) {
             (Source::Files, _) => self.files.seek(position_ms),
+            (Source::Cast, _) => self.on_cast(|caster| caster.seek(position_ms)),
             (Source::Spotify, Some((player, _))) => player.seek(position_ms),
             _ => return,
         }
@@ -782,6 +897,7 @@ impl Running {
 
     fn speed(&self) -> f32 {
         match self.machine.item() {
+            _ if self.cast.is_some() => 1.0,
             Some(item) if !is_song(item) => self.speed,
             // Those who play along keep the time of the song.
             _ if self.tapped => 1.0,
@@ -858,6 +974,11 @@ impl Running {
                     self.speaker.set_ahead(self.ahead_ms());
                     self.load(item, position_ms);
                 }
+                Action::Preload(item) if self.cast.is_some() => {
+                    if cast::may(&item) {
+                        self.on_cast(|caster| caster.preload(item));
+                    }
+                }
                 Action::Preload(item) => {
                     if let Some(file) = file_of(&item) {
                         // It may have to be loaded from the network first.
@@ -875,7 +996,7 @@ impl Running {
                 }
                 Action::Play => {
                     self.since = Instant::now();
-                    if self.tapped && self.ending.is_none() {
+                    if self.tapped && self.ending.is_none() && self.cast.is_none() {
                         // What was on its way when the pause began was
                         // never heard.
                         let position = self.machine.position_ms();
@@ -899,6 +1020,7 @@ impl Running {
                     }
                     match (self.source, &self.player) {
                         (Source::Files, _) => self.files.play(),
+                        (Source::Cast, _) => self.on_cast(Caster::play),
                         (Source::Spotify, Some((player, _))) => player.play(),
                         _ => {}
                     }
@@ -974,8 +1096,15 @@ impl Running {
     fn pause_source(&self) {
         match (self.source, &self.player) {
             (Source::Files, _) => self.files.pause(),
+            (Source::Cast, _) => self.on_cast(Caster::pause),
             (Source::Spotify, Some((player, _))) => player.pause(),
             _ => {}
+        }
+    }
+
+    fn on_cast(&self, act: impl FnOnce(&Caster)) {
+        if let Some((caster, _)) = &self.cast {
+            act(caster);
         }
     }
 
@@ -990,6 +1119,9 @@ impl Running {
                 player.stop();
             }
         }
+        if except != Source::Cast && self.source == Source::Cast {
+            self.on_cast(Caster::stop);
+        }
         self.source = except;
     }
 
@@ -999,6 +1131,14 @@ impl Running {
     }
 
     fn load(&mut self, item: Item, position_ms: u32) {
+        if self.cast.is_some() {
+            if !cast::may(&item) {
+                self.stop(Source::None);
+                return self.news(&item.uri, News::Barred);
+            }
+            self.stop(Source::Cast);
+            return self.on_cast(|caster| caster.load(item, position_ms));
+        }
         match file_of(&item) {
             Some(file) => {
                 self.stop(Source::Files);
@@ -1010,6 +1150,9 @@ impl Running {
     }
 
     fn load_from_spotify(&mut self, item: &Item, position_ms: u32) {
+        if self.cast.is_some() {
+            return;
+        }
         self.stop(Source::Spotify);
         let Some(uri) = on_spotify(&item.uri) else {
             self.news(&item.uri, News::Unavailable);

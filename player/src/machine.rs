@@ -117,6 +117,8 @@ pub enum News {
     Unavailable,
     /// Spotify refuses to give out more keys for now.
     Refused,
+    /// It must not be handed to other devices.
+    Barred,
     /// The output is gone, with the reason.
     Broken(String),
 }
@@ -433,6 +435,44 @@ impl Machine {
                 self.fail("Spotify wants a break. Try again in a few minutes.".into());
             }
             News::Broken(reason) => self.fail(reason),
+            News::Barred => self.skip_barred(),
+        }
+        std::mem::take(&mut self.actions)
+    }
+
+    /// Goes on to the next song that may be cast.
+    fn skip_barred(&mut self) {
+        let title = self.item().map(|item| item.title.clone());
+        // With repeat it would go around forever.
+        let most = self.queue.upcoming().count() + 1;
+        for skipped in 1..=most {
+            let ends = self.stop_after || self.queue.peek().is_none();
+            if ends || self.queue.advance(false).is_none() {
+                break;
+            }
+            if self.item().is_some_and(crate::cast::may) {
+                let what = match skipped {
+                    1 => format!("{} was", title.unwrap_or_default()),
+                    _ => format!("{skipped} were"),
+                };
+                let reason = format!("Songs from Spotify cannot be cast, so {what} skipped");
+                self.actions.push(Action::Error(reason));
+                self.load(self.wants_sound(), 0, false);
+                self.actions.push(Action::QueueChanged);
+                return;
+            }
+        }
+        self.fail("Songs from Spotify cannot be cast".into());
+        self.actions.push(Action::QueueChanged);
+    }
+
+    /// The device that played is gone. Waits at this place for the user.
+    pub fn left(&mut self, position_ms: u32) -> Vec<Action> {
+        if self.item().is_some() {
+            self.position_ms = position_ms;
+            self.status = Status::Paused;
+            self.loaded = false;
+            self.actions.extend([Action::Stop, Action::Changed]);
         }
         std::mem::take(&mut self.actions)
     }

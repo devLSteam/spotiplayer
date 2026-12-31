@@ -1,7 +1,6 @@
 // The big player.
 
 import { Slide } from "bars.slint";
-import { YouTube } from "client.slint";
 import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
 import { Controls, LyricsLines, LyricsPage, SungLines } from "lyrics.slint";
 import { LikeButton, Playback, SmallButton } from "playback.slint";
@@ -288,7 +287,7 @@ export component PlayerPage inherits Rectangle {
                     // Below the buttons of Controls, one each.
                     if !Playback.podcast: HorizontalLayout {
                         height: 48px;
-                        Rectangle { width: 48px; if Playback.can-connect || YouTube.alone: SmallButton { enabled: !YouTube.alone; x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
+                        Rectangle { width: 48px; SmallButton { x: root.beside ? 2px : -10px; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } } }
                         Rectangle { }
                         Rectangle { width: 48px; SmallButton { icon: @image-url("icons/sliders-horizontal.svg"); label: "Sound studio"; tint: Studio.changed-sound ? Theme.accent : #ffffffd0; clicked => { Studio.open = true; } } }
                         Rectangle { }
@@ -296,13 +295,13 @@ export component PlayerPage inherits Rectangle {
                         Rectangle { }
                         Rectangle { width: 48px; SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } } }
                         Rectangle { }
-                        Rectangle { width: 48px; if Playback.device == "": SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
+                        Rectangle { width: 48px; if Playback.device == "" || Playback.casting: SmallButton { x: root.beside ? 2px : 14px; icon: @image-url("icons/list-music.svg"); label: "Queue"; clicked => { Playback.show-queue = true; } } }
                     }
                     // Stories have fewer, spread evenly.
                     if Playback.podcast: HorizontalLayout {
                         height: 48px;
                         alignment: space-around;
-                        if Playback.can-connect || YouTube.alone: SmallButton { enabled: !YouTube.alone; icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } }
+                        SmallButton { icon: @image-url("icons/monitor-speaker.svg"); label: "Devices"; tint: Playback.device != "" ? Theme.accent : #ffffffd0; clicked => { Sheet.open-below(self.absolute-position.x + self.width, self.absolute-position.y + self.height); Playback.device-menu(); } }
                         SmallButton { icon: Playback.jam ? @image-url("icons/people.svg") : @image-url("icons/share-2.svg"); label: Playback.jam ? "Jam" : "Share"; tint: Playback.jam ? Theme.accent : #ffffffd0; clicked => { if (Playback.jam) { Playback.open-jam(); } else { Playback.share(); } } }
                     }
                     // There is no bar with it.

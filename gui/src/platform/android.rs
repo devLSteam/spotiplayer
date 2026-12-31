@@ -520,6 +520,13 @@ pub fn open_file(place: &str) -> std::io::Result<std::fs::File> {
     Ok(unsafe { std::fs::File::from_raw_fd(fd) })
 }
 
+/// Whether this one of [`files_in`] is in the folder for downloads, the usual
+/// or the chosen one.
+pub fn is_download(chosen: Option<&Path>, place: &str) -> bool {
+    super::is_document_in(place, "/tree/primary%3AMusic%2Fspotidownloader")
+        || chosen.is_some_and(|dir| super::is_document_in(place, &dir.to_string_lossy()))
+}
+
 /// Phones decide about that themselves.
 pub fn starts_with_computer() -> Option<bool> {
     None
