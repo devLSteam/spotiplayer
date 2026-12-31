@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, SharedString};
 use spotiplayer_player::Command;
 
-use super::{context_uri, current, whole, with};
+use super::{context_uri, current, send, whole, with};
 use crate::{drama, App, Playback};
 
 /// Stops the music later, or at the end of the track for 0 minutes. `None`
@@ -26,11 +26,25 @@ pub fn sleep(app: &App, minutes: Option<u64>) {
             let time = Duration::from_secs(minutes * 60);
             let engine = state.engine.clone();
             let after = state.controller.worker.handle();
-            let cancel = after.after(time, move || engine.send(Command::Pause));
+            let ui = app.as_weak();
+            let cancel = after.after(time, move || {
+                // At once, as the window may be asleep in the background.
+                engine.send(Command::Pause);
+                let _ = ui.upgrade_in_event_loop(|_| {
+                    if plays_elsewhere() {
+                        send(Command::Pause);
+                    }
+                });
+            });
             state.sleep = Some((Instant::now() + time, cancel));
         }
     });
     show_sleep(app);
+}
+
+/// Whether another device plays, which only knows play and pause.
+pub fn plays_elsewhere() -> bool {
+    with(|state| state.elsewhere.is_some()) == Some(true)
 }
 
 /// Whether a drama plays, which has an end of its own.

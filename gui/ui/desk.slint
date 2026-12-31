@@ -277,6 +277,11 @@ component Code inherits VerticalLayout {
             opacity: 0;
             input-type: number;
             single-line: true;
+            key-pressed(event) => {
+                if (event.text != Key.Escape && event.text != Key.Back) { return reject; }
+                Desk.close();
+                accept
+            }
             edited => { if (self.text.character-count >= 6 && !Desk.connecting) { Desk.enter-code(self.text); } }
         }
         HorizontalLayout {

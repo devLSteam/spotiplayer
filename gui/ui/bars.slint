@@ -185,7 +185,7 @@ export component MiniWindow inherits Rectangle {
         HorizontalLayout {
             height: 40px;
             alignment: space-between;
-            VerticalLayout { alignment: center; LikeButton { width: 32px; height: 40px; icon-size: 20px; visible: Playback.active && !Playback.podcast; } }
+            VerticalLayout { alignment: center; LikeButton { width: 32px; height: 40px; icon-size: 20px; visible: Playback.active && Playback.likable; } }
             VerticalLayout { alignment: center; RoundButton { size: 36px; label: "Previous"; icon: @image-url("icons/skip-back.svg"); tint: Theme.text; enabled: Playback.active; clicked => { Playback.previous(); } } }
             VerticalLayout { alignment: center; PlayButton { size: 36px; } }
             VerticalLayout { alignment: center; RoundButton { size: 36px; label: "Next"; icon: @image-url("icons/skip-forward.svg"); tint: Theme.text; enabled: Playback.active; clicked => { Playback.next(); } } }
@@ -258,7 +258,7 @@ export component PlayBar inherits Rectangle {
                     artist := TouchArea { mouse-cursor: pointer; clicked => { Sheet.open-at(self.absolute-position.x, self.absolute-position.y - 200px); Playback.open-artists(); } }
                 }
             }
-            if Playback.active && !Playback.podcast: VerticalLayout { alignment: center; LikeButton { width: 36px; icon-size: 20px; } }
+            if Playback.active && Playback.likable: VerticalLayout { alignment: center; LikeButton { width: 36px; icon-size: 20px; } }
         }
         VerticalLayout {
             horizontal-stretch: 4;

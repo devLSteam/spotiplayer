@@ -222,7 +222,7 @@ export component EpisodeRow inherits QueueSwipe {
     accessible-role: button;
     accessible-label: root.track.title;
     accessible-action-default => { root.play(); }
-    background: (touch.pressed && root.offset == 0px) || (touch.has-hover && Theme.wide) ? #ffffff0f : transparent;
+    background: root.track.selected || (touch.pressed && root.offset == 0px) || (touch.has-hover && Theme.wide) ? #ffffff0f : transparent;
     touch := TouchArea {
         mouse-cursor: pointer;
         pointer-event(event) => {
@@ -233,7 +233,13 @@ export component EpisodeRow inherits QueueSwipe {
         }
         clicked => { Haptics.play(Feel.play); root.play(); }
     }
-    Label { x: 0; y: 14px; width: parent.width; height: 20px; text: root.track.title; font-size: 16px; font-weight: 700; color: root.current ? Theme.accent : Theme.text; }
+    Label { x: 0; y: 14px; width: parent.width - (root.selecting ? 32px : 0px); height: 20px; text: root.track.title; font-size: 16px; font-weight: 700; color: root.current ? Theme.accent : Theme.text; }
+    if root.selecting: Icon {
+        x: parent.width - self.width;
+        y: 12px;
+        source: root.track.selected ? @image-url("icons/circle-check.svg") : @image-url("icons/circle.svg");
+        tint: root.track.selected ? Theme.text : Theme.muted;
+    }
     Text { x: 0; y: 40px; width: parent.width; height: 36px; text: root.track.about; font-size: 13px; color: Theme.muted; wrap: word-wrap; overflow: elide; }
     if root.track.heard > 0 && !root.over: Progress { x: state.preferred-width + 12px; y: 91px; width: 72px; value: root.track.heard; }
     state := Label {

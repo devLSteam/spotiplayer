@@ -48,11 +48,16 @@ pub(super) fn load_lyrics(c: &Rc<Controller>, app: &App, item: &Item) {
         MONTH,
         move |source| async move { source.lyrics(&asked).await },
         move |app, answer| {
+            let failed = answer.is_err();
             let lines = answer.ok().flatten().unwrap_or_default();
             let current = with(|state| {
                 let current = state.lyrics_of == wanted;
                 if current {
                     state.lyrics.clone_from(&lines);
+                }
+                if current && failed {
+                    // Asks again when the player opens.
+                    state.lyrics_of.clear();
                 }
                 current
             });

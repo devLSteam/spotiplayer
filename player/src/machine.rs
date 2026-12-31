@@ -424,6 +424,8 @@ impl Machine {
                     let play = self.wants_sound();
                     self.load(play, 0, false);
                     self.actions.push(Action::QueueChanged);
+                } else {
+                    self.fail(format!("Cannot play {title}"));
                 }
             }
             // Going on to the next track would only make it worse.
@@ -555,6 +557,17 @@ mod tests {
             } => Some((item.title.as_str(), *now, *position_ms)),
             _ => None,
         })
+    }
+
+    #[test]
+    fn gives_up_on_a_queued_song_that_repeats() {
+        let mut machine = Machine::default();
+        machine.command(Command::SetRepeat(Repeat::One), 0);
+        machine.command(Command::Enqueue(vec![item(0)]), 0);
+        machine.command(Command::Next, 0);
+        machine.command(Command::Play, 0);
+        machine.news(&item(0).uri, News::Unavailable);
+        assert_eq!(machine.status(), Status::Paused);
     }
 
     #[test]

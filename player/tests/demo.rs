@@ -33,7 +33,7 @@ async fn plays_pauses_and_goes_on() {
         &tokio::runtime::Handle::current(),
         Hooks {
             connect: Box::new(|| Box::pin(async { Err("offline".to_string()) })),
-            open: std::sync::Arc::new(|file: &str| match file.strip_prefix("demo:") {
+            open: std::sync::Arc::new(|file: &str, _| match file.strip_prefix("demo:") {
                 Some(seed) => Ok(Media::Tone {
                     seed: seed.parse().unwrap(),
                     duration_ms: 2000,

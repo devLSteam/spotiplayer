@@ -157,6 +157,32 @@ pub fn collection_menu(app: &App, id: i32) {
     menu.show(app, Target::Collection(id));
 }
 
+/// Asks before a playlist goes. The sheet still shows its cover and name.
+pub fn delete_playlist_menu(app: &App, entry: Entry, id: Option<i32>) {
+    let icons = app.global::<Icons>();
+    let mut menu = Menu(Vec::new());
+    menu.add("yes", icons.get_remove(), "Delete playlist");
+    menu.add("no", icons.get_list(), "Keep it");
+    let sheet = app.global::<Sheet>();
+    sheet.set_subtitle("Delete this playlist?".into());
+    menu.show(app, Target::DeletePlaylist(entry, id));
+}
+
+pub fn delete_playlist(c: &Rc<Controller>, app: &App, entry: &Entry, id: Option<i32>) {
+    account::set_saved(c, app, entry, false);
+    if let Some(id) = id {
+        leave(app, id);
+        library::remove(app, id);
+    }
+}
+
+/// Goes back if this list is what is shown.
+fn leave(app: &App, id: i32) {
+    if app.get_page() == crate::Page::Collection && app.get_open().id == id {
+        app.global::<crate::Client>().invoke_back();
+    }
+}
+
 pub fn for_collection(c: &Rc<Controller>, app: &App, id: i32, action: &str) {
     if let Some(list) = library::find(id) {
         if action == "keep-cover" {
@@ -191,9 +217,7 @@ pub fn for_collection(c: &Rc<Controller>, app: &App, id: i32, action: &str) {
         }
         "delete" => {
             if let Some(entry) = pages::list_entry(id) {
-                account::set_saved(c, app, &entry, false);
-                app.global::<crate::Client>().invoke_back();
-                library::remove(app, id);
+                delete_playlist_menu(app, entry, Some(id));
             }
         }
         "rename" => {
@@ -231,9 +255,7 @@ pub fn for_collection(c: &Rc<Controller>, app: &App, id: i32, action: &str) {
         "quality" => app.invoke_choose_quality(),
         "folder" => c.open_folder(app, id),
         "remove" => {
-            if app.get_page() == crate::Page::Collection && app.get_open().id == id {
-                app.global::<crate::Client>().invoke_back();
-            }
+            leave(app, id);
             library::remove(app, id);
         }
         _ => {}

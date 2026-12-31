@@ -119,6 +119,10 @@ impl<T: Clone> Queue<T> {
 
     /// Goes back; at the beginning, the first item starts over.
     pub fn back(&mut self) -> Option<&T> {
+        if self.order.is_empty() {
+            // Without a list, there is only what was queued.
+            return self.current();
+        }
         // A queued item is not part of the list, so its place is the current.
         if self.playing_queued.take().is_none() {
             self.position = match self.position.checked_sub(1) {
@@ -382,6 +386,16 @@ mod tests {
         (0..3).for_each(|item| queue.enqueue(item));
         queue.arrange(vec![9], 0, 2, same);
         assert_eq!(next(&queue), [9, 2, 7]);
+    }
+
+    #[test]
+    fn what_is_queued_without_a_list_stays_when_going_back() {
+        let mut queue = Queue::default();
+        assert_eq!(queue.back(), None);
+        queue.enqueue(1);
+        assert_eq!(queue.advance(false), Some(&1));
+        assert_eq!(queue.back(), Some(&1));
+        assert_eq!(queue.current(), Some(&1));
     }
 
     #[test]

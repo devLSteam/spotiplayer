@@ -55,6 +55,8 @@ fn load_about(c: &Rc<Controller>, app: &App, item: Item) {
             return;
         }
     }
+    // Not the one of the last song in the meantime.
+    show_about(app, None);
     let uri = item.uri.clone();
     c.worker.ask_kept(
         format!("about {uri}"),

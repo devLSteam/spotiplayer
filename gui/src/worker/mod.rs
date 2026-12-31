@@ -318,13 +318,13 @@ impl Worker {
         next.fetch_add(tracks as i32, Ordering::Relaxed)
     }
 
-    /// Loads the large cover of the track with the address `uri`.
-    pub fn load_player_cover(&self, uri: String, url: String) {
+    /// Loads the large cover of the track that plays.
+    pub fn load_player_cover(&self, url: String) {
         let ui = self.shared.ui.clone();
         self.spawn(async move {
             let file = artwork::cached(&covers_dir(), &url, PLAYER_COVER);
-            if let Some(art) = load_artwork(Some(url), PLAYER_COVER).await {
-                ui.run(move |app| crate::playback::show_cover(app, &uri, art, file));
+            if let Some(art) = load_artwork(Some(url.clone()), PLAYER_COVER).await {
+                ui.run(move |app| crate::playback::show_cover(app, &url, art, file));
             }
         });
     }

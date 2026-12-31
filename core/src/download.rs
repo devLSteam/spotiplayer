@@ -364,8 +364,8 @@ impl Client {
         };
         // Failed downloads are always retried: refused keys, rate limits and
         // CDN stalls pass with patience. Only the user stopping, an account
-        // problem or a track that Spotify simply has no file for ends the
-        // loop; everything else is asked for again, however often it fails.
+        // problem, a full disk or a track that Spotify simply has no file for
+        // ends the loop; everything else is asked for again, however often it fails.
         let mut attempt = 0;
         let mut before = 0;
         let (mut part, written) = loop {
@@ -382,6 +382,15 @@ impl Client {
                 Ok(done) => break done,
                 Err(e @ (Error::Cancelled | Error::PremiumRequired(_))) => return Err(e),
                 Err(e @ (Error::Unavailable(_) | Error::Unsupported(_))) => return Err(e),
+                // Only the user can do something about these.
+                Err(Error::Io(e))
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::StorageFull | std::io::ErrorKind::PermissionDenied
+                    ) =>
+                {
+                    return Err(Error::Io(e))
+                }
                 Err(e) => {
                     events(Event::Retrying {
                         error: e.to_string(),

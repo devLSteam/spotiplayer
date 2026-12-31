@@ -503,28 +503,37 @@ export component WelcomePage inherits Rectangle {
     property <bool> asking: Cloud.step == 3 && Cloud.recovery-code == "";
     background: #121212;
     TouchArea { }
-    VerticalLayout {
-        x: (parent.width - self.width) / 2;
-        width: min(parent.width - 48px, 360px);
+    // Phones on their side have less room than this needs.
+    moving := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
         height: parent.height - root.keyboard;
-        padding-top: root.inset-top;
-        alignment: center;
-        spacing: 16px;
-        if Cloud.step == 1: VerticalLayout {
+        content-width: self.width;
+        content-height: column.height;
+        column := VerticalLayout {
+            x: (parent.width - self.width) / 2;
+            width: min(parent.width - 48px, 360px);
+            height: max(moving.height, self.preferred-height);
+            padding-top: root.inset-top;
+            alignment: center;
             spacing: 16px;
-            HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
-            Title { text: root.signing-in ? "Continue in your browser" : "Your music in one place"; horizontal-alignment: center; }
-            Rectangle { height: 8px; }
-            if root.signing-in: HorizontalLayout { alignment: center; Spinner { width: 40px; height: 40px; tint: Theme.accent; } }
-            if root.signing-in: TextButton { text: "Cancel"; clicked => { root.stop(); } }
-            if !root.signing-in: BigButton { text: "Log in with Spotify"; clicked => { root.login(); } }
-            if !root.signing-in: TextButton { before: "No Spotify Premium?"; text: "Use without an account"; clicked => { YouTube.set-alone(true); Cloud.skip(); } }
-            if root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+            if Cloud.step == 1: VerticalLayout {
+                spacing: 16px;
+                HorizontalLayout { alignment: center; Image { source: @image-url("icons/app.svg"); width: 72px; height: 72px; } }
+                Title { text: root.signing-in ? "Continue in your browser" : "Your music in one place"; horizontal-alignment: center; }
+                Rectangle { height: 8px; }
+                if root.signing-in: HorizontalLayout { alignment: center; Spinner { width: 40px; height: 40px; tint: Theme.accent; } }
+                if root.signing-in: TextButton { text: "Cancel"; clicked => { root.stop(); } }
+                if !root.signing-in: BigButton { text: "Log in with Spotify"; clicked => { root.login(); } }
+                if !root.signing-in: TextButton { before: "No Spotify Premium?"; text: "Use without an account"; clicked => { YouTube.set-alone(true); Cloud.skip(); } }
+                if root.message != "": Label { text: root.message; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+            }
+            if Cloud.step == 2: Tour { done => { Cloud.new = true; Cloud.place = 0; Cloud.asked = false; Cloud.step = 3; } skip => { Cloud.skip(); } }
+            if root.asking: SignIn { }
+            if Cloud.step == 3 && Cloud.recovery-code != "": RecoveryCode { }
+            if root.asking && Cloud.place == 0 && !Cloud.asked && !Cloud.waiting: TextButton { text: "Skip"; clicked => { Cloud.skip(); } }
         }
-        if Cloud.step == 2: Tour { done => { Cloud.new = true; Cloud.place = 0; Cloud.asked = false; Cloud.step = 3; } skip => { Cloud.skip(); } }
-        if root.asking: SignIn { }
-        if Cloud.step == 3 && Cloud.recovery-code != "": RecoveryCode { }
-        if root.asking && Cloud.place == 0 && !Cloud.asked && !Cloud.waiting: TextButton { text: "Skip"; clicked => { Cloud.skip(); } }
     }
     if root.asking && !Cloud.waiting && (Cloud.place > 0 || Cloud.asked): RoundButton {
         x: 12px;

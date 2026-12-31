@@ -737,7 +737,7 @@ fn sound(answer: &Value) -> Option<(&str, u64)> {
 }
 
 /// Opens the sound of a song, which is loaded into `folder` first.
-pub fn open(id: &str, folder: &Path) -> Result<File> {
+pub fn open(id: &str, folder: &Path, wanted: &dyn Fn() -> bool) -> Result<File> {
     static NUMBER: AtomicU64 = AtomicU64::new(0);
     if !is_token(id) {
         return Err(Error::Unsupported(format!("not a song: {id}")));
@@ -751,7 +751,11 @@ pub fn open(id: &str, folder: &Path) -> Result<File> {
     // The same song may be loaded twice at once.
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
     let part = folder.join(format!("{id}.{number}.part"));
-    let loaded = load(id, &part, |_, _| Ok(())).and_then(|_| Ok(std::fs::rename(&part, &path)?));
+    let tell = |_, _| match wanted() {
+        true => Ok(()),
+        false => Err(Error::Cancelled),
+    };
+    let loaded = load(id, &part, tell).and_then(|_| Ok(std::fs::rename(&part, &path)?));
     loaded.inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })?;
@@ -1016,7 +1020,7 @@ mod tests {
         assert!(matches!(none, Error::Unavailable(_)), "{none}");
         let folder = tempfile::tempdir().unwrap();
         let uri = album.jobs[0].uri.to_uri();
-        let file = open(track_id(&uri).unwrap(), folder.path()).unwrap();
+        let file = open(track_id(&uri).unwrap(), folder.path(), &|| true).unwrap();
         assert!(file.metadata().unwrap().len() > 1024 * 1024);
     }
 }

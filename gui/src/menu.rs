@@ -43,6 +43,9 @@ pub enum Target {
     Fill(String),
     /// A playlist whose duplicates go, once the user agrees.
     Tidy(i32),
+    /// An own playlist that goes, once the user agrees. With its number if it
+    /// is kept in the app.
+    DeletePlaylist(Entry, Option<i32>),
     /// Several devices in time.
     Together,
     /// How this list is sorted.
@@ -105,6 +108,10 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
             Target::Entry(entry) => for_entry(&c, &app, &entry, &action),
             Target::Tidy(id) if action == "yes" => pages::tidy(&c, &app, id),
             Target::Tidy(_) => {}
+            Target::DeletePlaylist(entry, id) if action == "yes" => {
+                delete_playlist(&c, &app, &entry, id)
+            }
+            Target::DeletePlaylist(..) => {}
             Target::Day => cloud::go_back(&c, &app, &action),
             Target::DeleteAccount(_) if action != "yes" => {}
             Target::DeleteAccount(false) => delete_menu(&app, true),
@@ -613,7 +620,9 @@ pub fn sleep_menu(app: &App) {
         let text = format!("{minutes} minutes");
         menu.add(&minutes.to_string(), icons.get_timer(), &text);
     }
-    if playback::tells_story() {
+    if playback::plays_elsewhere() {
+        // It does not tell when a track ends.
+    } else if playback::tells_story() {
         menu.add("episode", icons.get_timer(), "End of episode");
     } else {
         menu.add("0", icons.get_timer(), "End of track");

@@ -318,7 +318,8 @@ pub fn sorted(app: &App, id: i32) {
     let filled: Vec<Track> = filled.collect();
     tracks.set_vec(filled);
     if app.get_open().id == id {
-        app.set_tracks(view(id));
+        // What the user searches in it stays.
+        filter(app, &FILTER.with_borrow(|text| text.clone()));
         set_visible(app, id, 0, 20);
     }
 }
@@ -346,10 +347,16 @@ fn without_download(uri: &str) -> Option<String> {
     youtube.or_else(|| crate::demo::file(uri))
 }
 
+thread_local! {
+    /// What the user searches in the opened list.
+    static FILTER: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
 /// Only shows the tracks of the opened list that contain the text.
 pub fn filter(app: &App, text: &str) {
     let id = app.get_open().id;
     let text = text.trim().to_lowercase();
+    FILTER.set(text.clone());
     if text.is_empty() {
         app.set_tracks(view(id));
         return;
@@ -564,6 +571,7 @@ pub fn open(app: &App, id: i32) {
     if app.get_open().id != id {
         set_selecting(app, app.get_open().id, false);
     }
+    FILTER.take();
     set_visible(app, id, 0, 20);
     if let (Some(collection), Some(tracks)) = (find(id), tracks_of(id)) {
         if crate::tempo::order_of(&collection.uri) != crate::tempo::Order::Own {

@@ -267,7 +267,7 @@ export component PlayerPage inherits Rectangle {
                                 Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: #ffffffb3; opacity: artist.pressed ? 0.6 : 1; }
                             }
                         }
-                        if !Playback.podcast: VerticalLayout { alignment: center; LikeButton { width: 40px; } }
+                        if Playback.likable: VerticalLayout { alignment: center; LikeButton { width: 40px; } }
                     }
                     Rectangle { height: 8px; }
                     position := Slider {
@@ -458,7 +458,7 @@ export component PlayerPage inherits Rectangle {
                 Label { text: Playback.title; font-size: 14px; font-weight: 700; }
                 Label { text: Playback.artist; font-size: 13px; color: #ffffffb3; }
             }
-            if !Playback.podcast: VerticalLayout { alignment: center; LikeButton { icon-size: 24px; } }
+            if Playback.likable: VerticalLayout { alignment: center; LikeButton { icon-size: 24px; } }
             VerticalLayout { alignment: center; RoundButton { icon: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); icon-size: 26px; tint: Theme.text; label: Playback.playing ? "Pause" : "Play"; clicked => { Playback.toggle(); } } }
         }
         Rectangle { x: 0; y: parent.height - 2px; width: parent.width * clamp(Playback.progress, 0, 1); height: 2px; background: #ffffff; }

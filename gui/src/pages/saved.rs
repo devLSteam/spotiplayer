@@ -167,7 +167,8 @@ fn liked_row(kept: &HashMap<SharedString, crate::Collection>) -> Row {
     };
     let mut row = to_row(entry, long_note, kept);
     if count > 0 {
-        row.note = format!("Playlist • {count} songs");
+        let songs = if count == 1 { "song" } else { "songs" };
+        row.note = format!("Playlist • {count} {songs}");
     }
     row
 }

@@ -42,6 +42,7 @@ export component LibraryPage inherits Rectangle {
                 width: 180px;
                 accessible-role: button;
                 accessible-label: "Sort by: " + root.orders[Client.sort];
+                accessible-action-default => { self.clicked(); }
                 clicked => { Haptics.play(Feel.tick); Client.sort = mod(Client.sort + 1, 4); Client.library-y = 0; Client.show-library(); }
                 HorizontalLayout {
                     spacing: 6px;
@@ -130,7 +131,7 @@ export component LibraryPage inherits Rectangle {
                 height: 44px;
                 placeholder: "Search in Your Library";
                 text: Client.library-query;
-                init => { self.activate(); }
+                init => { if (Client.library-query == "") { self.activate(); } }
                 edited(text) => { Client.library-query = text; Client.library-y = 0; Client.show-library(); }
             }
             RoundButton { icon: @image-url("icons/x.svg"); tint: Theme.text; label: "Close search"; clicked => { Client.library-search = false; Client.library-query = ""; Client.show-library(); } }
@@ -149,7 +150,10 @@ export component LibraryPage inherits Rectangle {
                 if Client.filter != "": Rectangle {
                     width: 32px;
                     Rectangle { width: 32px; height: 32px; border-radius: 16px; background: #2a2a2a; Icon { source: @image-url("icons/x.svg"); width: 18px; height: 18px; } }
-                    TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Client.filter = ""; Client.show-library(); } }
+                    accessible-role: button;
+                    accessible-label: "Clear filter";
+                    accessible-action-default => { clear.clicked(); }
+                    clear := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Client.filter = ""; Client.show-library(); } }
                 }
                 for name[i] in root.names: Rectangle {
                     property <bool> on: Client.filter == root.kinds[i];

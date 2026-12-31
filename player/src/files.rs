@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,7 +25,9 @@ pub enum Media {
 }
 
 /// Fails with [`BLOCKED`] if trying the next one makes no sense.
-type OpenFile = dyn Fn(&str) -> std::io::Result<Media> + Send + Sync;
+type OpenFile = dyn Fn(&str, Wanted) -> std::io::Result<Media> + Send + Sync;
+/// False once the user has gone on, so that loading can end early.
+pub type Wanted<'a> = &'a dyn Fn() -> bool;
 /// Finds the media for the `file` of an item. May block.
 pub type Open = Arc<OpenFile>;
 pub const BLOCKED: std::io::ErrorKind = std::io::ErrorKind::ConnectionRefused;
@@ -37,6 +40,7 @@ enum Order {
         file: String,
         duration_ms: u32,
         position_ms: u32,
+        number: u64,
     },
     Play,
     Pause,
@@ -44,41 +48,53 @@ enum Order {
     Stop,
 }
 
-pub struct Files(Sender<Order>);
+pub struct Files {
+    orders: Sender<Order>,
+    /// The number of the last load, higher once it is not wanted any more.
+    last: Arc<AtomicU64>,
+}
 
 impl Files {
     pub fn new(speaker: Arc<Speaker>, open: Open, report: Report) -> Self {
         let (sender, orders) = channel();
+        let last = Arc::new(AtomicU64::new(0));
+        let latest = last.clone();
         std::thread::Builder::new()
             .name("files".into())
-            .spawn(move || run(&speaker, &open, &report, &orders))
+            .spawn(move || run(&speaker, &open, &report, &orders, &latest))
             .expect("cannot start the thread for files");
-        Self(sender)
+        Self {
+            orders: sender,
+            last,
+        }
     }
 
     pub fn load(&self, uri: String, file: String, duration_ms: u32, position_ms: u32) {
-        let _ = self.0.send(Order::Load {
+        let number = self.last.fetch_add(1, Ordering::Relaxed) + 1;
+        let _ = self.orders.send(Order::Load {
             uri,
             file,
             duration_ms,
             position_ms,
+            number,
         });
     }
 
     pub fn play(&self) {
-        let _ = self.0.send(Order::Play);
+        let _ = self.orders.send(Order::Play);
     }
 
     pub fn pause(&self) {
-        let _ = self.0.send(Order::Pause);
+        let _ = self.orders.send(Order::Pause);
     }
 
     pub fn seek(&self, position_ms: u32) {
-        let _ = self.0.send(Order::Seek(position_ms));
+        let _ = self.orders.send(Order::Seek(position_ms));
     }
 
     pub fn stop(&self) {
-        let _ = self.0.send(Order::Stop);
+        self.last.fetch_add(1, Ordering::Relaxed);
+        let _ = self.orders.send(Order::Stop);
     }
 }
 
@@ -129,8 +145,8 @@ impl Track {
     }
 }
 
-fn open_source(open: &Open, file: &str) -> std::io::Result<Box<dyn Source + Send>> {
-    Ok(match open(file)? {
+fn open_source(open: &Open, file: &str, wanted: Wanted) -> std::io::Result<Box<dyn Source + Send>> {
+    Ok(match open(file, wanted)? {
         Media::File(file) => {
             let size = file.metadata()?.len();
             let decoder = rodio::Decoder::builder()
@@ -145,7 +161,13 @@ fn open_source(open: &Open, file: &str) -> std::io::Result<Box<dyn Source + Send
     })
 }
 
-fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>) {
+fn run(
+    speaker: &Speaker,
+    open: &Open,
+    report: &Report,
+    orders: &Receiver<Order>,
+    last: &AtomicU64,
+) {
     let mut track: Option<Track> = None;
     let mut playing = false;
     let mut waiting = VecDeque::new();
@@ -182,7 +204,8 @@ fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>
                 file,
                 duration_ms,
                 position_ms,
-            }) => match open_source(open, &file) {
+                number,
+            }) => match open_source(open, &file, &|| last.load(Ordering::Relaxed) == number) {
                 Ok(source) => {
                     let mut new = Track {
                         uri,
@@ -199,6 +222,7 @@ fn run(speaker: &Speaker, open: &Open, report: &Report, orders: &Receiver<Order>
                     report(&new.uri, News::Playing(new.position_ms()));
                     track = Some(new);
                 }
+                Err(_) if last.load(Ordering::Relaxed) != number => track = None,
                 Err(e) => {
                     log::warn!("cannot play the download of {uri}: {e}");
                     track = None;

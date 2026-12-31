@@ -40,10 +40,11 @@ pub fn cover_ready(url: String, art: Artwork, file: PathBuf) {
     widgets::publish();
 }
 
-/// Shows the cover of the track that plays, once it is loaded.
-pub fn show_cover(app: &App, uri: &str, art: Artwork, file: PathBuf) {
+/// Shows a cover once it is loaded, if what plays by then has it.
+pub fn show_cover(app: &App, url: &str, art: Artwork, file: PathBuf) {
     let current = with(|state| {
-        let same = state.now.item.as_ref().is_some_and(|item| item.uri == uri);
+        let item = state.now.item.as_ref();
+        let same = item.is_some_and(|item| item.cover_url.as_deref() == Some(url));
         if same {
             state.cover = Some(file);
         }

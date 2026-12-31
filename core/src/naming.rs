@@ -31,7 +31,14 @@ pub fn sanitize_filename(raw: &str) -> String {
     while out.contains("--") {
         out = out.replace("--", "-");
     }
-    out.trim().chars().take(180).collect()
+    // File systems count bytes, up to 255. The ending needs some, too.
+    const MOST: usize = 230;
+    let mut size = 0;
+    let fits = |c: &char| {
+        size += c.len_utf8();
+        size <= MOST
+    };
+    out.trim().chars().take(180).take_while(fits).collect()
 }
 
 /// Directory name for a collection. Unlike a file name it gets no extension,
@@ -201,7 +208,9 @@ mod tests {
     fn sanitizes() {
         assert_eq!(sanitize_filename("AC/DC: \"Live\"?"), "AC-DC- -Live-");
         assert_eq!(sanitize_filename("Motörhead"), "Motörhead");
-        assert_eq!(sanitize_filename(&"ä".repeat(300)).chars().count(), 180);
+        assert_eq!(sanitize_filename(&"a".repeat(300)).len(), 180);
+        assert_eq!(sanitize_filename(&"ä".repeat(300)).len(), 230);
+        assert_eq!(sanitize_filename(&"夜".repeat(300)).len(), 228);
         assert_eq!(directory_name(".."), "untitled");
         assert_eq!(directory_name(""), "untitled");
         assert_eq!(directory_name("Mix 1"), "Mix 1");

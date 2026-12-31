@@ -862,7 +862,7 @@ impl Running {
                     if let Some(file) = file_of(&item) {
                         // It may have to be loaded from the network first.
                         let open = self.hooks.open.clone();
-                        std::thread::spawn(move || drop(open(&file)));
+                        std::thread::spawn(move || drop(open(&file, &|| true)));
                         continue;
                     }
                     if self.source != Source::Spotify {
@@ -1034,7 +1034,9 @@ impl Running {
         }
         self.claim = self.claim_keys();
         if let Some(player) = self.player() {
-            player.load(uri, true, position_ms);
+            // The user may have paused while it connected.
+            let play = self.machine.status() != Status::Paused;
+            player.load(uri, play, position_ms);
         }
     }
 

@@ -136,6 +136,8 @@ component Calendar inherits Rectangle {
     in property <color> ink: Theme.muted;
     in property <bool> touches: true;
     property <int> chosen: -1;
+    property <[Bar]> of: Recap.calendar;
+    changed of => { root.chosen = -1; }
     property <length> step: min(24px, (root.width - 28px) / max(1, Recap.weeks));
     property <length> left: 28px;
     height: 24px + 7 * root.step;

@@ -25,7 +25,7 @@ use spotiplayer_core::studio::Studio;
 use spotiplayer_core::{youtube, CancellationToken, Line};
 use spotiplayer_player::{
     Command, Context, Engine, Event, Gains, Hooks, Item, Media, Mix, Repeat, Snapshot, Status,
-    Streaming, Watch,
+    Streaming, Wanted, Watch,
 };
 
 use crate::artwork::Artwork;
@@ -46,7 +46,7 @@ pub use devices::{
 pub use lyrics::show_lyrics_outside;
 pub use saved::save;
 pub use shuffle::{is_smart, modes};
-pub use sleep::{sleep, sleep_at_end, tells_story};
+pub use sleep::{plays_elsewhere, sleep, sleep_at_end, tells_story};
 
 use about::load_extras;
 use cover::prepare_covers;
@@ -637,6 +637,7 @@ fn show(app: &App, mut now: Snapshot) {
         playback.set_duration(crate::worker::duration(length).into());
         let told = drama::tells(&now.context.uri, &item.uri);
         playback.set_podcast(told || is_episode(&item.uri));
+        playback.set_likable(!told && Kind::of(&item.uri) == Some(Kind::Track));
         playback.set_questions(drama::is_three_detectives(&item.artist));
     } else {
         playback.set_uri(SharedString::default());
@@ -655,14 +656,14 @@ fn show(app: &App, mut now: Snapshot) {
         let ready = with(|state| {
             let url = item.cover_url.as_ref()?;
             let (_, art, file) = state.ready.iter().find(|(known, ..)| known == url)?;
-            Some((art.clone(), file.clone()))
+            Some((url.clone(), art.clone(), file.clone()))
         });
-        if let Some((art, file)) = ready.flatten() {
-            show_cover(app, &item.uri, art, file);
+        if let Some((url, art, file)) = ready.flatten() {
+            show_cover(app, &url, art, file);
         } else if let Some(url) = item.cover_url {
             with(|state| {
                 let worker = &state.controller.worker;
-                worker.load_player_cover(item.uri, url);
+                worker.load_player_cover(url);
             });
         }
     }
@@ -783,9 +784,9 @@ fn hooks(app: &App, worker: &Worker, preferences: SharedPreferences) -> Hooks {
     let (for_files, for_streaming) = (read.clone(), read);
     Hooks {
         connect: worker.connector(),
-        open: Arc::new(move |file: &str| match demo_tone(file) {
+        open: Arc::new(move |file: &str, wanted: Wanted| match demo_tone(file) {
             Some(tone) => Ok(tone),
-            None if youtube::is(file) => open_from_youtube(file),
+            None if youtube::is(file) => open_from_youtube(file, wanted),
             None if is_local(file) => local::open(file).map(Media::File),
             None => platform::open_audio(for_files().output_dir.as_deref(), file).map(Media::File),
         }),
@@ -809,9 +810,9 @@ pub fn youtube_folder() -> std::path::PathBuf {
     platform::cache_dir().with_file_name("youtube")
 }
 
-fn open_from_youtube(uri: &str) -> std::io::Result<Media> {
+fn open_from_youtube(uri: &str, wanted: Wanted) -> std::io::Result<Media> {
     let id = youtube::track_id(uri).unwrap_or_default();
-    let file = youtube::open(id, &youtube_folder()).map_err(|e| {
+    let file = youtube::open(id, &youtube_folder(), wanted).map_err(|e| {
         let kind = match youtube::is_blocked(&e) {
             true => spotiplayer_player::BLOCKED,
             false => std::io::ErrorKind::Other,

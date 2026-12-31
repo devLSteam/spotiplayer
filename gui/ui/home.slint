@@ -49,7 +49,7 @@ export component HomePage inherits Rectangle {
     property <length> tile-width: (root.width - 24px) / root.columns - 8px;
     // Full rows.
     property <int> tiles: Client.home-filter == 2 ? 0 : min(root.columns == 3 ? 6 : 8, Client.tiles.length);
-    property <bool> empty: Client.tiles.length == 0 && Client.shelves.length == 0;
+    property <bool> empty: root.tiles == 0 && Client.shelves.length == 0;
     moving := PageScroll {
         content-width: self.visible-width;
         content-y <=> Client.home-y;

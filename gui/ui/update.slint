@@ -32,13 +32,26 @@ export component UpdatePage inherits Rectangle {
         background: #282828;
         clip: true;
         card := VerticalLayout {
+            height: 100%;
             padding: 20px;
             spacing: 12px;
             Label { text: "spotiplayer " + Update.version; font-size: 20px; font-weight: 700; }
-            for point in Update.news: HorizontalLayout {
-                spacing: 10px;
-                VerticalLayout { padding-top: 7px; alignment: start; Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.accent; } }
-                Label { text: point; horizontal-stretch: 1; preferred-width: 0px; wrap: word-wrap; }
+            // The buttons stay in sight.
+            Flickable {
+                vertical-stretch: 1;
+                min-height: 0px;
+                preferred-height: news.preferred-height;
+                content-width: self.width;
+                content-height: news.preferred-height;
+                news := VerticalLayout {
+                    width: 100%;
+                    spacing: 12px;
+                    for point in Update.news: HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout { padding-top: 7px; alignment: start; Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.accent; } }
+                        Label { text: point; horizontal-stretch: 1; preferred-width: 0px; wrap: word-wrap; }
+                    }
+                }
             }
             if Update.problem != "": Label { text: Update.problem; color: Theme.danger; font-size: 13px; }
             if Update.busy: VerticalLayout { padding-top: 8px; Progress { value: Update.progress; } }

@@ -20,7 +20,7 @@ mod watch;
 
 pub use engine::{Engine, Event, Hooks, Snapshot, Streaming};
 pub use equalizer::{Gains, BANDS, MOST};
-pub use files::{Media, BLOCKED};
+pub use files::{Media, Wanted, BLOCKED};
 pub use machine::{Action, Command, Context, Item, Machine, News, Status};
 pub use mix::{tempo_distance, Key, Kind, Mix, Song, Transition};
 pub use queue::{Queue, Repeat};

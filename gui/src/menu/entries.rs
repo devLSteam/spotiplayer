@@ -132,7 +132,7 @@ pub fn for_entry(c: &Rc<Controller>, app: &App, entry: &Entry, action: &str) {
         }
         "profile" => pages::open_uri(c, app, &entry.uri, &entry.title),
         "save" | "unsave" => account::set_saved(c, app, entry, action == "save"),
-        "delete" => account::set_saved(c, app, entry, false),
+        "delete" => delete_playlist_menu(app, entry.clone(), None),
         "rename" => rename(c, app, &entry.uri, &entry.title),
         "cover" => change_cover(c, &entry.uri),
         "block" | "allow" => {

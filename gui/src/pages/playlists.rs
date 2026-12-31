@@ -38,8 +38,9 @@ pub fn ask_text(
     prompt.set_text(Default::default());
     let weak = app.as_weak();
     prompt.on_done(move |text| {
-        if let Some(app) = weak.upgrade() {
-            done(&app, text.trim().to_string());
+        let text = text.trim();
+        if let Some(app) = weak.upgrade().filter(|_| !text.is_empty()) {
+            done(&app, text.to_string());
         }
     });
     prompt.set_open(true);

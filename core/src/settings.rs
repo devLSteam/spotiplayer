@@ -161,7 +161,10 @@ impl Settings {
         }
         let text =
             serde_json::to_string_pretty(self).map_err(|e| crate::Error::Other(e.to_string()))?;
-        Ok(std::fs::write(path, text)?)
+        // Half a file would bring back the defaults.
+        let new = path.with_extension("new");
+        std::fs::write(&new, text)?;
+        Ok(std::fs::rename(new, path)?)
     }
 }
 

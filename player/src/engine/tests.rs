@@ -20,7 +20,7 @@ fn play(seconds: &[u32]) -> (Engine, Shown) {
     let shown = Shown::default();
     let hooks = Hooks {
         connect: Box::new(|| Box::pin(async { Err("offline".into()) })),
-        open: Arc::new(|file| {
+        open: Arc::new(|file, _| {
             let (seed, seconds) = file.split_once(':').unwrap();
             Ok(Media::Tone {
                 seed: seed.parse().unwrap(),

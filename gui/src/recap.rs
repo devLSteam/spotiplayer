@@ -226,16 +226,17 @@ fn facts(numbers: &Numbers) -> Vec<(String, String)> {
         },
         "in a row at most".into(),
     ));
-    facts.push((numbers.songs.len().to_string(), "different songs".into()));
-    facts.push((
-        numbers.artists.len().to_string(),
-        "different artists".into(),
+    facts.push(counted(
+        numbers.songs.len(),
+        "different song",
+        "different songs",
     ));
-    facts.push((
-        numbers.new_songs.to_string(),
-        "songs for the first time".into(),
-    ));
-    facts.push((numbers.new_artists.to_string(), "new artists".into()));
+    let artists = numbers.artists.len();
+    facts.push(counted(artists, "different artist", "different artists"));
+    let (one, more) = ("song for the first time", "songs for the first time");
+    facts.push(counted(numbers.new_songs as usize, one, more));
+    let artists = numbers.new_artists as usize;
+    facts.push(counted(artists, "new artist", "new artists"));
     let tries = u64::from(numbers.all.plays + numbers.all.skips);
     if tries > 0 {
         let skips = numbers.all.skips.into();
@@ -248,18 +249,23 @@ fn facts(numbers: &Numbers) -> Vec<(String, String)> {
     facts
 }
 
+fn counted(count: usize, one: &str, more: &str) -> (String, String) {
+    let name = if count == 1 { one } else { more };
+    (count.to_string(), name.to_string())
+}
+
 fn library_facts() -> Vec<(String, String)> {
     account::read(|library| {
         let count = |kind: Kind| library.entries.iter().filter(|e| e.kind == kind).count();
         let facts = [
-            (library.liked.len(), "liked songs"),
-            (count(Kind::Playlist), "playlists"),
-            (count(Kind::Album), "albums"),
-            (count(Kind::Artist), "artists followed"),
+            (library.liked.len(), "liked song", "liked songs"),
+            (count(Kind::Playlist), "playlist", "playlists"),
+            (count(Kind::Album), "album", "albums"),
+            (count(Kind::Artist), "artist followed", "artists followed"),
         ];
-        let facts = facts.into_iter().filter(|(count, _)| *count > 0);
+        let facts = facts.into_iter().filter(|(count, ..)| *count > 0);
         facts
-            .map(|(count, name)| (count.to_string(), name.to_string()))
+            .map(|(count, one, more)| counted(count, one, more))
             .collect()
     })
 }

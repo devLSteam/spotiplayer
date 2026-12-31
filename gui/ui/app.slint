@@ -327,6 +327,10 @@ export component App inherits Window {
     changed prompt-shown => { if (root.prompt-shown == 0) { keys.focus(); } }
     property <bool> story: Recap.story;
     changed story => { if (!root.story) { keys.focus(); } }
+    property <bool> desk: Desk.open;
+    changed desk => { if (!root.desk) { keys.focus(); } }
+    property <bool> welcome: Cloud.step > 0;
+    changed welcome => { if (!root.welcome) { keys.focus(); } }
     changed page => { if (root.page != Page.search) { keys.focus(); } }
     // Sees the keys nobody else handled.
     keys := FocusScope {
@@ -552,7 +556,7 @@ export component App inherits Window {
                             beside: !root.compact;
                             inset-top: root.page-top;
                             inset-bottom: root.bars;
-                            browse(kind) => { Client.filter = kind; Client.library-y = 0; if (root.compact) { Client.switch-tab(2); } else { Client.show-library(); } }
+                            browse(kind) => { Client.filter = kind; Client.library-y = 0; if (root.compact) { Client.switch-tab(2); } else { Client.close-folder(); Client.show-library(); } }
                             liked => { root.add-links("spotify:collection:tracks"); }
                             downloads => { Client.visit(Page.downloads); }
                         }

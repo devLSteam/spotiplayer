@@ -64,11 +64,7 @@ pub(super) fn search(c: &Rc<Controller>, app: &App, text: &str) {
                 client.set_searching(false);
                 match answer {
                     Ok(found) => {
-                        let none = found.tracks.is_empty();
                         show_found(app, ids, &query, found);
-                        if none && with(|pages| pages.found.row_count()) == 0 {
-                            client.set_search_note(format!("Nothing found for \"{query}\"").into());
-                        }
                     }
                     Err(e) => client.set_search_note(e.into()),
                 }
@@ -108,6 +104,8 @@ fn show_found(app: &App, ids: (i32, i32), query: &str, mut found: Found) {
     show_hits(app);
 }
 
+const NOTHING: &str = "Nothing found";
+
 /// The artists, albums and lists that fit what the user is looking for.
 pub(super) fn show_hits(app: &App) {
     const FIRST: usize = 3;
@@ -143,6 +141,16 @@ pub(super) fn show_hits(app: &App) {
         5 => hits.podcasts,
         _ => Vec::new(),
     };
+    // Songs are only shown with some of the filters.
+    let songs = matches!(client.get_search_filter(), 0 | 1 | 5);
+    let none = entries.is_empty() && !(songs && client.get_found_tracks().row_count() > 0);
+    let note = client.get_search_note();
+    // Anything else is what went wrong.
+    if note.is_empty() || note.starts_with(NOTHING) {
+        let none = none && !query.is_empty() && !client.get_searching();
+        let text = none.then(|| format!("{NOTHING} for \"{}\"", client.get_query().trim()));
+        client.set_search_note(text.unwrap_or_default().into());
+    }
     let entries = rows(entries, long_note);
     with(|pages| pages.found.set(entries));
 }

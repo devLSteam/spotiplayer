@@ -89,6 +89,11 @@ component ListSearch inherits Rectangle {
     in property <Collection> data;
     in property <color> tint;
     in property <bool> enabled: true;
+    property <int> list: root.data.id;
+    changed list => { find.text = ""; }
+    // Until the page is at its top.
+    property <bool> waits;
+    changed enabled => { if (root.enabled && root.waits) { root.waits = false; find.focus(); } }
     height: 42px;
     border-radius: 4px;
     background: root.tint.mix(#ffffff, 88%);
@@ -106,7 +111,7 @@ component ListSearch inherits Rectangle {
         enabled: root.enabled;
         selection-background-color: Theme.accent;
         selection-foreground-color: #000000;
-        init => { if (Theme.wide && Client.finding) { self.focus(); } }
+        init => { if (Client.finding) { self.focus(); root.waits = !root.enabled; } }
         edited => { Client.find-tracks(self.text); }
         key-pressed(event) => {
             if (event.text != Key.Escape) { return reject; }
@@ -213,6 +218,13 @@ export component CollectionPage inherits Rectangle {
     property <int> target: root.held < 0 ? -1 : clamp(root.held + round(root.moved / root.row-height), 0, root.tracks.length - 1);
     changed target => { if (root.held >= 0 && root.target != root.held) { Haptics.play(Feel.step); } }
 
+    // Another list begins at its top.
+    property <int> list: root.data.id;
+    changed list => { flick.content-y = 0; }
+    // The field is at the top of the page.
+    property <bool> finding: Client.finding;
+    changed finding => { if (root.finding && !root.wide) { flick.content-y = 0; } }
+
     clip: true;
     // Changes when the cover is there.
     property <color> tint: root.data.tint;
@@ -287,6 +299,9 @@ export component CollectionPage inherits Rectangle {
                         border-color: follow-touch.has-hover && Theme.wide ? #ffffff : #ffffff80;
                         follow := Label { width: self.preferred-width + 28px; text: Client.open-saved ? "Following" : "Follow"; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; }
                     }
+                    accessible-role: button;
+                    accessible-label: follow.text;
+                    accessible-action-default => { follow-touch.clicked(); }
                     follow-touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Client.open-saved ? Feel.unlike : Feel.like); Client.save-open(); } }
                 }
                 if !root.data.selecting && !root.podcast && Client.open-can-save: VerticalLayout {
