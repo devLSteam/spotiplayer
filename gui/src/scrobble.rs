@@ -14,6 +14,7 @@ use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use spotiplayer_core::browse::Kind;
 use spotiplayer_core::listenbrainz::{self as api, Counter, Listen, Outcome, Queue};
 use spotiplayer_core::local;
+use spotiplayer_core::vault::Secret;
 use spotiplayer_player::{Context, Item};
 
 use crate::account::now;
@@ -139,7 +140,9 @@ fn save(path: &Path, value: &impl Serialize) {
 /// Owns the token and the queue, on a thread of its own.
 struct Worker {
     app: Weak<App>,
-    token_file: PathBuf,
+    secret: Secret,
+    /// The token is there, but the system does not hand it out yet.
+    locked: bool,
     queue_file: PathBuf,
     account: Account,
     queue: Queue,
@@ -153,7 +156,7 @@ impl Worker {
     fn show(&self, note: &'static str) {
         let user = self.account.user.clone();
         let denied = self.account.denied;
-        let on = self.account.works();
+        let on = self.account.works() || self.locked;
         let _ = self.app.upgrade_in_event_loop(move |app| {
             let scrobble = app.global::<Scrobble>();
             scrobble.set_user(user.as_str().into());
@@ -164,6 +167,26 @@ impl Worker {
         });
     }
 
+    fn keep(&self) {
+        if let Err(e) = self.secret.save(&self.account) {
+            log::warn!("cannot keep the ListenBrainz token: {e}");
+        }
+    }
+
+    fn unlock(&mut self) {
+        match self.secret.load() {
+            Ok(account) => {
+                self.account = account.unwrap_or_default();
+                self.locked = false;
+            }
+            Err(e) => {
+                log::info!("cannot read the ListenBrainz token yet: {e}");
+                self.locked = true;
+            }
+        }
+        self.show("");
+    }
+
     fn connect(&mut self, token: String) {
         match api::validate(&token) {
             Ok(Some(user)) => {
@@ -172,7 +195,8 @@ impl Worker {
                     user,
                     denied: false,
                 };
-                save(&self.token_file, &self.account);
+                self.locked = false;
+                self.keep();
                 self.retry = Instant::now();
                 self.show("");
                 let _ = self
@@ -189,19 +213,24 @@ impl Worker {
 
     fn deny(&mut self) {
         self.account.denied = true;
-        save(&self.token_file, &self.account);
+        self.keep();
         self.show("");
     }
 
     fn take(&mut self, message: Message) {
+        if self.locked && matches!(message, Message::Playing(_) | Message::Listened(_)) {
+            self.unlock();
+        }
         match message {
             Message::Connect(token) => self.connect(token),
             Message::Remove => {
                 self.account = Account::default();
                 self.queue = Queue::default();
-                for file in [&self.token_file, &self.queue_file] {
-                    let _ = std::fs::remove_file(file);
+                self.locked = false;
+                if let Err(e) = self.secret.remove() {
+                    log::warn!("cannot remove the ListenBrainz token: {e}");
                 }
+                let _ = std::fs::remove_file(&self.queue_file);
                 self.show("");
             }
             Message::Playing(listen) => {
@@ -224,7 +253,7 @@ impl Worker {
             }
             Message::Listened(listen) => {
                 // Also kept while the token is denied, for the next one.
-                if !self.account.token.is_empty() {
+                if self.locked || !self.account.token.is_empty() {
                     self.queue.add(listen);
                     save(&self.queue_file, &self.queue);
                 }
@@ -258,6 +287,7 @@ impl Worker {
     }
 
     fn run(mut self, messages: &mpsc::Receiver<Message>) {
+        self.unlock();
         loop {
             let message = match self.due() {
                 Some(wait) => messages.recv_timeout(wait),
@@ -296,15 +326,15 @@ pub fn connect(app: &App) {
     let queue_file = folder.with_file_name(QUEUE_FILE);
     let worker = Worker {
         app: app.as_weak(),
-        account: load(&token_file),
+        account: Account::default(),
+        locked: false,
         queue: load(&queue_file),
-        token_file,
+        secret: Secret::new(token_file),
         queue_file,
         limit: Instant::now(),
         retry: Instant::now(),
     };
     let (sender, messages) = mpsc::channel();
-    worker.show("");
     let thread = std::thread::Builder::new().name("scrobble".into());
     if let Err(e) = thread.spawn(move || worker.run(&messages)) {
         log::warn!("cannot scrobble: {e}");
