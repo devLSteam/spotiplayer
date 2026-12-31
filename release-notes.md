@@ -1,5 +1,8 @@
 A desk for DJs, and phone and computer work for each other.
 
+## New in 2.10.1
+- Albums with music are no longer taken for audio dramas, and those that were are music again
+
 ## New in 2.10.0
 - Once a day the app reports which features are used, and where it crashed, without saying by whom or what is played. It asks first, and the settings under "About" turn it off
 - Lists open at their top, and "Search in this list" works from anywhere in them
