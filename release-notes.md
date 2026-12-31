@@ -1,5 +1,12 @@
 A desk for DJs, and phone and computer work for each other.
 
+## New in 2.11.0
+- A light design, in the settings under "Appearance"
+- Music plays on Chromecast and DLNA devices (beta), with own files and songs from YouTube Music, but not with songs from Spotify
+- What you listen to can be sent to ListenBrainz, with a token in the settings under "Account"
+- Ctrl+K jumps to lists, artists and pages on computers
+- Sign-ins are kept in the protected storage of the system. Going back to an older version needs a new sign-in
+
 ## New in 2.10.1
 - Albums with music are no longer taken for audio dramas, and those that were are music again
 
