@@ -134,9 +134,25 @@ old app first.
 
 The first run opens a browser for OAuth Authorization Code + PKCE (spotifast's
 playback client, `streaming` scope). Tokens are cached in
-`%APPDATA%\spotidownloader\tokens.json` (`~/spotidownloader/tokens.json` on
+`%APPDATA%\spotidownloader\tokens.sealed` (`~/spotidownloader/tokens.sealed` on
 Linux) and refreshed automatically; use
-`--login` to sign in again from scratch.
+`--login` to sign in again from scratch. App and CLI take turns with a lock file, so only
+one of them renews a token.
+
+`core/src/vault.rs` seals this file, the session of the account (`cloud.sealed`) and the
+keys of paired devices (`partners.sealed`). `Secret::new(path)` is all that something new
+needs. librespot stores no sign-in.
+
+- Linux: the Secret Service keeps a random key, the files are encrypted with it.
+- Windows: DPAPI. Android: an AES key in the Keystore that cannot be exported (`Keys.java`).
+- Without any of them there is a plain file (`.json`) that only the user can read, and one
+  line in the log. It moves as soon as sealing works, and is removed only after the sealed
+  one was read back. If both are there, the plain one is newer.
+- A locked keyring is an error, not a sign-out: nothing is overwritten or removed. The
+  system asks to unlock it once per start, and nobody waits longer than 30 seconds for it.
+- If the key is gone for good, the user has to sign in again. Versions before this one
+  cannot read sealed files either.
+- The demo and tests use plain files and never touch the keyring.
 
 ## Updates
 

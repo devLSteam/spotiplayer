@@ -41,6 +41,7 @@ mod tags;
 pub mod tempo;
 pub mod update;
 pub mod uri;
+pub mod vault;
 mod web;
 pub mod youtube;
 

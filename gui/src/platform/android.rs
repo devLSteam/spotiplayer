@@ -4,13 +4,14 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use slint::android::AndroidApp;
 use slint::{Rgb8Pixel, SharedPixelBuffer};
+use spotiplayer_core::vault::{self, Guard, Trouble};
 use spotiplayer_core::{Error, Result};
 
 /// Folders are document trees, which only the system's picker hands out.
@@ -111,6 +112,38 @@ fn text<'a>(env: &mut JNIEnv<'a>, value: Option<&str>) -> jni::errors::Result<JO
         Some(value) => Ok(env.new_string(value)?.into()),
         None => Ok(JObject::null()),
     }
+}
+
+/// `Keys.java`
+struct Keystore;
+
+/// `None` if Java returned null.
+fn with_keys(method: &str, bytes: &[u8]) -> std::result::Result<Option<Vec<u8>>, String> {
+    with_activity(|env, activity| {
+        let bytes: JObject = env.byte_array_from_slice(bytes)?.into();
+        let found = env
+            .call_method(activity, method, "([B)[B", &[JValue::Object(&bytes)])?
+            .l()?;
+        if found.is_null() {
+            return Ok(None);
+        }
+        env.convert_byte_array(JByteArray::from(found)).map(Some)
+    })
+}
+
+impl Guard for Keystore {
+    fn seal(&self, plain: &[u8]) -> std::result::Result<Vec<u8>, String> {
+        with_keys("seal", plain)?.ok_or_else(|| "no key".into())
+    }
+
+    fn open(&self, sealed: &[u8], _: Duration) -> std::result::Result<Vec<u8>, Trouble> {
+        let opened = with_keys("unseal", sealed).map_err(Trouble::Later)?;
+        opened.ok_or(Trouble::Lost)
+    }
+}
+
+pub fn protect_sign_ins() {
+    vault::protect(Arc::new(Keystore));
 }
 
 pub fn token_path() -> PathBuf {

@@ -11,10 +11,9 @@ fn side(device: &str, folder: &std::path::Path) -> Side {
     let sender = Mutex::new(sender);
     let event = move |event| drop(sender.lock().unwrap().send(event));
     let path = folder.join(device);
-    Side {
-        desks: desks(device, device, path, Arc::new(event)),
-        events,
-    }
+    let mut desks = desks(device, device, Secret::new(path), Arc::new(event));
+    desks.read(Instant::now());
+    Side { desks, events }
 }
 
 impl Side {

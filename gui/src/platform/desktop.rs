@@ -31,6 +31,10 @@ pub fn use_folder(folder: PathBuf) {
     let _ = DEMO.set(folder);
 }
 
+pub fn protect_sign_ins() {
+    spotiplayer_core::vault::protect_with_system();
+}
+
 pub fn token_path() -> PathBuf {
     match DEMO.get() {
         Some(folder) => folder.join("tokens.json"),

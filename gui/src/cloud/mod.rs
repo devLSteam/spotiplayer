@@ -6,7 +6,7 @@ pub mod orders;
 mod slots;
 mod sync;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -62,6 +62,27 @@ pub fn changed(file: &str) {
 
 fn cloud() -> Option<Arc<core::Cloud>> {
     STATE.with_borrow(|state| state.cloud.clone())
+}
+
+/// The system's key storage is locked, so nobody knows yet who is signed in.
+fn unread() -> bool {
+    !demo::active() && cloud().is_some_and(|cloud| cloud.unread())
+}
+
+/// Goes on once it is known. Returns whether to ask again.
+fn read_late(c: &Rc<Controller>, app: &App) -> bool {
+    if unread() {
+        if let Some(cloud) = cloud() {
+            c.worker.handle().blocking(move || cloud.read(), |_, ()| {});
+        }
+        return true;
+    }
+    if let Some(user) = user() {
+        belong_to(&user);
+        DUE.store(now() + 3, Ordering::Relaxed);
+    }
+    show(app);
+    false
 }
 
 fn user() -> Option<User> {
@@ -525,21 +546,24 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     let others: BTreeMap<String, Diary> = load(OTHERS);
     recap::set_others(others.into_values().collect());
     STATE.with_borrow_mut(|state| {
-        state.cloud = Some(Arc::new(core::Cloud::new(path)));
+        state.cloud = Some(core::Cloud::new(path));
         state.agreed = agreed;
     });
     connect_sign_in(app, controller);
     connect_account(app, controller);
     let ui = app.global::<Cloud>();
+    // Asked first, as it may be read any moment.
+    let late = unread();
     if let Some(user) = user() {
         belong_to(&user);
         DUE.store(now() + 3, Ordering::Relaxed);
-    } else if !app.get_signed_in() && !controller.settings.borrow().welcomed {
+    } else if !late && !app.get_signed_in() && !controller.settings.borrow().welcomed {
         ui.set_step(1);
     }
     show(app);
     orders::show(controller, app);
 
+    let late = Cell::new(late);
     let timer = slint::Timer::default();
     let weak = Rc::downgrade(controller);
     timer.start(
@@ -548,6 +572,9 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         move || {
             let Some(c) = weak.upgrade() else { return };
             let Some(app) = c.app.upgrade() else { return };
+            if late.get() {
+                late.set(read_late(&c, &app));
+            }
             orders::tick(&c);
             if DUE.load(Ordering::Relaxed) <= now() {
                 start(&c, &app);

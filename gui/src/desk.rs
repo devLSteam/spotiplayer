@@ -12,6 +12,7 @@ use spotiplayer_core::cloud::Computer;
 use spotiplayer_core::desk::{Desk, Pad, BEATS, MOST, PADS};
 use spotiplayer_core::remote::{Event, Link, Order, Shown};
 use spotiplayer_core::studio::TEMPOS;
+use spotiplayer_core::vault::Secret;
 use spotiplayer_player::Command;
 
 use crate::account::{load, save};
@@ -143,7 +144,12 @@ pub fn host(on: bool) {
 pub fn forget_partners() {
     match with(|state| state.link.as_ref().map(Link::forget)) {
         Some(()) => {}
-        None => save(PARTNERS, &BTreeMap::<String, ()>::new()),
+        None => {
+            let path = platform::settings_path().with_file_name(PARTNERS);
+            if let Err(e) = Secret::new(path).remove() {
+                log::warn!("cannot forget the paired devices: {e}");
+            }
+        }
     }
 }
 

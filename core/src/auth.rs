@@ -1,13 +1,13 @@
 //! OAuth (Authorization Code + PKCE), token cache and refresh. All blocking.
 
-use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::redirect::{random_text, Challenge, Redirect};
+use crate::vault::Secret;
 use crate::{http, Error, Result};
 
 /// spotifast's playback application — a Spotify "playback" client, which
@@ -18,6 +18,8 @@ const REDIRECT_PORT: u16 = 8898;
 const REDIRECT_PATH: &str = "/login";
 const SCOPES: &str = "streaming";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
+/// How long the user has to unlock the keyring.
+const UNLOCKING: Duration = Duration::from_secs(30);
 
 #[derive(Serialize, Deserialize, Clone)]
 struct StoredToken {
@@ -48,23 +50,23 @@ pub fn default_token_path() -> PathBuf {
 
 /// The sign-in state stored at a given path.
 pub struct Auth {
-    path: PathBuf,
+    kept: Secret,
 }
 
 impl Auth {
     pub fn new(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            kept: Secret::new(path),
+        }
     }
 
+    /// Does not open what is sealed, so it is quick.
     pub fn is_signed_in(&self) -> bool {
-        self.load().is_some()
+        self.kept.exists::<StoredToken>()
     }
 
     pub fn sign_out(&self) -> Result<()> {
-        match std::fs::remove_file(&self.path) {
-            Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
-            _ => Ok(()),
-        }
+        self.kept.remove()
     }
 
     /// Returns a valid access token, signing in or refreshing as needed.
@@ -75,14 +77,16 @@ impl Auth {
         prompt: &dyn Fn(Prompt),
     ) -> Result<String> {
         if !force_login {
-            if let Some(token) = self.load() {
+            // Others wait, so that only one of them renews the token.
+            let held = self.kept.hold();
+            if let Some(token) = held.load::<StoredToken>(UNLOCKING)? {
                 if token.expires_at > unix_now() + 60 {
                     return Ok(token.access_token);
                 }
                 if let Some(refresh) = token.refresh_token.as_deref() {
                     match refresh_tokens(refresh) {
                         Ok(fresh) => {
-                            self.save(&fresh)?;
+                            held.save(&fresh)?;
                             return Ok(fresh.access_token);
                         }
                         Err(e) => prompt(Prompt::Warning(format!(
@@ -94,37 +98,9 @@ impl Auth {
         }
 
         let token = browser_login(cancel, prompt)?;
-        self.save(&token)?;
+        self.kept.save(&token)?;
         Ok(token.access_token)
     }
-
-    fn load(&self) -> Option<StoredToken> {
-        let text = std::fs::read_to_string(&self.path).ok()?;
-        serde_json::from_str::<StoredToken>(&text)
-            .ok()
-            .filter(|t| !t.access_token.is_empty())
-    }
-
-    fn save(&self, token: &StoredToken) -> Result<()> {
-        write_secret(&self.path, token)
-    }
-}
-
-/// Writes a file that only the user may read.
-pub(crate) fn write_secret(path: &Path, secret: &impl Serialize) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let text = serde_json::to_string_pretty(secret).map_err(|e| Error::Other(e.to_string()))?;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    // `mode` only applies to new files; tighten existing ones too.
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    Ok(file.write_all(text.as_bytes())?)
 }
 
 pub(crate) fn unix_now() -> u64 {
@@ -229,7 +205,7 @@ mod tests {
         let json = serde_json::json!({"access_token": "a", "expires_in": 3600});
         let token = stored_token_from_json(&json, Some("old")).unwrap();
         assert_eq!(token.refresh_token.as_deref(), Some("old"));
-        auth.save(&token).unwrap();
+        auth.kept.save(&token).unwrap();
         // Still valid, so neither the network nor the browser is needed.
         let got = auth.access_token(false, &CancellationToken::new(), &|_| panic!());
         assert_eq!(got.unwrap(), "a");

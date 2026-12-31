@@ -24,9 +24,9 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 
-use crate::auth::write_secret;
 use crate::desk::Desk;
 use crate::realtime::{Channel, Find, Heard};
+use crate::vault::Secret;
 
 /// How often a guest shows that it is still there.
 const STILL: Duration = Duration::from_secs(5);
@@ -108,6 +108,9 @@ struct Partner {
     name: String,
     key: String,
 }
+
+/// How often to try to read them if the system's key storage is locked.
+const AGAIN: Duration = Duration::from_secs(30);
 
 /// Those that were paired, by the names of their devices in the account.
 type Partners = BTreeMap<String, Partner>;
@@ -247,8 +250,10 @@ enum Ask {
 struct Desks {
     device: String,
     name: String,
-    path: PathBuf,
+    kept: Secret,
     partners: Partners,
+    /// When to try again to read those that were paired before.
+    unread: Option<Instant>,
     host: bool,
     guests: HashMap<String, Guest>,
     invited: Option<Invited>,
@@ -280,8 +285,33 @@ impl Desks {
         self.out.push(said);
     }
 
+    /// Adds those that were paired before, once they can be read.
+    fn read(&mut self, now: Instant) {
+        if self.unread.is_none_or(|at| now < at) {
+            return;
+        }
+        match self.kept.load::<Partners>() {
+            Ok(found) => {
+                self.unread = None;
+                let new = std::mem::replace(&mut self.partners, found.unwrap_or_default());
+                if !new.is_empty() {
+                    self.partners.extend(new);
+                    self.keep();
+                }
+            }
+            Err(e) => {
+                log::info!("cannot read the paired devices: {e}");
+                self.unread = Some(now + AGAIN);
+            }
+        }
+    }
+
     fn keep(&self) {
-        if let Err(e) = write_secret(&self.path, &self.partners) {
+        // Otherwise those from before would be lost; `read` keeps them all.
+        if self.unread.is_some() {
+            return;
+        }
+        if let Err(e) = self.kept.save(&self.partners) {
             log::warn!("cannot keep the paired devices: {e}");
         }
     }
@@ -682,7 +712,10 @@ impl Desks {
             Ask::Forget => {
                 self.stop_hosting();
                 self.partners.clear();
-                self.keep();
+                self.unread = None;
+                if let Err(e) = self.kept.remove() {
+                    log::warn!("cannot forget the paired devices: {e}");
+                }
             }
             Ask::End => {
                 self.inside(&Inside::Bye, now);
@@ -727,7 +760,7 @@ impl Link {
         let (asks, wanted) = channel();
         let hears = asks.clone();
         let channel = Channel::join(find, move |heard| drop(hears.send(Ask::Heard(heard))));
-        let desks = desks(device, name, path, event);
+        let desks = desks(device, name, Secret::new(path), event);
         std::thread::spawn(move || run(desks, &wanted, |said| channel.say(said)));
         Self { asks }
     }
@@ -736,7 +769,7 @@ impl Link {
     pub fn alone(device: &str, name: &str, path: PathBuf, event: OnEvent) -> Self {
         let (asks, wanted) = channel();
         let hears = asks.clone();
-        let mut desks = desks(device, name, path, event);
+        let mut desks = desks(device, name, Secret::new(path), event);
         desks.partners.insert(
             device.into(),
             Partner {
@@ -801,14 +834,13 @@ impl Drop for Link {
     }
 }
 
-fn desks(device: &str, name: &str, path: PathBuf, event: OnEvent) -> Desks {
-    let kept = std::fs::read_to_string(&path).ok();
-    let partners = kept.and_then(|text| serde_json::from_str(&text).ok());
+fn desks(device: &str, name: &str, kept: Secret, event: OnEvent) -> Desks {
     Desks {
         device: device.into(),
         name: name.into(),
-        path,
-        partners: partners.unwrap_or_default(),
+        kept,
+        partners: Partners::new(),
+        unread: Some(Instant::now()),
         host: false,
         guests: HashMap::new(),
         invited: None,
@@ -824,6 +856,7 @@ fn desks(device: &str, name: &str, path: PathBuf, event: OnEvent) -> Desks {
 
 fn run(mut desks: Desks, wanted: &Receiver<Ask>, say: impl Fn(Value)) {
     let mut last = Instant::now();
+    desks.read(last);
     loop {
         // Rarely if nobody is there.
         let quiet = desks.target.is_none() && desks.guests.is_empty() && desks.invited.is_none();
@@ -848,6 +881,7 @@ fn run(mut desks: Desks, wanted: &Receiver<Ask>, say: impl Fn(Value)) {
             }
         }
         last = Instant::now();
+        desks.read(last);
         desks.tick(last);
         desks.out.drain(..).for_each(&say);
         if !on {

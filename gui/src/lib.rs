@@ -96,6 +96,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     crash::watch();
+    if !demo::active() {
+        platform::protect_sign_ins();
+    }
     let started = std::time::Instant::now();
     let app = App::new()?;
     {

@@ -3,17 +3,19 @@
 //! Supabase; `supabase/` has the other end. All blocking.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::ErrorKind;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::auth::{unix_now, write_secret};
+use crate::auth::unix_now;
 use crate::realtime::Way;
 use crate::redirect::{random_text, Challenge, Redirect};
+use crate::vault::Secret;
 use crate::{http, Error, Result};
 
 const SERVER: &str = "https://cmckphcavujmjuazsbjq.supabase.co";
@@ -71,9 +73,11 @@ pub struct Save {
 }
 
 pub struct Cloud {
-    path: PathBuf,
+    kept: Secret,
     server: String,
     session: Mutex<Option<Session>>,
+    /// There may be a sign-in that could not be read yet.
+    unread: AtomicBool,
 }
 
 /// A device of the user that takes orders.
@@ -240,17 +244,55 @@ pub(crate) fn open_way(topic: &str) -> Way {
 }
 
 impl Cloud {
-    /// The sign-in is kept in the file at `path`.
-    pub fn new(path: PathBuf) -> Self {
-        Self::at(path, SERVER)
+    /// The sign-in is kept at `path`. Waits only for a moment until it is read,
+    /// see [`Cloud::unread`].
+    pub fn new(path: PathBuf) -> Arc<Self> {
+        let cloud = Arc::new(Self::unopened(Secret::new(path), SERVER));
+        let (done, read) = mpsc::channel();
+        let reads = cloud.clone();
+        std::thread::spawn(move || {
+            reads.read();
+            let _ = done.send(());
+        });
+        let _ = read.recv_timeout(Duration::from_millis(500));
+        cloud
     }
 
-    fn at(path: PathBuf, server: &str) -> Self {
-        let kept = std::fs::read_to_string(&path).ok();
+    fn unopened(kept: Secret, server: &str) -> Self {
         Self {
-            session: Mutex::new(kept.and_then(|text| serde_json::from_str(&text).ok())),
+            kept,
             server: server.into(),
-            path,
+            session: Mutex::default(),
+            unread: AtomicBool::new(true),
+        }
+    }
+
+    #[cfg(test)]
+    fn at(path: PathBuf, server: &str) -> Self {
+        let cloud = Self::unopened(Secret::new(path), server);
+        cloud.read();
+        cloud
+    }
+
+    /// Whether it is still open if somebody is signed in, as the system's key
+    /// storage is locked or slow. [`Cloud::read`] tries again.
+    pub fn unread(&self) -> bool {
+        self.unread.load(Ordering::Relaxed)
+    }
+
+    pub fn read(&self) {
+        if !self.unread() {
+            return;
+        }
+        match self.kept.load() {
+            Ok(found) => {
+                let mut session = self.session();
+                // Somebody may have signed in or out meanwhile.
+                if self.unread.swap(false, Ordering::Relaxed) {
+                    *session = found;
+                }
+            }
+            Err(e) => log::info!("cannot read the sign-in of the account: {e}"),
         }
     }
 
@@ -263,7 +305,8 @@ impl Cloud {
     }
 
     fn set(&self, kept: &mut Option<Session>, session: Session) -> Result<User> {
-        write_secret(&self.path, &session)?;
+        self.kept.save(&session)?;
+        self.unread.store(false, Ordering::Relaxed);
         let user = session.user.clone();
         *kept = Some(session);
         Ok(user)
@@ -271,10 +314,9 @@ impl Cloud {
 
     fn forget(&self, kept: &mut Option<Session>) {
         *kept = None;
-        if let Err(e) = std::fs::remove_file(&self.path) {
-            if e.kind() != ErrorKind::NotFound {
-                log::warn!("cannot remove the sign-in: {e}");
-            }
+        self.unread.store(false, Ordering::Relaxed);
+        if let Err(e) = self.kept.remove() {
+            log::warn!("cannot remove the sign-in: {e}");
         }
     }
 
@@ -360,6 +402,10 @@ impl Cloud {
 
     /// A token that is still valid for a while. `old` was refused.
     fn token(&self, old: Option<&str>) -> Result<String> {
+        self.read();
+        if self.unread() {
+            return Err(Error::Other("the system's key storage is locked".into()));
+        }
         // Held while it is renewed, as each one can only be used once.
         let mut kept = self.session();
         let session = kept
@@ -631,7 +677,7 @@ mod tests {
         let path = dir.path().join("account.json");
         let mut old = Session::read(&session("old", "r")).unwrap();
         old.expires_at = 0;
-        write_secret(&path, &old).unwrap();
+        Secret::new(path.clone()).save(&old).unwrap();
         let cloud = Cloud::at(path.clone(), "http://127.0.0.1:1");
         assert!(cloud.look("dev", "1").is_err());
         assert!(cloud.user().is_some() && path.exists());

@@ -779,6 +779,16 @@ public class MainActivity extends NativeActivity {
         return file.getName();
     }
 
+    /** Called from Rust. */
+    public byte[] seal(byte[] plain) throws Exception {
+        return Keys.seal(plain);
+    }
+
+    /** Called from Rust. */
+    public byte[] unseal(byte[] sealed) throws Exception {
+        return Keys.open(sealed);
+    }
+
     /** Puts a JPEG among the pictures and returns the folder. */
     public String savePicture(byte[] jpeg, String name) throws IOException {
         String folder = Environment.DIRECTORY_PICTURES + "/" + FOLDER;
