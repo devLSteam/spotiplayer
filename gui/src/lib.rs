@@ -52,6 +52,7 @@ mod private;
 mod recap;
 mod scenes;
 mod screen;
+mod scrobble;
 mod sharing;
 mod smart;
 mod source;
@@ -158,6 +159,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         update::connect(&app, &controller);
         youtube::connect(&app, &controller);
         usage::connect(&app, &controller);
+        scrobble::connect(&app);
         playback::start(&app, &controller);
         #[cfg(target_os = "android")]
         {

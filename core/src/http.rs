@@ -151,3 +151,49 @@ pub(crate) fn open(url: &str, longest: Duration) -> Result<(Option<u64>, impl st
     let body = response.into_body();
     Ok((body.content_length(), body.into_reader()))
 }
+
+/// An answer of an API that limits how often it is asked.
+pub(crate) struct Limited {
+    pub status: u16,
+    pub body: String,
+    /// Requests left until the limit starts over.
+    pub remaining: Option<u64>,
+    /// Seconds until then.
+    pub reset_in: Option<u64>,
+}
+
+/// Like [`json`], with what the server says about its limit.
+pub(crate) fn json_limited(
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<Limited> {
+    let mut response = match body {
+        None => {
+            let mut request = agent().get(url);
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            request.call()?
+        }
+        Some(body) => {
+            let mut request = agent().post(url).content_type("application/json");
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            request.send(body.to_string())?
+        }
+    };
+    let number = |name: &str| -> Option<u64> {
+        let value = response.headers().get(name)?;
+        value.to_str().ok()?.trim().parse().ok()
+    };
+    let remaining = number("x-ratelimit-remaining");
+    let reset_in = number("x-ratelimit-reset-in");
+    Ok(Limited {
+        status: response.status().as_u16(),
+        remaining,
+        reset_in,
+        body: response.body_mut().read_to_string()?,
+    })
+}

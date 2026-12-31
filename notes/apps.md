@@ -168,3 +168,12 @@ needs. librespot stores no sign-in.
 Files have to keep their names in the release and lie in the package `spotiplayer` with the
 number of the version. The release has to be published last. The popup shows the points below
 the first `##` of its notes, up to the first colon or full stop.
+
+## ListenBrainz
+
+Off until the user pastes their token under Account. `core/src/listenbrainz.rs` has
+the rules and the API, `gui/src/scrobble.rs` the thread that sends. A song counts after
+half of it or 4 minutes of heard time; podcasts, episodes, audiobooks and audio dramas
+never do, and nothing does in a private session or on another device. What could not be
+sent waits in `scrobbles.json` (at most 2000). The token is in `listenbrainz.json`,
+neither synced nor in backups nor logged; removing it also empties the queue.

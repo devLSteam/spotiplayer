@@ -34,7 +34,7 @@ use crate::platform::{NowPlaying, Remote};
 use crate::worker::Worker;
 use crate::{
     account, canvas, connect, covers, drama, jam, library, local, mix, pages, party, platform,
-    recap, tempo, together, widgets, wishes, App, Controller, Playback,
+    recap, scrobble, tempo, together, widgets, wishes, App, Controller, Playback,
 };
 
 pub use about::find_tempo;
@@ -580,6 +580,7 @@ pub fn count_heard() {
     });
     if let Some((item, context, ms)) = heard.flatten() {
         recap::heard(&item, &context, ms, false);
+        scrobble::heard(&item, &context, ms, false);
     }
 }
 
@@ -626,6 +627,12 @@ fn show(app: &App, mut now: Snapshot) {
     let changed = old.item.as_ref().map(|old| &old.uri) != now.item.as_ref().map(|new| &new.uri);
     if let Some(item) = old.item.as_ref().filter(|_| here) {
         recap::heard(item, &old.context, heard, changed);
+        scrobble::heard(item, &old.context, heard, changed);
+    }
+    if let Some(item) = now.item.as_ref().filter(|_| here) {
+        if now.status == Status::Playing {
+            scrobble::playing(item, &now.context);
+        }
     }
     end_story(&old, &now, position, changed);
     if now.item.is_some() {

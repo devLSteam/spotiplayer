@@ -8,6 +8,7 @@ import { Visualizer } from "player.slint";
 import { Frame } from "frame.slint";
 import { Update } from "update.slint";
 import { Usage } from "usage.slint";
+import { ScrobbleRows } from "scrobble.slint";
 import { AboutSlint } from "std-widgets.slint";
 import { Field, Icon, Label, PageScroll, Pill, Reveal, RoundButton, Slider, Theme, Toggle } from "theme.slint";
 import { SearchInput } from "search.slint";
@@ -140,7 +141,7 @@ export component SettingsPage inherits Rectangle {
 
     callback back();
     private property <[Part]> parts: [
-        { name: "Account", about: "Spotify • spotiplayer", icon: @image-url("icons/user.svg") },
+        { name: "Account", about: "Spotify • spotiplayer • ListenBrainz", icon: @image-url("icons/user.svg") },
         { name: "Playback", about: "Crossfade • Equalizer", icon: @image-url("icons/volume-2.svg") },
         { name: "Audio quality", about: root.folder-is-path ? "Streaming" : "Wi-Fi • Mobile data", icon: @image-url("icons/audio-lines.svg") },
         { name: "Downloads", about: "Folder • Format • File names", icon: @image-url("icons/circle-arrow-down.svg") },
@@ -154,6 +155,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Log out of Spotify", part: 1 },
         { name: "spotiplayer account", part: 1 },
         { name: "Sync", part: 1 },
+        { name: "ListenBrainz", part: 1 },
         { name: "Crossfade", part: 2 },
         { name: "Equalizer", part: 2 },
         { name: "Same volume for all songs", part: 2 },
@@ -286,6 +288,10 @@ export component SettingsPage inherits Rectangle {
                             Pill { text: "Sign up"; primary: true; clicked => { Cloud.begin(true); } }
                             Pill { text: "Log in"; clicked => { Cloud.begin(false); } }
                         }
+                    }
+                    Section {
+                        title: "ListenBrainz";
+                        ScrobbleRows { }
                     }
                 }
                 if Preferences.part == 2: VerticalLayout {
