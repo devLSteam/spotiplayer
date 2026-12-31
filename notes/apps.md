@@ -67,6 +67,8 @@ own one. Private playlists cannot be opened, but unlisted ones can.
 Songs come as AAC with 128 kbit/s. Each is loaded completely before it plays, the next
 one ahead of time, and the last 20 are kept in the cache. Google documents none of this:
 if it stops to work, `cargo test -p spotiplayer-core youtube -- --ignored` shows where.
+A daily check on the developers' server runs these tests (`tools/check-youtube.sh`) and
+sends a notification when they fail and again when they pass.
 
 ## Android
 
