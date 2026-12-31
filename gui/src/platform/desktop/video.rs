@@ -314,6 +314,8 @@ fn times(list: &[u8], second: usize, count: usize) -> Option<Vec<Duration>> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     /// 20 pictures in 2 seconds, each brighter than the last, which are not
@@ -321,7 +323,10 @@ mod tests {
     const FILM: &[u8] = include_bytes!("brighter.mp4");
 
     fn video(bytes: &[u8]) -> Result<Video, String> {
-        let name = format!("spotiplayer-video-{}-{}", std::process::id(), bytes.len());
+        // Tests run at the same time.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("spotiplayer-video-{}-{number}", std::process::id());
         let file = std::env::temp_dir().join(name);
         std::fs::write(&file, bytes).unwrap();
         let video = open(&file, 32);
