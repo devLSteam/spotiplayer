@@ -8,6 +8,9 @@ them was downloaded before. On Android, links can be shared to the app from Spot
 and retry downloads, remembers its settings and writes title, artist, album, track
 number and cover into the files. It shares the sign-in with the CLI.
 
+Ctrl+K opens a box that jumps to any page or anything in the library (`gui/src/jump.rs`); Ctrl+F
+is the search.
+
 The app runs once. `spotiplayer-app <link>` opens a link in the one that
 runs. *Open Spotify links here* in the settings makes it the app for `spotify:`
 links and gives them back when turned off. Media keys and the controls of the

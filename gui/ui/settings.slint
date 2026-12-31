@@ -18,6 +18,8 @@ export global Preferences {
     in-out property <int> part;
     in-out property <bool> searching;
     in-out property <string> words;
+    // The part to open once the settings show.
+    in-out property <int> wanted;
     pure callback matches(string, string) -> bool;
     // Out of the search, or else to the overview.
     public function leave() {
@@ -198,7 +200,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Log", part: 9 },
     ];
     private property <length> bar: root.inset-top + 56px;
-    init => { Preferences.show(0); }
+    init => { Preferences.show(Preferences.wanted); Preferences.wanted = 0; }
     clip: true;
 
     Reveal {

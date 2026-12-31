@@ -29,7 +29,8 @@ import { Scrobble } from "scrobble.slint";
 import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 
-export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Scrobble, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
+import { Jump, JumpBox, JumpRow } from "jump.slint";
+export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Jump, JumpRow, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Scrobble, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
 
 enum Menu { none, format, quality }
 
@@ -330,6 +331,8 @@ export component App inherits Window {
     changed story => { if (!root.story) { keys.focus(); } }
     property <bool> desk: Desk.open;
     changed desk => { if (!root.desk) { keys.focus(); } }
+    property <bool> jumping: Jump.open;
+    changed jumping => { if (!root.jumping) { keys.focus(); } }
     property <bool> welcome: Cloud.step > 0;
     changed welcome => { if (!root.welcome) { keys.focus(); } }
     changed page => { if (root.page != Page.search) { keys.focus(); } }
@@ -350,6 +353,10 @@ export component App inherits Window {
             if (root.full && event.modifiers.control && (event.text == "m" || event.text == "f" || event.text == "k")) { Playback.toggle-full(); }
             if (((event.text == Key.Back || event.text == Key.Escape) && Playback.mini) || (event.modifiers.control && event.text == "m" && root.folder-is-path)) {
                 Playback.toggle-mini();
+                return accept;
+            }
+            if (!Playback.mini && root.folder-is-path && event.modifiers.control && event.text == "k") {
+                if (Cloud.step == 0 && !Update.open && !Usage.open && !Prompt.open) { Jump.show(); }
                 return accept;
             }
             if (!Playback.mini && event.modifiers.control && (event.text == "f" || event.text == "k")) {
@@ -936,5 +943,6 @@ export component App inherits Window {
     }
     if Update.open && Cloud.step == 0 && !Playback.mini: UpdatePage { x: 0; y: 0; width: root.width; height: root.height; }
     if Usage.open && !Update.open && Cloud.step == 0 && !Playback.mini: UsagePage { x: 0; y: 0; width: root.width; height: root.height; }
+    if Jump.open && !Playback.mini: JumpBox { x: 0; y: 0; width: root.width; height: root.height; }
     if Playback.mini: MiniWindow { x: 0; y: 0; width: root.width; height: root.height; }
 }

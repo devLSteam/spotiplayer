@@ -206,6 +206,9 @@ pub fn uncover(app: &App) {
 }
 
 fn push(place: Place) {
+    if let Place::Artist(uri) | Place::Folder(uri) = &place {
+        crate::jump::opened(uri);
+    }
     const LONGEST: usize = 50;
     with(|pages| {
         if pages.way.last() != Some(&place) {
@@ -261,6 +264,7 @@ fn show_open(app: &App, id: i32) {
     let Some(open) = library::find(id).filter(|_| app.get_open().id == id) else {
         return;
     };
+    crate::jump::opened(&open.uri);
     let client = client(app);
     let own = account::own_playlists()
         .iter()

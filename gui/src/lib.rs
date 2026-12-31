@@ -36,6 +36,7 @@ mod drama;
 mod frame;
 mod glow;
 mod jam;
+mod jump;
 pub mod library;
 mod local;
 mod look;
@@ -136,6 +137,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     controller.show_settings();
     controller.worker.load_covers(covers);
     callbacks::connect(&app, &controller);
+    jump::connect(&app, &controller);
     {
         controller.pass_preferences();
         wishes::connect(&app, &controller);

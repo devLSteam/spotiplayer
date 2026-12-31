@@ -1,0 +1,168 @@
+// The box of Ctrl+K, which leads anywhere.
+
+import { Client, Page } from "client.slint";
+import { Preferences } from "settings.slint";
+import { Icon, Label, Theme } from "theme.slint";
+
+export struct JumpRow {
+    title: string,
+    note: string,
+    kind: string,
+}
+
+export global Jump {
+    in-out property <bool> open;
+    in property <[JumpRow]> rows;
+    in-out property <int> current;
+    callback show();
+    callback typed(string);
+    callback choose(int);
+    // A part of the settings; `there` if they are already on screen.
+    public function settings(part: int, there: bool) {
+        if (there) {
+            Preferences.show(part);
+        } else {
+            Preferences.wanted = part;
+            Client.visit(Page.settings);
+        }
+    }
+}
+
+component JumpLine inherits Rectangle {
+    in property <JumpRow> entry;
+    in property <bool> selected;
+    callback clicked();
+    callback hovered();
+    height: 44px;
+    border-radius: 6px;
+    background: root.selected ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.entry.note == "" ? root.entry.title : root.entry.title + ", " + root.entry.note;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        moved => { root.hovered(); }
+    }
+    Icon {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        tint: Theme.muted;
+        source: root.entry.kind == "search" ? @image-url("icons/search.svg")
+            : root.entry.kind == "Folder" ? @image-url("icons/folder.svg")
+            : root.entry.kind == "Playlist" ? @image-url("icons/list-music.svg")
+            : root.entry.kind == "Album" ? @image-url("icons/disc-3.svg")
+            : root.entry.kind == "Artist" ? @image-url("icons/user.svg")
+            : root.entry.kind == "Podcast" || root.entry.kind == "Audiobook" ? @image-url("icons/mic-vocal.svg")
+            : root.entry.kind == "Page" ? @image-url("icons/chevron-right.svg")
+            : @image-url("icons/music.svg");
+    }
+    Label {
+        x: 44px;
+        width: parent.width - 56px - note.width;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.title;
+        font-size: 15px;
+    }
+    note := Label {
+        x: parent.width - self.width - 12px;
+        width: min(self.preferred-width, parent.width * 40%);
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.note;
+        font-size: 12px;
+        color: Theme.muted;
+    }
+}
+
+export component JumpBox inherits Rectangle {
+    background: #000000a6;
+    TouchArea {
+        clicked => { Jump.open = false; }
+        scroll-event => { accept }
+    }
+    box := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: max(16px, parent.height * 12%);
+        width: min(parent.width - 32px, 560px);
+        height: min(64px + Jump.rows.length * 44px + 8px, parent.height - self.y - 16px);
+        border-radius: 8px;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.divider;
+        TouchArea { }
+        input := TextInput {
+            x: 16px;
+            y: 8px;
+            width: parent.width - 32px;
+            height: 48px;
+            color: Theme.text;
+            font-family: Theme.font;
+            font-size: 17px;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: #000000;
+            accessible-role: text-input;
+            accessible-label: "Jump to";
+            init => { self.focus(); }
+            edited => { Jump.typed(self.text); }
+            accepted => { Jump.choose(Jump.current); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape || (event.modifiers.control && event.text == "k")) {
+                    Jump.open = false;
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    Jump.current = Jump.current + 1 >= Jump.rows.length ? 0 : Jump.current + 1;
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    Jump.current = Jump.current <= 0 ? Jump.rows.length - 1 : Jump.current - 1;
+                    return accept;
+                }
+                // The cursor stays here.
+                if (event.text == Key.Tab || event.text == Key.Backtab) { return accept; }
+                reject
+            }
+        }
+        if input.text == "": Label {
+            x: input.x;
+            y: input.y;
+            height: input.height;
+            vertical-alignment: center;
+            text: "Jump to";
+            font-size: 17px;
+            color: Theme.muted;
+        }
+        Rectangle { y: 60px; height: 1px; background: Theme.divider; }
+        list := Flickable {
+            x: 8px;
+            y: 64px;
+            width: parent.width - 16px;
+            height: parent.height - 72px;
+            content-height: Jump.rows.length * 44px;
+            // The chosen row stays in sight.
+            property <int> current: Jump.current;
+            changed current => {
+                let top = self.current * 44px;
+                if (top + self.content-y < 0px) {
+                    self.content-y = -top;
+                } else if (top + 44px + self.content-y > self.height) {
+                    self.content-y = self.height - top - 44px;
+                }
+            }
+            for row[i] in Jump.rows: JumpLine {
+                y: i * 44px;
+                width: list.width;
+                entry: row;
+                selected: i == Jump.current;
+                clicked => { Jump.choose(i); }
+                hovered => { Jump.current = i; }
+            }
+        }
+    }
+}
