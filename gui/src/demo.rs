@@ -25,8 +25,8 @@ use spotiplayer_core::{Collection, Details, Error, Job, Line, Offer, Result};
 #[cfg(not(target_os = "android"))]
 use spotiplayer_player::{Context, Item};
 
-#[cfg(not(target_os = "android"))]
 use crate::account::now;
+#[cfg(not(target_os = "android"))]
 use crate::diary::{moment, Diary, Heard};
 use crate::platform;
 use crate::store::{self, SavedCollection, SavedTrack};
