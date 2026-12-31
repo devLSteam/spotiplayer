@@ -20,7 +20,7 @@ export component DrawerRow inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: Theme.wide ? 44px : 56px;
-    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;
     accessible-enabled: root.enabled;
@@ -88,7 +88,7 @@ export component Drawer inherits Rectangle {
                                 height: 48px;
                                 border-radius: 24px;
                                 background: #4c5fd5;
-                                if Client.picture.width == 0: Icon { source: @image-url("icons/user.svg"); width: 24px; height: 24px; }
+                                if Client.picture.width == 0: Icon { source: @image-url("icons/user.svg"); tint: #ffffff; width: 24px; height: 24px; }
                                 if Client.picture.width > 0: Image { source: Client.picture; width: 48px; height: 48px; }
                             }
                         }
@@ -126,7 +126,7 @@ component CreateRow inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: Theme.wide ? 60px : 72px;
-    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: button;
     accessible-enabled: root.enabled;
@@ -138,7 +138,7 @@ component CreateRow inherits Rectangle {
         spacing: 14px;
         VerticalLayout {
             alignment: center;
-            Rectangle { width: Theme.wide ? 40px : 48px; height: self.width; border-radius: self.width / 2; background: #3f3f3f; Icon { source: root.icon; width: parent.width / 2; height: self.width; tint: Theme.muted; } }
+            Rectangle { width: Theme.wide ? 40px : 48px; height: self.width; border-radius: self.width / 2; background: Theme.grey(#3f3f3f); Icon { source: root.icon; width: parent.width / 2; height: self.width; tint: Theme.muted; } }
         }
         VerticalLayout {
             alignment: center;
@@ -213,7 +213,7 @@ export component PromptPage inherits Rectangle {
         width: min(parent.width - 48px, 400px);
         height: 196px;
         border-radius: 12px;
-        background: #282828;
+        background: Theme.grey(#282828);
         Label { x: 20px; y: 20px; width: parent.width - 40px; height: 24px; text: Prompt.title; font-size: 18px; font-weight: 700; }
         Rectangle {
             x: 20px;
@@ -221,7 +221,7 @@ export component PromptPage inherits Rectangle {
             width: parent.width - 40px;
             height: 48px;
             border-radius: 6px;
-            background: #3e3e3e;
+            background: Theme.grey(#3e3e3e);
             clip: true;
             Label { x: 12px; width: parent.width - 24px; text: input.text == "" ? Prompt.placeholder : ""; font-size: 16px; color: Theme.muted; }
             input := TextInput {
@@ -234,7 +234,7 @@ export component PromptPage inherits Rectangle {
                 vertical-alignment: center;
                 single-line: true;
                 selection-background-color: Theme.accent;
-                selection-foreground-color: #000000;
+                selection-foreground-color: Theme.on-accent;
                 accepted => { root.finish(); }
                 init => { self.focus(); self.select-all(); }
             }

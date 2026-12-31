@@ -27,7 +27,7 @@ export component SearchInput inherits Rectangle {
     public function activate() { input.focus(); }
     height: 48px;
     border-radius: 4px;
-    background: #2a2a2a;
+    background: Theme.grey(#2a2a2a);
     TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
     Icon { x: 12px; source: @image-url("icons/search.svg"); tint: root.faded; width: 24px; height: 24px; }
     Label { x: 48px; width: parent.width - 60px; text: input.text == "" ? root.placeholder : ""; font-size: 16px; color: root.faded; }
@@ -40,7 +40,7 @@ export component SearchInput inherits Rectangle {
         vertical-alignment: center;
         single-line: true;
         selection-background-color: Theme.accent;
-        selection-foreground-color: #000000;
+        selection-foreground-color: Theme.on-accent;
         accessible-role: text-input;
         accessible-label: root.placeholder;
         edited => { root.edited(self.text); }
@@ -75,8 +75,8 @@ component Tile inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
-    Label { x: 12px; y: 10px; width: parent.width - 60px; height: 22px; text: root.text; font-size: 16px; font-weight: 700; }
-    Icon { x: parent.width - 50px; y: 22px; source: root.icon; width: 40px; height: 40px; opacity: 0.55; }
+    Label { x: 12px; y: 10px; width: parent.width - 60px; height: 22px; text: root.text; color: #ffffff; font-size: 16px; font-weight: 700; }
+    Icon { x: parent.width - 50px; y: 22px; source: root.icon; tint: #ffffff; width: 40px; height: 40px; opacity: 0.55; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
 
@@ -92,7 +92,7 @@ component CategoryTile inherits Rectangle {
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
     Image { x: parent.width - 62px; y: 28px; width: 72px; height: 72px; source: root.data.cover; image-fit: cover; }
-    Label { x: 12px; y: 10px; width: parent.width - 60px; height: 44px; text: root.data.title; font-size: 16px; font-weight: 700; wrap: word-wrap; vertical-alignment: top; }
+    Label { x: 12px; y: 10px; width: parent.width - 60px; height: 44px; text: root.data.title; color: #ffffff; font-size: 16px; font-weight: 700; wrap: word-wrap; vertical-alignment: top; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Client.open(root.data); } }
 }
 
@@ -117,7 +117,7 @@ component TopResult inherits Rectangle {
     in property <Entry> data;
     height: 232px;
     border-radius: 8px;
-    background: touch.over ? #2a2a2a : #1f1f1f;
+    background: touch.over ? Theme.grey(#2a2a2a) : Theme.grey(#1f1f1f);
     animate background { duration: Theme.fade; }
     opacity: touch.down ? 0.7 : 1;
     accessible-role: button;
@@ -202,9 +202,9 @@ export component SearchPage inherits Rectangle {
                 for i in 6: Rectangle {
                     y: i * 64px;
                     height: 64px;
-                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: #242424; }
+                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: Theme.grey(#242424); }
                 }
             }
             if root.top && Client.found.length + Client.found-tracks.length > 0: HorizontalLayout {
@@ -277,7 +277,7 @@ export component SearchPage inherits Rectangle {
             y: root.field;
             width: parent.width - 32px;
             placeholder: "What do you want to listen to?";
-            background: #f9f9f9;
+            background: Theme.light ? Theme.field : #f9f9f9;
             foreground: #121212;
             faded: #535353;
             main: true;

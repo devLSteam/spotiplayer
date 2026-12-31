@@ -22,7 +22,7 @@ export component LyricsLines inherits VerticalLayout {
             font-size: root.size;
             font-weight: 700;
             wrap: word-wrap;
-            color: !Playback.lyrics-synced || i <= Playback.lyrics-line ? #ffffff : #00000099;
+            color: !Playback.lyrics-synced || i <= Playback.lyrics-line ? Theme.text : Theme.unsung;
             animate color { duration: 200ms; }
         }
     }
@@ -54,7 +54,7 @@ export component SungLines inherits Rectangle {
                 font-size: root.size;
                 font-weight: 700;
                 wrap: word-wrap;
-                color: part.now ? #ffffff : #ffffff99;
+                color: part.now ? Theme.text : Theme.text.with-alpha(0.600);
                 opacity: i >= Playback.lyrics-line && part.below + part.height <= root.height + 1px ? 1 : 0;
                 animate color, opacity { duration: 250ms; }
             }
@@ -75,7 +75,7 @@ export component OverlayHeader inherits HorizontalLayout {
         horizontal-stretch: 1;
         preferred-width: 0px;
         Label { text: root.title; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
-        if root.subtitle != "": Label { text: root.subtitle; font-size: 13px; color: #ffffffb3; horizontal-alignment: center; }
+        if root.subtitle != "": Label { text: root.subtitle; font-size: 13px; color: Theme.text.with-alpha(0.702); horizontal-alignment: center; }
     }
 }
 
@@ -145,7 +145,7 @@ component LyricsWord inherits Rectangle {
         text: root.word.text;
         font-size: root.size;
         font-weight: 900;
-        color: root.now ? #ffffff73 : #ffffff;
+        color: root.now ? Theme.text.with-alpha(0.451) : Theme.text;
         // At its end the line is white already.
         animate color { duration: root.now ? 350ms : 0ms; }
     }
@@ -155,7 +155,7 @@ component LyricsWord inherits Rectangle {
         width: dim.preferred-width * root.sung;
         height: parent.height;
         clip: true;
-        Text { x: 0; y: 0; width: dim.preferred-width; text: root.word.text; font-size: root.size; font-weight: 900; color: #ffffff; }
+        Text { x: 0; y: 0; width: dim.preferred-width; text: root.word.text; font-size: root.size; font-weight: 900; color: Theme.text; }
     }
 }
 
@@ -206,7 +206,7 @@ component LyricsLine inherits Rectangle {
         font-size: Look.lively ? root.size : root.size - 2px;
         font-weight: Look.lively ? 900 : 700;
         wrap: word-wrap;
-        color: Look.lively || !Playback.lyrics-synced || root.away <= 0 ? #ffffff : #00000099;
+        color: Look.lively || !Playback.lyrics-synced || root.away <= 0 ? Theme.text : Theme.unsung;
         animate color { duration: 200ms; }
         transform-origin: { x: 0px, y: self.height / 2 };
         transform-scale: root.scale;
@@ -231,7 +231,7 @@ component LyricsLine inherits Rectangle {
             dot := Rectangle {
                 height: 12px;
                 border-radius: 6px;
-                background: Look.lively || root.away <= 0 ? #ffffff : #00000099;
+                background: Look.lively || root.away <= 0 ? Theme.text : Theme.unsung;
                 states [ bright when root.now && Playback.playing && Look.lively: { opacity: 0.65 + 0.35 * sin(animation-tick() / 1ms * 0.2deg - i * 60deg); } ]
             }
         }
@@ -247,7 +247,7 @@ component Backdrop inherits Rectangle {
     property <length> room-x: root.size - root.width;
     property <length> room-y: root.size - root.height;
     clip: true;
-    background: Playback.tint;
+    background: Theme.tinted(Playback.tint, Playback.tint);
     Timer { interval: root.large ? 120ms : 9s; running: Look.lively && Playback.playing; triggered => { root.step += root.large ? 0.004 : 1; } }
     init => { if (Look.lively && Playback.playing) { root.step = 1; } }
     Image {
@@ -270,7 +270,7 @@ component Backdrop inherits Rectangle {
         animate x, y { duration: root.large ? 0ms : 9s; easing: ease-in-out; }
     }
     // Brighter with the bass.
-    Rectangle { background: #000000; opacity: 0.4; }
+    Rectangle { background: Theme.shade; opacity: Theme.light ? 0.7 : 0.4; }
 }
 
 export component LyricsPage inherits Rectangle {
@@ -283,7 +283,7 @@ export component LyricsPage inherits Rectangle {
     in property <length> right-x;
     in property <length> right-width;
     in property <bool> roomy;
-    background: Playback.tint.mix(#ffffff, 82%);
+    background: Theme.tinted(Playback.tint.mix(#ffffff, 82%), Playback.tint);
     if Look.lively: Backdrop { large: root.roomy; }
     out property <bool> at-top: flick.content-y >= -1px;
     // The user looks around on their own for a while.
@@ -337,7 +337,7 @@ export component LyricsPage inherits Rectangle {
             visible: self.opacity > 0;
             opacity: self.shown ? 1 : 0;
             animate opacity { duration: Theme.motion; }
-            background: #00000090;
+            background: Theme.shade.with-alpha(0.565);
             TouchArea { clicked => { buttons.running = false; } }
             RoundButton { x: 4px; y: 4px; icon: @image-url("icons/chevron-down.svg"); icon-size: 28px; tint: Theme.text; label: "Close"; clicked => { Playback.show-lyrics = false; } }
             HorizontalLayout {
@@ -357,8 +357,8 @@ export component LyricsPage inherits Rectangle {
         position := Slider { label: "Position"; value: Playback.progress; questions: Playback.questions; changed-to(value) => { Playback.seek(value); } }
         HorizontalLayout {
             height: 16px;
-            Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: #ffffffb3; }
-            Label { text: Playback.duration; font-size: 11px; color: #ffffffb3; horizontal-alignment: right; }
+            Label { text: position.dragging ? Playback.time-at(position.dragged) : Playback.position; font-size: 11px; color: Theme.text.with-alpha(0.702); }
+            Label { text: Playback.duration; font-size: 11px; color: Theme.text.with-alpha(0.702); horizontal-alignment: right; }
         }
         Controls { }
     }

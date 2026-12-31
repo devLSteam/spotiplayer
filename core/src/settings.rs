@@ -67,6 +67,8 @@ pub struct Settings {
     pub font: String,
     /// The color of buttons, like #1ed760; empty for the usual one.
     pub accent: String,
+    /// The design: light or system; empty for the dark one.
+    pub theme: String,
     /// The icon of the app, like night; empty for the usual one.
     pub icon: String,
     /// Show the big lyrics with moving colors and lines.
@@ -128,6 +130,7 @@ impl Default for Settings {
             library_width: 0,
             font: String::new(),
             accent: String::new(),
+            theme: String::new(),
             icon: String::new(),
             lively_lyrics: true,
             canvas: true,
@@ -205,6 +208,7 @@ mod tests {
             library_width: 400,
             font: "Some Font".into(),
             accent: "#4c9dff".into(),
+            theme: "light".into(),
             icon: "night".into(),
             lively_lyrics: false,
             canvas: false,

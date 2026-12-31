@@ -22,6 +22,13 @@ texts and Figtree; the original has its own font.
 The colour of a playlist or the mini player comes from the cover and is dark
 enough for white text (original example: `#551814`).
 
+The table is the dark design, which is the usual one. The light one comes from
+the same values in `theme.slint`: `Theme.grey` mirrors the greys, `Theme.tinted`
+washes out the colours of covers, `Theme.shade` lies over pictures and is white
+there, and each accent has a darker shade. Never write white or black for text in
+a page; only what is on a fixed colour keeps it. The DJ desk and the stories of
+the recap are dark in both. Text needs a contrast of 4.5:1.
+
 ## Every page
 
 - Status bar 58, content starts right below it.

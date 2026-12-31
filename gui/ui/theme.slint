@@ -1,27 +1,49 @@
 import "fonts/Figtree_400Regular.ttf";
 import "fonts/Figtree_700Bold.ttf";
 import "fonts/Figtree_900Black.ttf";
+import { Palette } from "std-widgets.slint";
 import { Feel, Haptics, Look, ScrollFeel } from "look.slint";
 
 export global Theme {
+    // Set by the window while something is drawn that is dark in both designs.
+    in-out property <bool> stage;
+    // The chosen design, or that of the system.
+    out property <bool> light: !root.stage && (Look.theme == 1 || (Look.theme == 0 && Palette.color-scheme == ColorScheme.light));
     // What went wrong, and what cannot be undone.
-    out property <color> danger: #f15e6c;
-    out property <color> background: #121212;
-    out property <color> bar: #000000;
-    out property <color> card: #1f1f1f;
-    out property <color> hover: #2a2a2a;
-    out property <color> field: #1f1f1f;
-    out property <color> divider: #ffffff1a;
+    out property <color> danger: root.light ? #b3261e : #f15e6c;
+    out property <color> background: root.light ? #ffffff : #121212;
+    out property <color> bar: root.light ? #f2f2f2 : #000000;
+    out property <color> card: root.grey(#1f1f1f);
+    out property <color> hover: root.grey(#2a2a2a);
+    out property <color> field: root.grey(#1f1f1f);
+    out property <color> divider: root.text.with-alpha(0.102);
+    // What lies over pictures, so that text on them can be read.
+    out property <color> shade: root.light ? #ffffff : #000000;
+    // Filled white in the dark design, on a mouse below it.
+    out property <color> primary-hover: root.light ? #333333 : #f0f0f0;
+    // Words of lyrics that are still to be sung.
+    out property <color> unsung: root.light ? #121212a6 : #00000099;
+
+    // A grey of the dark design, as it is in the chosen one.
+    public pure function grey(dark: color) -> color {
+        return root.light ? Colors.rgb(255 - max(0, dark.red - 18), 255 - max(0, dark.green - 18), 255 - max(0, dark.blue - 18)) : dark;
+    }
+    // Ground in the color of a cover, washed out in the light design.
+    public pure function tinted(dark: color, tint: color) -> color {
+        return root.light ? tint.mix(#ffffff, 0.18) : dark;
+    }
     out property <length> gap: 8px;
     // The window has a side bar and most likely a mouse. Pages look at their own
     // width for how they lay out what they show.
     in-out property <bool> wide;
     // Chosen by the user.
-    out property <color> accent: Look.accents[Look.accent];
+    out property <color> accent: root.light ? Look.deep-accents[Look.accent] : Look.accents[Look.accent];
+    // Text and icons on the accent or on something filled with the text color.
+    out property <color> on-accent: root.light ? #ffffff : #000000;
     out property <string> font: Look.fonts[Look.font];
-    out property <color> text: #ffffff;
-    out property <color> muted: #b3b3b3;
-    out property <color> error: #ff7b85;
+    out property <color> text: root.light ? #121212 : #ffffff;
+    out property <color> muted: root.light ? #535353 : #b3b3b3;
+    out property <color> error: root.light ? #b3261e : #ff7b85;
     out property <length> touch: 48px;
     out property <duration> fade: 150ms;
     // For things that move. They start fast, so the app feels quick.
@@ -95,7 +117,7 @@ export component Pill inherits Rectangle {
     callback clicked();
 
     property <bool> filled: root.primary || root.selected;
-    property <color> foreground: root.primary ? #000000 : root.selected ? #000000 : Theme.text;
+    property <color> foreground: root.filled ? Theme.on-accent : Theme.text;
 
     height: Theme.touch;
     min-width: layout.min-width;
@@ -115,8 +137,8 @@ export component Pill inherits Rectangle {
         height: 32px - root.press * 2px;
         opacity: 1 - root.press * 0.25;
         border-radius: 16px;
-        background: root.filled ? (touch.has-hover ? #f0f0f0 : #ffffff)
-            : touch.has-hover ? #333333 : #2a2a2a;
+        background: root.filled ? (touch.has-hover ? Theme.primary-hover : Theme.text)
+            : Theme.grey(touch.has-hover ? #333333 : #2a2a2a);
         border-width: focus.has-focus ? 2px : 0px;
         border-color: root.filled ? Theme.muted : Theme.text;
         animate background { duration: Theme.fade; }
@@ -205,7 +227,7 @@ export component RoundButton inherits Rectangle {
     }
     if !root.working: Icon {
         source: root.icon;
-        tint: root.primary ? #000000 : touch.has-hover && root.tint == Theme.muted ? Theme.text : root.tint;
+        tint: root.primary ? Theme.on-accent : touch.has-hover && root.tint == Theme.muted ? Theme.text : root.tint;
         width: root.primary ? root.size * 0.42 : root.icon-size;
         height: self.width;
         opacity: touch.pressed ? 0.7 : 1;
@@ -239,7 +261,7 @@ export component Cover inherits Rectangle {
     width: root.size;
     height: root.size;
     border-radius: root.size > 80px ? 8px : 4px;
-    background: #333333;
+    background: Theme.grey(#333333);
     clip: true;
     // Fades in when it was loaded after the rest, but not when it was there
     // from the start, such as after scrolling back.
@@ -265,7 +287,7 @@ export component Progress inherits Rectangle {
     in property <color> tint: Theme.accent;
     height: 4px;
     border-radius: 2px;
-    background: #4d4d4d;
+    background: Theme.grey(#4d4d4d);
     clip: true;
     accessible-role: progress-indicator;
     accessible-value: root.value;
@@ -291,7 +313,7 @@ export component Field inherits Rectangle {
     border-radius: 6px;
     background: Theme.field;
     border-width: input.has-focus ? 2px : 1px;
-    border-color: input.has-focus ? Theme.text : #3a3a3a;
+    border-color: input.has-focus ? Theme.text : Theme.grey(#3a3a3a);
     animate border-color { duration: Theme.fade; }
     clip: true;
     Label {
@@ -309,7 +331,7 @@ export component Field inherits Rectangle {
         single-line: true;
         input-type: root.input-type;
         selection-background-color: Theme.accent;
-        selection-foreground-color: #000000;
+        selection-foreground-color: Theme.on-accent;
         edited => { root.edited(self.text); }
         accepted => { root.accepted(); }
     }
@@ -338,7 +360,7 @@ export component Toggle inherits Rectangle {
                 width: 44px;
                 height: 24px;
                 border-radius: 12px;
-                background: root.checked ? Theme.accent : #535353;
+                background: root.checked ? Theme.accent : Theme.light ? #8a8a8a : #535353;
                 animate background { duration: Theme.fade; }
                 Rectangle {
                     x: root.checked ? 22px : 2px;
@@ -392,12 +414,12 @@ export component Slider inherits Rectangle {
         y: (parent.height - self.height) / 2;
         height: 4px;
         border-radius: 2px;
-        background: #ffffff4d;
+        background: Theme.text.with-alpha(0.302);
         Rectangle {
             x: 0;
             width: parent.width * root.shown;
             border-radius: 2px;
-            background: root.accent || (touch.has-hover && !root.knob) ? Theme.accent : #ffffff;
+            background: root.accent || (touch.has-hover && !root.knob) ? Theme.accent : Theme.text;
         }
     }
     // The three detectives sign with these.
@@ -405,7 +427,7 @@ export component Slider inherits Rectangle {
         // The times next to it stay readable.
         x: clamp(root.shown * parent.width - self.width / 2, 0px, parent.width - self.width);
         width: self.preferred-width;
-        for tint in [#ffffff, #e30613, #2b86f0]: Text {
+        for tint in [Theme.text, #e30613, #2b86f0]: Text {
             text: "?";
             color: tint;
             stroke: #000000b0;
@@ -421,7 +443,7 @@ export component Slider inherits Rectangle {
         width: touch.pressed ? 14px : 10px;
         height: self.width;
         border-radius: self.width / 2;
-        background: #ffffff;
+        background: Theme.text;
         animate width { duration: 100ms; }
     }
     // Taller than what is seen, as fingers are wide.
@@ -451,7 +473,7 @@ export component BackButton inherits Rectangle {
     width: 40px;
     height: 40px;
     border-radius: 20px;
-    background: root.plain ? transparent : #00000066;
+    background: root.plain ? transparent : Theme.shade.with-alpha(0.4);
     opacity: touch.pressed ? 0.6 : 1;
     accessible-role: button;
     accessible-label: root.label;
@@ -482,7 +504,7 @@ component SideArrow inherits Rectangle {
     width: 32px;
     height: 32px;
     border-radius: 16px;
-    background: touch.has-hover ? #3d3d3d : #2a2a2a;
+    background: Theme.grey(touch.has-hover ? #3d3d3d : #2a2a2a);
     drop-shadow-blur: 8px;
     drop-shadow-color: #000000a0;
     accessible-role: button;
@@ -548,7 +570,7 @@ export component QueueSwipe inherits Rectangle {
         width: root.offset;
         background: root.far ? Theme.accent : Theme.accent.darker(40%);
         clip: true;
-        Icon { x: 24px; source: @image-url("icons/list-end.svg"); tint: #000000; width: 24px; height: 24px; }
+        Icon { x: 24px; source: @image-url("icons/list-end.svg"); tint: Theme.on-accent; width: 24px; height: 24px; }
     }
     swipe := SwipeGestureHandler {
         enabled: root.enabled && !Theme.wide;
@@ -572,7 +594,7 @@ export component Floating inherits Rectangle {
     in property <length> corners: 16px;
     in property <color> base: Theme.card;
     border-radius: Theme.wide ? 8px : root.corners;
-    background: Theme.wide ? #282828 : root.base;
+    background: Theme.wide ? Theme.grey(#282828) : root.base;
     drop-shadow-blur: Theme.wide ? 24px : 0px;
     drop-shadow-offset-y: Theme.wide ? 8px : 0px;
     drop-shadow-color: Theme.wide ? #00000080 : transparent;
@@ -628,7 +650,7 @@ export component PageScroll inherits Rectangle {
             width: parent.has-hover || parent.pressed ? 8px : 4px;
             height: parent.size;
             border-radius: self.width / 2;
-            background: parent.pressed ? #ffffffb0 : parent.has-hover ? #ffffff80 : #ffffff40;
+            background: Theme.text.with-alpha(parent.pressed ? 0.69 : parent.has-hover ? 0.502 : 0.251);
             animate width, background { duration: Theme.fade; }
         }
     }

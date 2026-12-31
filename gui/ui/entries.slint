@@ -25,10 +25,11 @@ export component Avatar inherits Rectangle {
         clip: true;
         if Client.picture.width == 0: Label {
             text: Client.initial;
+            color: #ffffff;
             horizontal-alignment: center;
             font-weight: 700;
         }
-        if Client.picture.width == 0 && Client.name == "": Icon { source: @image-url("icons/user.svg"); width: 18px; height: 18px; }
+        if Client.picture.width == 0 && Client.name == "": Icon { source: @image-url("icons/user.svg"); tint: #ffffff; width: 18px; height: 18px; }
         if Client.picture.width > 0: Image { source: Client.picture; width: 32px; height: 32px; }
     }
     TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.open(); } }
@@ -37,7 +38,7 @@ export component Avatar inherits Rectangle {
 export component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
-    in property <color> base: #2a2a2a;
+    in property <color> base: Theme.grey(#2a2a2a);
     callback clicked();
     width: label.preferred-width + 32px;
     height: 48px;
@@ -48,10 +49,10 @@ export component Chip inherits Rectangle {
     Rectangle {
         height: 32px;
         border-radius: 16px;
-        background: root.selected ? Theme.accent : touch.has-hover && Theme.wide ? root.base.brighter(30%) : root.base;
+        background: root.selected ? Theme.accent : touch.has-hover && Theme.wide ? (Theme.light ? root.base.darker(8%) : root.base.brighter(30%)) : root.base;
         opacity: touch.pressed ? 0.7 : 1;
         animate background { duration: Theme.fade; }
-        label := Label { text: root.text; font-size: 13px; color: root.selected ? #000000 : Theme.text; horizontal-alignment: center; overflow: clip; }
+        label := Label { text: root.text; font-size: 13px; color: root.selected ? Theme.on-accent : Theme.text; horizontal-alignment: center; overflow: clip; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
@@ -65,11 +66,11 @@ export component EntryCover inherits Rectangle {
     if root.data.kind == "Liked": Rectangle {
         border-radius: 4px;
         background: @linear-gradient(135deg, #450af5 0%, #c4efd9 100%);
-        Icon { source: @image-url("icons/heart-filled.svg"); width: root.size * 0.42; height: self.width; }
+        Icon { source: @image-url("icons/heart-filled.svg"); tint: #ffffff; width: root.size * 0.42; height: self.width; }
     }
     if root.data.kind == "Folder": Rectangle {
         border-radius: 4px;
-        background: #282828;
+        background: Theme.grey(#282828);
         Icon { source: @image-url("icons/folder.svg"); tint: Theme.muted; width: root.size * 0.42; height: self.width; }
     }
     if root.data.kind != "Liked" && root.data.kind != "Folder": Cover {
@@ -146,13 +147,13 @@ export component EntryPlay inherits Rectangle {
     height: root.size;
     visible: root.shown && root.able;
     border-radius: root.plain ? 4px : root.size / 2;
-    background: root.plain ? #000000a0 : touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent;
+    background: root.plain ? Theme.shade.with-alpha(0.627) : touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent;
     drop-shadow-blur: root.plain ? 0px : 12px;
     drop-shadow-offset-y: root.plain ? 0px : 4px;
     drop-shadow-color: root.plain ? transparent : #00000080;
     Icon {
         source: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
-        tint: root.plain ? #ffffff : #000000;
+        tint: root.plain ? Theme.text : Theme.on-accent;
         width: root.size * 0.42;
         height: self.width;
     }
@@ -173,11 +174,11 @@ export component EntryRow inherits QueueSwipe {
     enabled: root.data.kind == "Track" || root.data.kind == "Episode";
     queued => { Client.enqueue(root.data.uri); }
     height: root.cover-size + 16px;
-    background: touch.down && !Theme.wide ? #ffffff14 : transparent;
+    background: touch.down && !Theme.wide ? Theme.text.with-alpha(0.078) : transparent;
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
-    if touch.over: Rectangle { x: 8px; width: parent.width - 16px; border-radius: 6px; background: touch.down ? #ffffff24 : #ffffff14; }
+    if touch.over: Rectangle { x: 8px; width: parent.width - 16px; border-radius: 6px; background: touch.down ? Theme.text.with-alpha(0.141) : Theme.text.with-alpha(0.078); }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -223,7 +224,7 @@ component EntryCard inherits Rectangle {
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
-    if touch.over: Rectangle { x: -6px; y: -6px; width: parent.width + 12px; height: parent.height + 8px; border-radius: 8px; background: #ffffff14; }
+    if touch.over: Rectangle { x: -6px; y: -6px; width: parent.width + 12px; height: parent.height + 8px; border-radius: 8px; background: Theme.text.with-alpha(0.078); }
     EntryCover { x: 0; y: 0; size: root.size; data: root.data; }
     Label {
         x: 0;
@@ -263,7 +264,7 @@ component EpisodeCard inherits Rectangle {
     in property <Entry> data;
     height: 128px;
     border-radius: 8px;
-    background: touch.over ? #333333 : #282828;
+    background: touch.over ? Theme.grey(#333333) : Theme.grey(#282828);
     opacity: touch.down ? 0.7 : 1;
     accessible-role: button;
     accessible-label: root.data.title;
@@ -279,12 +280,12 @@ component EpisodeCard inherits Rectangle {
         width: 36px;
         height: 36px;
         border-radius: 18px;
-        background: #ffffff;
+        background: Theme.text;
         property <bool> current: root.data.uri != "" && Playback.playing && (Playback.uri == root.data.uri || Playback.context-uri == root.data.uri);
         accessible-role: button;
         accessible-label: self.current ? "Pause" : "Play";
         accessible-action-default => { Client.play(root.data); }
-        Icon { source: parent.current ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: #000000; width: 18px; height: 18px; }
+        Icon { source: parent.current ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: Theme.on-accent; width: 18px; height: 18px; }
         TouchArea { x: -6px; y: -6px; width: 48px; height: 48px; mouse-cursor: pointer; clicked => { Haptics.play(Feel.play); Client.play(root.data); } }
     }
 }

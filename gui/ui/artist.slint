@@ -29,7 +29,7 @@ export component ArtistPage inherits Rectangle {
             Rectangle {
                 height: root.hero;
                 clip: true;
-                background: root.tint;
+                background: Theme.tinted(root.tint, root.tint);
                 if Client.artist-cover.width > 0: Reveal {
                     width: 100%;
                     height: 100%;
@@ -42,13 +42,13 @@ export component ArtistPage inherits Rectangle {
                         image-fit: cover;
                     }
                 }
-                Rectangle { background: @linear-gradient(180deg, #00000040 0%, #00000000 35%, #121212e0 100%); }
+                Rectangle { background: @linear-gradient(180deg, Theme.shade.with-alpha(0.251) 0%, Theme.shade.transparentize(1) 35%, Theme.background.with-alpha(0.878) 100%); }
                 if root.wide: Headline { x: 16px; y: parent.height - self.height - 12px; width: parent.width - 32px; text: Client.artist; largest: 96px; }
                 if !root.wide: Label { x: 16px; y: parent.height - 72px; width: parent.width - 32px; height: 60px; text: Client.artist; font-size: Client.artist.character-count > 20 ? 28px : Client.artist.character-count > 13 ? 38px : 48px; font-weight: 900; }
             }
             Rectangle {
                 height: 72px;
-                background: @linear-gradient(180deg, root.tint.mix(Theme.background, 35%) 0%, Theme.background 100%);
+                background: @linear-gradient(180deg, Theme.tinted(root.tint.mix(Theme.background, 35%), root.tint) 0%, Theme.background 100%);
                 HorizontalLayout {
                     x: 16px;
                     width: parent.width - 32px;
@@ -60,7 +60,7 @@ export component ArtistPage inherits Rectangle {
                             height: 32px;
                             border-radius: 16px;
                             border-width: 1px;
-                            border-color: follow-touch.pressed || (follow-touch.has-hover && Theme.wide) ? #ffffff : #ffffff80;
+                            border-color: follow-touch.pressed || (follow-touch.has-hover && Theme.wide) ? Theme.text : Theme.text.with-alpha(0.502);
                             accessible-role: button;
                             accessible-label: follow.text;
                             accessible-action-default => { Client.follow-artist(); }
@@ -89,9 +89,9 @@ export component ArtistPage inherits Rectangle {
                 for i in 5: Rectangle {
                     y: i * 64px;
                     height: 64px;
-                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: #2a2a2a; }
-                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: #242424; }
+                    Rectangle { x: 16px; width: 48px; height: 48px; border-radius: 4px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 17px; width: parent.width * (0.3 + 0.07 * mod(i * 5, 4)); height: 12px; border-radius: 6px; background: Theme.grey(#2a2a2a); }
+                    Rectangle { x: 76px; y: 38px; width: parent.width * 0.2; height: 10px; border-radius: 5px; background: Theme.grey(#242424); }
                 }
             }
             if Client.artist-tracks.length > 0: Label { text: "   Popular"; font-size: 20px; font-weight: 700; height: 44px; }
@@ -126,7 +126,7 @@ export component ArtistPage inherits Rectangle {
         width: 100%;
         height: root.inset-top + 56px;
         opacity: root.covered;
-        background: root.tint.mix(#000000, 55%);
+        background: Theme.tinted(root.tint.mix(#000000, 55%), root.tint);
         Label { x: Theme.wide ? 16px : 64px; y: root.inset-top; width: parent.width - self.x - 16px; height: 56px; text: Client.artist; font-size: 16px; font-weight: 700; }
     }
     if !Theme.wide: BackButton { x: 12px; y: root.inset-top + 8px; clicked => { root.back(); } }

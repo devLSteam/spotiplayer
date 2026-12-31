@@ -2,7 +2,12 @@
 export global Look {
     out property <[color]> accents: [#1ed760, #35d0ba, #5aa9ff, #a78bfa, #ff7eb6, #ff7a70, #ff9f45, #ffd54a, #ffffff];
     out property <[string]> accent-names: ["Green", "Teal", "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "White"];
+    // The same, dark enough to be read on light ground.
+    out property <[color]> deep-accents: [#0f6b30, #0a6a5c, #0f5fb5, #6a3fd0, #b01e66, #b8261c, #974800, #765700, #121212];
     in property <int> accent;
+    // As in the settings: the system's, light or dark.
+    in property <int> theme: 2;
+    callback set-theme(int);
     // The names are also in the settings, and the pictures in android/.
     out property <[string]> icon-names: ["", "first", "classic", "night", "snow", "sunset", "violet"];
     out property <[image]> icons: [@image-url("icons/app.svg"), @image-url("icons/app-first.svg"), @image-url("icons/app-classic.svg"), @image-url("icons/app-night.svg"), @image-url("icons/app-snow.svg"), @image-url("icons/app-sunset.svg"), @image-url("icons/app-violet.svg")];

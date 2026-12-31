@@ -93,10 +93,10 @@ component BigButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     property <bool> dull: !root.enabled && !root.busy;
-    property <color> ink: root.dull ? #8a8a8a : root.primary ? #000000 : Theme.text;
+    property <color> ink: root.dull ? #8a8a8a : root.primary ? Theme.on-accent : Theme.text;
     height: 48px;
     border-radius: 24px;
-    background: root.dull ? #2a2a2a : root.primary ? (touch.has-hover ? #3be477 : Theme.accent) : touch.has-hover ? #ffffff14 : transparent;
+    background: root.dull ? Theme.grey(#2a2a2a) : root.primary ? (!touch.has-hover ? Theme.accent : Theme.light ? Theme.accent.brighter(12%) : #3be477) : touch.has-hover ? Theme.text.with-alpha(0.078) : transparent;
     border-width: root.primary ? 0px : 1px;
     border-color: #727272;
     animate background { duration: Theme.fade; }
@@ -269,7 +269,7 @@ export component RecoveryCode inherits VerticalLayout {
             horizontal-alignment: center;
             vertical-alignment: center;
             selection-background-color: Theme.accent;
-            selection-foreground-color: #000000;
+            selection-foreground-color: Theme.on-accent;
         }
     }
     HorizontalLayout {
@@ -299,7 +299,7 @@ export component AccountRows inherits VerticalLayout {
                 height: 40px;
                 border-radius: 20px;
                 background: Theme.accent;
-                Label { text: Cloud.letter; color: #000000; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
+                Label { text: Cloud.letter; color: Theme.on-accent; font-size: 18px; font-weight: 700; horizontal-alignment: center; }
             }
         }
         VerticalLayout {

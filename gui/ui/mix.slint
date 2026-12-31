@@ -38,7 +38,7 @@ export component MixChips inherits HorizontalLayout {
         if root.on: Rectangle {
             height: 40px;
             border-radius: 20px;
-            background: @linear-gradient(100deg, #ffffff 0%, #8c8c8c 22%, #f4f4f4 45%, #6e6e6e 68%, #ffffff 100%);
+            background: @linear-gradient(100deg, Theme.text 0%, Theme.grey(#8c8c8c) 22%, Theme.grey(#f4f4f4) 45%, Theme.grey(#6e6e6e) 68%, Theme.text 100%);
             Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: 36px; border-radius: 18px; background: Theme.background; }
         }
         chip := Pill {
@@ -92,13 +92,13 @@ export component MixPill inherits Rectangle {
     accessible-role: button;
     accessible-label: "Transition: " + root.text;
     accessible-action-default => { touch.clicked(); }
-    Rectangle { x: root.line - 1px; width: 2px; background: #ffffff1f; }
+    Rectangle { x: root.line - 1px; width: 2px; background: Theme.text.with-alpha(0.122); }
     Rectangle {
         x: root.line - 16px;
         width: inside.min-width;
         height: 32px;
         border-radius: 8px;
-        background: touch.pressed ? #3a3a3a : touch.has-hover && Theme.wide ? #333333 : #242424;
+        background: touch.pressed ? Theme.grey(#3a3a3a) : touch.has-hover && Theme.wide ? Theme.grey(#333333) : Theme.grey(#242424);
         inside := HorizontalLayout {
             padding-left: 8px;
             padding-right: 8px;

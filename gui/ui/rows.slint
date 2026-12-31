@@ -71,7 +71,7 @@ export component TrackRow inherits QueueSwipe {
 
     height: root.compact ? 64px : 56px;
     border-radius: 4px;
-    background: root.track.selected || (hover.pressed && root.offset == 0px) ? #ffffff1a : root.over ? Theme.hover : transparent;
+    background: root.track.selected || (hover.pressed && root.offset == 0px) ? Theme.text.with-alpha(0.102) : root.over ? Theme.hover : transparent;
     animate background { duration: 100ms; }
     accessible-role: button;
     accessible-label: root.track.title;
@@ -114,7 +114,7 @@ export component TrackRow inherits QueueSwipe {
                     Cover {
                         size: root.compact ? 48px : 40px;
                         source: root.track.cover;
-                        if root.over && root.compact && !root.selecting: Rectangle { background: #000000a0; Icon { source: root.play-icon; } }
+                        if root.over && root.compact && !root.selecting: Rectangle { background: Theme.shade.with-alpha(0.627); Icon { source: root.play-icon; } }
                     }
                 }
                 VerticalLayout {
@@ -222,7 +222,7 @@ export component EpisodeRow inherits QueueSwipe {
     accessible-role: button;
     accessible-label: root.track.title;
     accessible-action-default => { root.play(); }
-    background: root.track.selected || (touch.pressed && root.offset == 0px) || (touch.has-hover && Theme.wide) ? #ffffff0f : transparent;
+    background: root.track.selected || (touch.pressed && root.offset == 0px) || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.059) : transparent;
     touch := TouchArea {
         mouse-cursor: pointer;
         pointer-event(event) => {
@@ -278,8 +278,8 @@ export component EpisodeRow inherits QueueSwipe {
                 width: 32px;
                 height: 32px;
                 border-radius: 16px;
-                background: #ffffff;
-                Icon { source: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: #000000; width: 16px; height: 16px; }
+                background: Theme.text;
+                Icon { source: root.current && Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg"); tint: Theme.on-accent; width: 16px; height: 16px; }
             }
             TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.current && Playback.playing ? Feel.pause : Feel.play); if (root.current) { Playback.toggle(); } else { root.play(); } } }
         }

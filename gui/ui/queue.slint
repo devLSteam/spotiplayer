@@ -17,7 +17,7 @@ component QueueRow inherits Rectangle {
     callback grab-moved(length);
     callback grab-end();
     height: 64px;
-    background: root.floating ? #333333 : touch.pressed ? #ffffff14 : transparent;
+    background: root.floating ? Theme.grey(#333333) : touch.pressed ? Theme.text.with-alpha(0.078) : transparent;
     touch := TouchArea {
         clicked => { Haptics.play(Feel.play); root.chosen(); }
         HorizontalLayout {

@@ -50,7 +50,7 @@ component PartRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.name;
     accessible-action-default => { root.clicked(); }
-    Rectangle { x: -12px; width: parent.width + 24px; height: 100%; border-radius: 8px; background: touch.pressed || touch.has-hover ? #ffffff12 : transparent; }
+    Rectangle { x: -12px; width: parent.width + 24px; height: 100%; border-radius: 8px; background: touch.pressed || touch.has-hover ? Theme.text.with-alpha(0.071) : transparent; }
     Icon { x: 0; source: root.icon; tint: Theme.text; width: 26px; height: 26px; }
     VerticalLayout {
         x: 44px;
@@ -147,7 +147,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Playback", about: "Crossfade • Equalizer", icon: @image-url("icons/volume-2.svg") },
         { name: "Audio quality", about: root.folder-is-path ? "Streaming" : "Wi-Fi • Mobile data", icon: @image-url("icons/audio-lines.svg") },
         { name: "Downloads", about: "Folder • Format • File names", icon: @image-url("icons/circle-arrow-down.svg") },
-        { name: "Appearance", about: "Color • App icon • Font", icon: @image-url("icons/image.svg") },
+        { name: "Appearance", about: "Design • Color • App icon • Font", icon: @image-url("icons/image.svg") },
         { name: "Content and display", about: "Lyrics • Canvas • Podcasts", icon: @image-url("icons/music.svg") },
         { name: "This device", about: root.folder-is-path ? "Window • Links" : "Haptics • Frame rate • Links", icon: root.folder-is-path ? @image-url("icons/monitor.svg") : @image-url("icons/smartphone.svg") },
         { name: "Storage and backup", about: "Cache • Save • Restore", icon: @image-url("icons/history.svg") },
@@ -177,6 +177,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Pause between tracks", part: 4 },
         { name: "Notify when finished", part: 4 },
         { name: "Download on Wi-Fi only", part: 4, where: 1 },
+        { name: "Design", part: 5 },
         { name: "Color", part: 5 },
         { name: "App icon", part: 5 },
         { name: "Font", part: 5 },
@@ -459,6 +460,11 @@ export component SettingsPage inherits Rectangle {
                 if Preferences.part == 5: VerticalLayout {
                     spacing: 32px;
                     Section {
+                        Label { text: "Design"; color: Theme.muted; font-size: 13px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            for name[i] in ["System", "Light", "Dark"]: Pill { text: name; selected: Look.theme == i; clicked => { Look.set-theme(i); } }
+                        }
                         Label { text: "Color"; color: Theme.muted; font-size: 13px; }
                         HorizontalLayout {
                             alignment: space-between;
@@ -474,9 +480,9 @@ export component SettingsPage inherits Rectangle {
                                     width: 30px;
                                     height: 30px;
                                     border-radius: 15px;
-                                    background: shade;
+                                    background: Theme.light ? Look.deep-accents[i] : shade;
                                     opacity: accent.pressed ? 0.6 : 1;
-                                    if Look.accent == i: Icon { source: @image-url("icons/check.svg"); tint: #000000; width: 18px; height: 18px; }
+                                    if Look.accent == i: Icon { source: @image-url("icons/check.svg"); tint: Theme.on-accent; width: 18px; height: 18px; }
                                 }
                             }
                         }
@@ -638,7 +644,7 @@ export component SettingsPage inherits Rectangle {
     Rectangle {
         y: 0;
         height: root.bar;
-        background: root.compact ? #1f1f1f : transparent;
+        background: root.compact ? Theme.grey(#1f1f1f) : transparent;
         TouchArea { }
         HorizontalLayout {
             y: root.inset-top;

@@ -121,6 +121,10 @@ fn choices() -> (Vec<String>, usize) {
     })
 }
 
+/// The designs as the settings have them, in the order they are offered.
+const THEMES: [&str; 3] = ["system", "light", ""];
+const DARK: usize = 2;
+
 pub fn show(app: &App, settings: &Settings) {
     let look = app.global::<Look>();
     let (names, own_from) = choices();
@@ -139,6 +143,8 @@ pub fn show(app: &App, settings: &Settings) {
         .position(|accent| name_of(accent) == settings.accent);
     let accent = accent.unwrap_or(0);
     look.set_accent(accent as i32);
+    let theme = THEMES.iter().position(|name| *name == settings.theme);
+    look.set_theme(theme.unwrap_or(DARK) as i32);
     let icon = look
         .get_icon_names()
         .iter()
@@ -215,6 +221,10 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     on!(look.on_set_accent, controller, |c, app, i| {
         let accent = app.global::<Look>().get_accents().row_data(i as usize);
         c.change_settings(|s| s.accent = accent.map(name_of).unwrap_or_default())
+    });
+    on!(look.on_set_theme, controller, |c, app, i| {
+        let theme = THEMES.get(i as usize).copied().unwrap_or_default();
+        c.change_settings(|s| s.theme = theme.into())
     });
     on!(look.on_set_icon, controller, |c, app, i| {
         let icon = app.global::<Look>().get_icon_names().row_data(i as usize);
@@ -333,6 +343,41 @@ fn rank(name: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn luminance(hex: &str) -> f32 {
+        let channel = |at: usize| {
+            let value = f32::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap()) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+    }
+
+    #[test]
+    fn colors_of_the_light_design_can_be_read() {
+        let theme = include_str!("../ui/theme.slint");
+        let of_light = |name: &str| {
+            let start = format!("out property <color> {name}: root.light ? #");
+            let at = theme.find(&start).expect(name) + start.len() - 1;
+            &theme[at..at + 7]
+        };
+        let look = include_str!("../ui/look.slint");
+        let (_, accents) = look.split_once("deep-accents: [").unwrap();
+        let accents = accents.split_once(']').unwrap().0.split(", ");
+        let mut inks: Vec<&str> = accents.collect();
+        assert_eq!(inks.len(), 9);
+        inks.extend(["text", "muted", "error", "danger"].map(of_light));
+        // The darkest grounds: cards, what a mouse is over and raised chips.
+        for ground in ["#ffffff", "#f2f2f2", "#e8e8e8", "#e0e0e0"] {
+            for ink in &inks {
+                let contrast = (luminance(ground) + 0.05) / (luminance(ink) + 0.05);
+                assert!(contrast >= 4.5, "{ink} on {ground}: {contrast:.2}");
+            }
+        }
+    }
 
     #[test]
     fn writes_colors_like_the_settings() {

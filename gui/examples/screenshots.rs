@@ -151,32 +151,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             receiver
         };
         let sizes = [("desktop", 1280.0, 800.0), ("phone", 390.0, 800.0)];
-        for (name, width, height) in sizes {
-            type Show = fn(&App);
-            let pages: [(&str, Show); 4] = [
-                ("home", |app| app.invoke_show_home()),
-                ("album", |app| app.invoke_show_collection()),
-                ("library", |app| app.invoke_show_library()),
-                ("settings", |app| app.invoke_show_settings()),
-            ];
-            for (title, show) in pages {
-                // Tall enough for the whole page.
-                let height = if title == "settings" { 1200.0 } else { height };
-                app.window()
-                    .set_size(slint::LogicalSize::new(width, height));
-                show(&app);
-                let _ = pause().await;
-                let shot = app.window().take_snapshot().expect("no snapshot");
-                let path = dir.join(format!("{name}-{title}.png"));
-                image::save_buffer(
-                    &path,
-                    shot.as_bytes(),
-                    shot.width(),
-                    shot.height(),
-                    image::ColorType::Rgba8,
-                )
-                .expect("cannot write the screenshot");
-                println!("{}", path.display());
+        for (theme, design) in [(2, ""), (1, "-light")] {
+            app.global::<spotiplayer_app::Look>().set_theme(theme);
+            for (name, width, height) in sizes {
+                type Show = fn(&App);
+                let pages: [(&str, Show); 4] = [
+                    ("home", |app| app.invoke_show_home()),
+                    ("album", |app| app.invoke_show_collection()),
+                    ("library", |app| app.invoke_show_library()),
+                    ("settings", |app| app.invoke_show_settings()),
+                ];
+                for (title, show) in pages {
+                    // Tall enough for the whole page.
+                    let height = if title == "settings" { 1200.0 } else { height };
+                    app.window()
+                        .set_size(slint::LogicalSize::new(width, height));
+                    show(&app);
+                    let _ = pause().await;
+                    let shot = app.window().take_snapshot().expect("no snapshot");
+                    let path = dir.join(format!("{name}-{title}{design}.png"));
+                    image::save_buffer(
+                        &path,
+                        shot.as_bytes(),
+                        shot.width(),
+                        shot.height(),
+                        image::ColorType::Rgba8,
+                    )
+                    .expect("cannot write the screenshot");
+                    println!("{}", path.display());
+                }
             }
         }
         let _ = slint::quit_event_loop();
