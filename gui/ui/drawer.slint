@@ -4,8 +4,10 @@ import { Client, YouTube } from "client.slint";
 import { Desk } from "desk.slint";
 import { Frame } from "frame.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
-import { FriendRow, People } from "people.slint";
+import { Notes } from "notes.slint";
+import { FriendRow } from "people.slint";
 import { Sheet } from "sheet.slint";
+import { Social } from "social.slint";
 import { Floating, Icon, Label, Pill, Theme } from "theme.slint";
 
 export component DrawerRow inherits Rectangle {
@@ -51,7 +53,7 @@ export component Drawer inherits Rectangle {
         enabled: !Theme.wide;
         // Friends are pushed sideways.
         property <length> in-list: self.pressed-position.y - moving.y - moving.content-y;
-        handle-swipe-left: People.friends.length == 0 || self.in-list < rows.friends-y || self.in-list > rows.friends-y + 124px;
+        handle-swipe-left: !Notes.on || self.in-list < rows.friends-y || self.in-list > rows.friends-y + 160px;
         // Does not move itself, as it measures from its own corner.
         property <length> pulled: self.swiping ? min(0px, self.current-position.x - self.pressed-position.x) : 0px;
         animate pulled { duration: self.swiping ? 0ms : 200ms; easing: ease-out; }
@@ -73,7 +75,7 @@ export component Drawer inherits Rectangle {
                 content-width: self.width;
                 content-height: max(self.height, rows.preferred-height);
                 rows := VerticalLayout {
-                    property <length> friends-y: self.preferred-height - self.padding-bottom - 124px;
+                    property <length> friends-y: self.preferred-height - self.padding-bottom - 160px;
                     padding-top: Theme.wide ? 0px : root.inset-top + 12px;
                     padding-bottom: Theme.wide ? 8px : 24px;
                     alignment: start;
@@ -104,6 +106,7 @@ export component Drawer inherits Rectangle {
                     Rectangle { height: 8px; }
                     if Client.signed-in || YouTube.alone: DrawerRow { enabled: Client.signed-in; icon: @image-url("icons/user.svg"); text: "Your profile"; clicked => { Client.drawer = false; Client.open-page(""); } }
                     if Client.signed-in || YouTube.alone: DrawerRow { enabled: Client.signed-in; icon: @image-url("icons/people.svg"); text: "Friends"; clicked => { Client.drawer = false; Client.open-page("app:friends"); } }
+                    if Notes.on: DrawerRow { icon: @image-url("icons/message-circle.svg"); text: Social.unread > 0 ? "Messages (" + Social.unread + ")" : "Messages"; on: Social.unread > 0; clicked => { Client.drawer = false; Social.show(); } }
                     DrawerRow { icon: @image-url("icons/history.svg"); text: "Recently played"; clicked => { Client.drawer = false; root.recent(); } }
                     DrawerRow { icon: @image-url("icons/audio-lines.svg"); text: "Your listening"; clicked => { Client.drawer = false; root.listening(); } }
                     DrawerRow { icon: @image-url("icons/disc-3.svg"); text: "DJ desk"; clicked => { Client.drawer = false; Desk.show(); } }
@@ -112,7 +115,7 @@ export component Drawer inherits Rectangle {
                     DrawerRow { icon: @image-url("icons/refresh-cw.svg"); text: root.checking || Client.syncing ? "Checking…" : "Check for new tracks"; clicked => { Client.drawer = false; root.check-new(); } }
                     DrawerRow { icon: @image-url("icons/settings.svg"); text: "Settings"; clicked => { Client.drawer = false; root.settings(); } }
                     if Frame.stays: DrawerRow { icon: @image-url("icons/log-out.svg"); text: "Quit"; clicked => { Frame.quit(); } }
-                    if People.friends.length > 0: FriendRow { }
+                    if Notes.on: FriendRow { }
                 }
             }
         }

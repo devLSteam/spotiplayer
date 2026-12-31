@@ -1,4 +1,15 @@
-A desk for DJs, and phone and computer work for each other.
+Notes, chats and a song of the day with your friends.
+
+## New in 2.12.0
+- Notes: a line and a song for 24 hours, above the picture of whoever shares them. Friends can be tagged, and answer with a heart or a line
+- Messages with friends: text, songs, reactions to what they hear, and invites to a Jam. Others can send one request first
+- Comments on a moment show up when the song gets there
+- Song of the day: share yours to see those of your friends
+- This week: who listens how much, and how well your music fits. Only among those who take part
+- The words of spicy lyrics light up when they are sung. LRCLIB knows the times for many songs; for the others they are still estimated
+- Spicy lyrics move smoothly on computers
+- Titles that are too long run through in the player
+- "Debug mode" in the settings under "About": frame rate, memory, and all about the song, lyrics and canvas, to look at and to copy
 
 ## New in 2.11.0
 - A light design, in the settings under "Appearance"

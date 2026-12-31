@@ -18,14 +18,11 @@ export global Look {
     in property <int> own-from;
     in property <bool> lively: true;
     in property <bool> canvas: true;
-    // How fast the app is; empty while hidden.
-    in property <string> stats;
     // Pictures per second the display can show, the first is for the system to
     // decide. Empty if there is no choice.
     in property <[int]> rates;
     in property <int> rate;
     callback set-rate(int);
-    callback toggle-stats();
     callback set-accent(int);
     callback set-icon(int);
     callback set-font(int);

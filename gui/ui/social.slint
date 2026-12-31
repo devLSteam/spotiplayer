@@ -1,0 +1,638 @@
+// What friends do with each other: chats, a song of the day and who listens
+// how much. Set from Rust.
+
+import { Face, Wide } from "jam.slint";
+import { Feel, Haptics, PullDown } from "look.slint";
+import { Client } from "client.slint";
+import { Notes, Quiet, SongRow } from "notes.slint";
+import { Friend, People } from "people.slint";
+import { Field, Icon, Label, Pill, RoundButton, SideScroll, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+export enum SocialPage { chats, today, week, pick, chat, more }
+
+export struct Letter {
+    mine: bool,
+    text: string,
+    // Below it, if it is the last one for a while.
+    time: string,
+    // The song it is about, and what is said about that.
+    song: string,
+    about: string,
+    // An emoji alone, or an invite to a Jam.
+    big: bool,
+    jam: bool,
+}
+
+export global Social {
+    in-out property <bool> open;
+    in-out property <SocialPage> page;
+    in property <bool> busy;
+    in property <string> problem;
+    in property <int> unread;
+
+    // With the last message as the subtitle; `busy` if there is something new.
+    in property <[Entry]> chats;
+
+    // Whoever writes with the user right now. One or none.
+    in property <[Entry]> person;
+    in property <string> state;
+    in property <[Letter]> letters;
+    // Their covers, in the same order.
+    in property <[Entry]> covers;
+    // Counts up as the end should be seen.
+    in property <int> newest;
+    in property <bool> earlier;
+    // Somebody asks to write, and has to be accepted.
+    in property <bool> request;
+    // The user asked, and may not write before the answer.
+    in property <bool> waiting;
+    in-out property <string> text;
+    // One or none.
+    in property <[Entry]> attached;
+    // The place in it, and whether this is about it.
+    in property <string> moment;
+    in property <bool> at-moment;
+    in property <bool> can-attach;
+    // What the other one hears.
+    in property <string> hears;
+    in property <[string]> reactions;
+
+    // To choose from.
+    in property <[Entry]> friends;
+    in property <[Entry]> blocked;
+
+    in property <[Entry]> day-song;
+    in property <string> day-state;
+    // Who it is from is the title of the same row in `day-people`.
+    in property <[Entry]> day-songs;
+    in property <[Entry]> day-people;
+
+    in property <bool> compares;
+    // With the minutes as the subtitle.
+    in property <[Entry]> ranking;
+    in property <[string]> matches;
+
+    callback show();
+    callback back();
+    callback turn(SocialPage);
+    callback write-to(Entry);
+    callback unblock(Entry);
+    callback load-earlier();
+    callback send();
+    callback attach();
+    callback detach();
+    callback toggle-moment();
+    callback react(string);
+    callback invite();
+    callback tap(int);
+    callback remove(int);
+    callback accept();
+    callback visit();
+    callback delete-chat();
+    callback block();
+    callback report();
+    callback share-day();
+    callback play-day(int);
+    callback toggle-compare();
+}
+
+// Opens the messages, with the number of chats with something new.
+export component InboxButton inherits Rectangle {
+    width: 48px;
+    height: 48px;
+    RoundButton {
+        icon: @image-url("icons/send.svg");
+        icon-size: 24px;
+        tint: Theme.text;
+        label: Social.unread > 0 ? "Messages, " + Social.unread + " new" : "Messages";
+        clicked => { Social.show(); }
+    }
+    if Social.unread > 0: Rectangle {
+        x: 26px;
+        y: 4px;
+        width: max(18px, count.preferred-width + 10px);
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.accent;
+        count := Label { text: Social.unread; color: Theme.on-accent; font-size: 11px; font-weight: 700; horizontal-alignment: center; }
+    }
+}
+
+component PersonRow inherits Rectangle {
+    in property <Entry> data;
+    in property <string> below: root.data.subtitle;
+    in property <string> number;
+    // At the end, such as how well two match.
+    in property <string> badge;
+    callback clicked();
+    height: 72px;
+    accessible-role: button;
+    accessible-label: root.data.title + ", " + root.below + (root.badge == "" ? "" : ", match " + root.badge);
+    accessible-action-default => { root.clicked(); }
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        if root.number != "": Label { width: 20px; text: root.number; font-size: 16px; font-weight: 700; color: Theme.muted; horizontal-alignment: center; }
+        VerticalLayout { alignment: center; Face { size: 56px; source: root.data.cover; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: root.data.title; font-size: 16px; font-weight: root.data.busy ? 700 : 400; }
+            if root.below != "": Label { text: root.below; font-size: 13px; color: root.data.busy ? Theme.text : Theme.muted; }
+        }
+        if root.badge != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: match.preferred-width + 20px;
+                height: 28px;
+                border-radius: 14px;
+                background: Theme.accent.with-alpha(0.16);
+                match := Label { text: root.badge; color: Theme.accent; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+            }
+        }
+        if root.data.busy: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; } }
+    }
+}
+
+component Nothing inherits VerticalLayout {
+    in property <string> text;
+    padding: 16px;
+    Text { text: root.text; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+}
+
+component Scrolled inherits Rectangle {
+    out property <length> content-y: moving.content-y;
+    vertical-stretch: 1;
+    clip: true;
+    moving := Flickable {
+        width: 100%;
+        height: 100%;
+        interactive: self.content-height > self.height;
+        content-width: self.width;
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            width: parent.width;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// Notes, like stories above the chats.
+component Stories inherits Rectangle {
+    height: 168px;
+    SideScroll {
+        x: 0;
+        y: 8px;
+        width: 100%;
+        height: 156px;
+        step: 88px;
+        content-width: (People.friends.length + 1) * 88px + 16px;
+        arrow-y: 72px;
+        Friend {
+            x: 8px;
+            name: "Your note";
+            picture: Client.picture;
+            note: Notes.own.text + Notes.own.song != "" ? Notes.own : { text: "Note…" };
+            clicked => { Haptics.play(Feel.tick); Social.open = false; Notes.show-own(); }
+        }
+        for friend[i] in People.friends: Friend {
+            x: 8px + (i + 1) * 88px;
+            name: friend.title;
+            song: friend.subtitle;
+            now: friend.busy;
+            known: true;
+            picture: friend.cover;
+            cover: People.songs[i].cover;
+            note: People.bubbles[i];
+            clicked => { Haptics.play(Feel.tick); Social.write-to(friend); }
+        }
+    }
+}
+
+component Chats inherits Scrolled {
+    Stories { }
+    if Social.chats.length == 0: Nothing { text: "No messages yet"; }
+    for chat in Social.chats: PersonRow { data: chat; clicked => { Social.write-to(chat); } }
+}
+
+component Pick inherits Scrolled {
+    if Social.friends.length == 0: Nothing { text: "You follow nobody at Spotify yet"; }
+    for friend in Social.friends: PersonRow { data: friend; clicked => { Social.write-to(friend); } }
+    if Social.blocked.length > 0: HorizontalLayout {
+        padding: 16px;
+        padding-bottom: 4px;
+        Label { height: 20px; text: "Blocked"; font-size: 13px; font-weight: 700; color: Theme.muted; }
+    }
+    for person in Social.blocked: HorizontalLayout {
+        height: 64px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Face { size: 48px; source: person.cover; } }
+        Label { text: person.title; font-size: 16px; horizontal-stretch: 1; preferred-width: 0px; }
+        VerticalLayout { alignment: center; Pill { text: "Unblock"; enabled: !Social.busy; clicked => { Social.unblock(person); } } }
+    }
+}
+
+// A song somebody shared, with its cover over the whole width.
+component Post inherits VerticalLayout {
+    in property <Entry> song;
+    in property <Entry> person;
+    callback play();
+    callback write();
+    padding-bottom: 20px;
+    HorizontalLayout {
+        height: 52px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Face { size: 32px; source: root.person.cover; } }
+        Label { text: root.person.title; font-size: 14px; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Rectangle {
+            height: self.width;
+            border-radius: 12px;
+            clip: true;
+            background: Theme.grey(#333333);
+            accessible-role: button;
+            accessible-label: "Play " + root.song.title;
+            accessible-action-default => { root.play(); }
+            if root.song.cover.width == 0: Icon { source: @image-url("icons/music.svg"); width: 56px; height: 56px; }
+            if root.song.cover.width > 0: Image { source: root.song.cover; width: 100%; height: 100%; image-fit: ImageFit.cover; }
+            TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.play); root.play(); } }
+        }
+    }
+    HorizontalLayout {
+        height: 60px;
+        padding-left: 16px;
+        padding-right: 8px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: root.song.title; font-size: 16px; font-weight: 700; }
+            Label { text: root.song.subtitle; font-size: 13px; color: Theme.muted; }
+        }
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/message-circle.svg"); icon-size: 24px; tint: Theme.text; label: "Write to " + root.person.title; clicked => { root.write(); } } }
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/play.svg"); icon-size: 24px; tint: Theme.text; label: "Play"; clicked => { root.play(); } } }
+    }
+}
+
+component Today inherits Scrolled {
+    VerticalLayout {
+        padding: 16px;
+        padding-bottom: 8px;
+        spacing: 12px;
+        for song in Social.day-song: SongRow {
+            song: song;
+            note: "Your song";
+            icon: Social.can-attach ? @image-url("icons/refresh-cw.svg") : @image-url("icons/play.svg");
+            label: Social.can-attach ? "Change to what is playing" : "Play";
+            clicked => { if (!Social.can-attach) { Social.play-day(-1); } else if (!Social.busy) { Social.share-day(); } }
+        }
+        if Social.can-attach && Social.day-song.length == 0: Wide { busy: Social.busy; green: true; text: "Share what is playing"; icon: @image-url("icons/plus.svg"); clicked => { Social.share-day(); } }
+        if Social.day-state != "": Text { text: Social.day-state; color: Theme.muted; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+    }
+    for song[i] in Social.day-songs: Post {
+        song: song;
+        person: Social.day-people[i];
+        play => { Social.play-day(i); }
+        write => { Social.write-to(Social.day-people[i]); }
+    }
+}
+
+component Week inherits Scrolled {
+    if !Social.compares: VerticalLayout {
+        padding: 16px;
+        spacing: 16px;
+        Text { text: "Friends who take part see your minutes and favourite artists, and you see theirs."; color: Theme.muted; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+        Wide { busy: Social.busy; green: true; text: "Take part"; icon: @image-url("icons/people.svg"); clicked => { Social.toggle-compare(); } }
+    }
+    if Social.compares: VerticalLayout {
+        for person[i] in Social.ranking: PersonRow {
+            data: person;
+            number: i + 1;
+            badge: Social.matches[i];
+            clicked => { if (Social.matches[i] != "") { Social.write-to(person); } }
+        }
+        if Social.ranking.length < 2: Nothing { text: "No friend takes part yet"; }
+        Quiet { text: "Stop taking part"; clicked => { Social.toggle-compare(); } }
+    }
+}
+
+component LetterRow inherits VerticalLayout {
+    in property <Letter> letter;
+    in property <image> cover;
+    in property <length> room;
+    callback tapped();
+    callback held();
+    property <length> most: root.room * 0.78;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-bottom: root.letter.time == "" ? 3px : 10px;
+    spacing: 3px;
+    HorizontalLayout {
+        alignment: root.letter.mine ? end : start;
+        Rectangle {
+            width: root.letter.song != "" || root.letter.jam ? min(root.most, 260px) : min(root.most, words.preferred-width + (root.letter.big ? 0px : 24px));
+            height: inside.preferred-height;
+            border-radius: 20px;
+            background: root.letter.big && root.letter.song == "" ? transparent : root.letter.mine ? Theme.accent : Theme.grey(#3e3e3e);
+            property <color> ink: root.letter.mine ? Theme.on-accent : Theme.text;
+            accessible-role: button;
+            accessible-label: root.letter.song + " " + root.letter.text;
+            accessible-action-default => { root.tapped(); }
+            // Only to measure.
+            words := Text { visible: false; text: root.letter.text; font-size: 15px; }
+            touch := TouchArea {
+                mouse-cursor: root.letter.song != "" || root.letter.jam ? pointer : default;
+                clicked => { if (!hold.done) { root.tapped(); } }
+                pointer-event(event) => { if (event.kind == PointerEventKind.down) { hold.done = false; } }
+            }
+            hold := Timer {
+                property <bool> done;
+                interval: 500ms;
+                running: touch.pressed && !self.done && root.letter.mine;
+                triggered => { self.done = true; Haptics.play(Feel.on); root.held(); }
+            }
+            inside := VerticalLayout {
+                width: 100%;
+                if root.letter.song != "": HorizontalLayout {
+                    padding: 8px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 6px;
+                        clip: true;
+                        background: #00000033;
+                        if root.cover.width > 0: Image { source: root.cover; width: 100%; height: 100%; image-fit: ImageFit.cover; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        Label { text: root.letter.song; font-size: 14px; font-weight: 700; color: ink; }
+                        Label { text: root.letter.about; font-size: 12px; color: ink.with-alpha(0.75); }
+                    }
+                    if root.letter.big: Text { text: root.letter.text; font-size: 26px; vertical-alignment: center; }
+                }
+                if root.letter.jam: HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    Icon { source: @image-url("icons/people.svg"); tint: ink; width: 20px; height: 20px; }
+                    Label { text: root.letter.mine ? "Invited to your Jam" : "Join my Jam"; color: ink; font-size: 15px; font-weight: 700; horizontal-stretch: 1; }
+                }
+                if root.letter.text != "" && !root.letter.jam && !root.letter.big: HorizontalLayout {
+                    padding: 12px;
+                    padding-top: root.letter.song != "" ? 0px : 8px;
+                    padding-bottom: 8px;
+                    Text { text: root.letter.text; color: ink; font-size: 15px; wrap: word-wrap; }
+                }
+            }
+        }
+    }
+    if root.letter.time != "": Label { height: 16px; text: root.letter.time; font-size: 11px; color: Theme.muted; horizontal-alignment: root.letter.mine ? right : left; }
+}
+
+component Chat inherits VerticalLayout {
+    out property <length> content-y: moving.content-y;
+    property <int> newest: Social.newest;
+    changed newest => { moving.at-end = true; moving.to-end(); }
+    if Social.hears != "" && !Social.waiting && !Social.request: VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            height: 20px;
+            spacing: 6px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/audio-lines.svg"); tint: Theme.accent; width: 14px; height: 14px; } }
+            Label { text: Social.hears; font-size: 13px; color: Theme.accent; horizontal-stretch: 1; preferred-width: 0px; }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            for emoji in Social.reactions: TouchArea {
+                width: 48px;
+                height: 44px;
+                enabled: !Social.busy;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: emoji;
+                accessible-action-default => { Social.react(emoji); }
+                clicked => { Haptics.play(Feel.like); Social.react(emoji); }
+                Rectangle {
+                    border-radius: 22px;
+                    background: Theme.text.with-alpha(parent.pressed ? 0.16 : 0);
+                    Text { text: emoji; font-size: 26px; }
+                }
+            }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        clip: true;
+        moving := Flickable {
+            property <bool> at-end: true;
+            property <length> all: rows.preferred-height;
+            public function to-end() { self.content-y = min(0px, self.height - self.all); }
+            changed all => { if (self.at-end) { self.to-end(); } }
+            changed height => { if (self.at-end) { self.to-end(); } }
+            flicked => { self.at-end = self.content-y <= self.height - self.all + 24px; }
+            init => { self.to-end(); }
+            width: 100%;
+            height: 100%;
+            interactive: self.content-height > self.height;
+            content-width: self.width;
+            content-height: max(self.height, self.all);
+            rows := VerticalLayout {
+                width: parent.width;
+                alignment: end;
+                if Social.earlier: Quiet { text: "Show earlier messages"; clicked => { moving.at-end = false; Social.load-earlier(); } }
+                for letter[i] in Social.letters: LetterRow {
+                    room: root.width;
+                    letter: letter;
+                    cover: Social.covers[i].cover;
+                    tapped => { Social.tap(i); }
+                    held => { Social.remove(i); }
+                }
+            }
+        }
+    }
+    if Social.request: VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        Text { text: "They see that you read this once you accept."; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Pill { text: "Accept"; primary: true; enabled: !Social.busy; clicked => { Social.accept(); } }
+            Pill { text: "Delete"; enabled: !Social.busy; clicked => { Social.delete-chat(); } }
+            Pill { text: "Block"; enabled: !Social.busy; clicked => { Social.block(); } }
+        }
+    }
+    if Social.waiting: Nothing { text: "Request sent"; }
+    if !Social.request && !Social.waiting: VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-bottom: 8px;
+        spacing: 8px;
+        for song in Social.attached: SongRow { song: song; icon: @image-url("icons/x.svg"); label: "Leave out"; clicked => { Social.detach(); } }
+        if Social.attached.length > 0 && Social.moment != "": HorizontalLayout {
+            alignment: start;
+            Pill { text: "Shows up at " + Social.moment; selected: Social.at-moment; clicked => { Social.toggle-moment(); } }
+        }
+        HorizontalLayout {
+            RoundButton { enabled: Social.can-attach; icon: @image-url("icons/music.svg"); label: "Add what is playing"; clicked => { Social.attach(); } }
+            Rectangle {
+                horizontal-stretch: 1;
+                Field {
+                    border-radius: 24px;
+                    room: 52px;
+                    text <=> Social.text;
+                    placeholder: Social.at-moment ? "Comment on this moment" : "Message";
+                    accepted => { if (!Social.busy) { Social.send(); } }
+                }
+                if Social.text != "" || (Social.attached.length > 0 && !Social.at-moment): RoundButton { x: parent.width - 48px; enabled: !Social.busy; icon: @image-url("icons/send.svg"); tint: Theme.accent; label: "Send"; clicked => { Social.send(); } }
+            }
+        }
+    }
+}
+
+component Tab inherits TouchArea {
+    in property <image> icon;
+    in property <string> label;
+    in property <SocialPage> page;
+    property <bool> on: Social.page == root.page;
+    horizontal-stretch: 1;
+    height: 48px;
+    mouse-cursor: pointer;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.on;
+    accessible-action-default => { Social.turn(root.page); }
+    clicked => { Haptics.play(Feel.tick); Social.turn(root.page); }
+    Icon { source: root.icon; tint: root.on || root.has-hover ? Theme.text : Theme.muted; width: 24px; height: 24px; }
+    Rectangle { y: parent.height - 2px; height: 2px; background: root.on ? Theme.text : Theme.divider; }
+}
+
+component MoreRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    // Asks once more first.
+    in property <string> sure;
+    property <bool> asked;
+    callback clicked();
+    height: 52px;
+    accessible-role: button;
+    accessible-label: label.text;
+    accessible-action-default => { touch.clicked(); }
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 16px;
+        spacing: 16px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.asked ? Theme.danger : Theme.text; width: 22px; height: 22px; } }
+        label := Label { text: root.asked ? root.sure : root.text; color: root.asked ? Theme.danger : Theme.text; font-size: 16px; horizontal-stretch: 1; }
+    }
+    touch := TouchArea {
+        enabled: !Social.busy;
+        mouse-cursor: pointer;
+        clicked => {
+            Haptics.play(Feel.tick);
+            if (root.sure != "" && !root.asked) { root.asked = true; } else { root.clicked(); }
+        }
+    }
+}
+
+component More inherits VerticalLayout {
+    alignment: start;
+    MoreRow { icon: @image-url("icons/user.svg"); text: "Go to profile"; clicked => { Social.visit(); } }
+    if !Social.waiting: MoreRow { icon: @image-url("icons/trash-2.svg"); text: "Delete chat"; sure: "Delete it for both of you?"; clicked => { Social.delete-chat(); } }
+    MoreRow { icon: @image-url("icons/ban.svg"); text: "Block"; sure: "Block them?"; clicked => { Social.block(); } }
+    MoreRow { icon: @image-url("icons/triangle-alert.svg"); text: "Report and block"; sure: "Send their last messages to the developers?"; clicked => { Social.report(); } }
+}
+
+// From the bottom on phones, in the middle elsewhere.
+export component SocialSheet inherits Rectangle {
+    in property <bool> phone;
+    in property <float> shown;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    property <bool> at-home: Social.page == SocialPage.chats || Social.page == SocialPage.today || Social.page == SocialPage.week;
+    background: #000000.with-alpha(0.65 * root.shown);
+    TouchArea { enabled: Social.open; clicked => { Haptics.play(Feel.drop); Social.open = false; } }
+    pull := PullDown {
+        enabled: root.phone && Social.open;
+        // Lists have their own way to go.
+        ready: false;
+        head: root.inset-top + 96px;
+        closed => { Social.open = false; }
+        body := Rectangle {
+            width: root.phone ? parent.width : 440px;
+            height: root.phone ? root.height - root.inset-top - 24px : min(680px, root.height - 48px);
+            x: (parent.width - self.width) / 2;
+            y: root.phone ? parent.height - self.height * root.shown + pull.pulled
+                : (parent.height - self.height) / 2 + (1 - root.shown) * 16px;
+            opacity: root.phone ? 1 : root.shown;
+            Rectangle { y: 0; height: parent.height + (root.phone ? 16px : 0px); border-radius: 16px; background: Theme.card; }
+            TouchArea { }
+            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            VerticalLayout {
+                padding-top: root.phone ? 16px : 8px;
+                padding-bottom: root.phone ? root.inset-bottom : 0px;
+                HorizontalLayout {
+                    height: 56px;
+                    padding-left: root.at-home ? 16px : 4px;
+                    padding-right: 4px;
+                    spacing: 8px;
+                    if !root.at-home: VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/arrow-left.svg"); tint: Theme.text; label: "Back"; clicked => { Social.back(); } } }
+                    if root.at-home || Social.page == SocialPage.pick: Label { text: Social.page == SocialPage.pick ? "Send to" : Social.page == SocialPage.today ? "Song of the day" : Social.page == SocialPage.week ? "This week" : "Messages"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                    if !root.at-home && Social.page != SocialPage.pick: HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        for person in Social.person: VerticalLayout { alignment: center; Face { size: 36px; source: person.cover; } }
+                        for person in Social.person: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            Label { text: person.title; font-size: 16px; font-weight: 700; }
+                            if Social.state != "": Label { text: Social.state; font-size: 12px; color: Theme.muted; }
+                        }
+                    }
+                    if root.at-home: VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/pencil.svg"); tint: Theme.text; label: "New message"; clicked => { Social.turn(SocialPage.pick); } } }
+                    if Social.page == SocialPage.chat && !Social.request && !Social.waiting: VerticalLayout { alignment: center; RoundButton { enabled: !Social.busy; icon: @image-url("icons/people.svg"); label: "Listen together"; clicked => { Social.invite(); } } }
+                    if Social.page == SocialPage.chat: VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); label: "More"; clicked => { Social.turn(SocialPage.more); } } }
+                }
+                if root.at-home: HorizontalLayout {
+                    Tab { icon: @image-url("icons/message-circle.svg"); label: "Chats"; page: SocialPage.chats; }
+                    Tab { icon: @image-url("icons/disc-3.svg"); label: "Song of the day"; page: SocialPage.today; }
+                    Tab { icon: @image-url("icons/people.svg"); label: "This week"; page: SocialPage.week; }
+                }
+                if Social.problem != "": HorizontalLayout {
+                    padding: 16px;
+                    padding-top: 0px;
+                    Text { text: Social.problem; color: Theme.error; font-size: 13px; wrap: word-wrap; }
+                }
+                if Social.page == SocialPage.chats: Chats { }
+                if Social.page == SocialPage.today: Today { }
+                if Social.page == SocialPage.week: Week { }
+                if Social.page == SocialPage.pick: Pick { }
+                if Social.page == SocialPage.chat: Chat { vertical-stretch: 1; }
+                if Social.page == SocialPage.more: More { vertical-stretch: 1; }
+            }
+        }
+    }
+}

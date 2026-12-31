@@ -50,6 +50,15 @@ pub fn artist_menu(app: &App) {
     for_anything(app, artist);
 }
 
+/// Somebody, not at a place of the pages.
+pub fn person_menu(app: &App, person: Entry) {
+    let sheet = app.global::<Sheet>();
+    sheet.set_cover(Default::default());
+    sheet.set_title(person.title.as_str().into());
+    sheet.set_subtitle(Kind::Profile.name().into());
+    for_anything(app, person);
+}
+
 pub fn for_anything(app: &App, entry: Entry) {
     let icons = app.global::<Icons>();
     let mut menu = Menu(Vec::new());
@@ -66,6 +75,9 @@ pub fn for_anything(app: &App, entry: Entry) {
                 let text = format!("Go to {}", activity.context_name);
                 menu.add("friend-list", icons.get_list(), &text);
             }
+        }
+        if notes::friends().is_some() {
+            menu.add("message", icons.get_message(), "Message");
         }
         menu.add("profile", icons.get_artist(), "Go to profile");
         menu.add("share", icons.get_share(), "Share");
@@ -130,6 +142,7 @@ pub fn for_entry(c: &Rc<Controller>, app: &App, entry: &Entry, action: &str) {
                 pages::open_uri(c, app, &activity.context, &activity.context_name);
             }
         }
+        "message" => social::open_chat(c, app, &entry.uri),
         "profile" => pages::open_uri(c, app, &entry.uri, &entry.title),
         "save" | "unsave" => account::set_saved(c, app, entry, action == "save"),
         "delete" => delete_playlist_menu(app, entry.clone(), None),

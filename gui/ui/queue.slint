@@ -3,7 +3,7 @@
 import { Feel, Haptics, ScrollFeel } from "look.slint";
 import { OverlayHeader } from "lyrics.slint";
 import { PlayButton, Playback } from "playback.slint";
-import { Cover, Icon, Label, RoundButton, Theme } from "theme.slint";
+import { Cover, Icon, Label, RoundButton, Theme, Ticker } from "theme.slint";
 import { Entry } from "types.slint";
 
 component QueueRow inherits Rectangle {
@@ -62,7 +62,7 @@ export component NowRow inherits Rectangle {
             spacing: 2px;
             horizontal-stretch: 1;
             preferred-width: 0px;
-            Label { text: Playback.title; font-size: 16px; color: Theme.accent; }
+            Ticker { text: Playback.title; font-size: 16px; tint: Theme.accent; }
             Label { text: Playback.artist; font-size: 13px; color: Theme.muted; }
         }
         if root.pausing: VerticalLayout { alignment: center; PlayButton { size: 36px; } }

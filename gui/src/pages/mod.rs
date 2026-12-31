@@ -410,6 +410,12 @@ fn enqueue(c: &Rc<Controller>, app: &App, uri: &str) {
     });
 }
 
+/// Plays a song from this place.
+pub fn play_address_from(c: &Rc<Controller>, app: &App, uri: &str, title: &str, start_ms: u32) {
+    let id = visit(c, app, uri, title);
+    library::when_ready(app, id, move |_| playback::play_from(id, start_ms));
+}
+
 /// Plays the list with this address from its start.
 pub fn play_address(c: &Rc<Controller>, app: &App, uri: &str, title: &str) {
     let id = visit(c, app, uri, title);

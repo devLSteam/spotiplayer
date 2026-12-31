@@ -1,0 +1,322 @@
+// Notes: a line and a song that friends see for a day. Set from Rust.
+
+import { Face, Wide } from "jam.slint";
+import { Feel, Haptics, PullDown } from "look.slint";
+import { Cover, Field, Icon, Label, Pill, RoundButton, SideScroll, Slider, Theme } from "theme.slint";
+import { Entry } from "types.slint";
+
+export enum NotePage { connect, write, own, friend }
+
+// What is above the picture of somebody. Empty without a note.
+export struct Bubble {
+    text: string,
+    song: string,
+    // The user is mentioned in it.
+    tagged: bool,
+}
+
+export global Notes {
+    // Spotify is there, which knows the friends.
+    in property <bool> on;
+    // Somebody is signed in to spotiplayer.
+    in property <bool> account;
+    in-out property <bool> open;
+    in property <NotePage> page;
+    in property <bool> busy;
+    // For the browser.
+    in property <bool> waiting;
+    in property <string> problem;
+
+    // The own one, and what is below it.
+    in property <Bubble> own;
+    in property <string> own-state;
+
+    // The one that is open.
+    in property <string> name;
+    in property <string> time;
+    in property <string> text;
+    in property <string> tags;
+    in property <string> start;
+    // One or none.
+    in property <[Entry]> person;
+    in property <[Entry]> song;
+    in property <bool> heart;
+    in-out property <string> answer;
+    // The answer is as the server has it.
+    in property <bool> answered;
+    // To the own one, `saved` with a heart.
+    in property <[Entry]> answers;
+
+    // The one that is written. Friends who are mentioned are `saved`.
+    in-out property <string> draft;
+    in property <[Entry]> draft-song;
+    in property <float> draft-start;
+    // Something plays that could be added.
+    in property <string> playing;
+    in property <[Entry]> friends;
+
+    // How many letters the server counts.
+    pure callback length(string) -> int;
+    callback show-own();
+    callback write();
+    callback share();
+    callback remove();
+    callback add-playing();
+    callback drop-song();
+    callback set-start(float);
+    callback tag(Entry);
+    callback sign-in();
+    callback connect();
+    callback cancel();
+    callback disconnect();
+    callback toggle-heart();
+    callback send-answer(string);
+    callback play();
+    callback visit();
+}
+
+export component SongRow inherits Rectangle {
+    in property <Entry> song;
+    in property <string> note: root.song.subtitle;
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> primary;
+    callback clicked();
+    height: 64px;
+    border-radius: 8px;
+    background: Theme.text.with-alpha(0.071);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Cover { size: 48px; source: root.song.cover; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: root.song.title; font-size: 16px; }
+            Label { text: root.note; font-size: 13px; color: Theme.muted; }
+        }
+        VerticalLayout {
+            alignment: center;
+            RoundButton { size: 40px; primary: root.primary; icon: root.icon; label: root.label; clicked => { root.clicked(); } }
+        }
+    }
+}
+
+export component Quiet inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 40px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Label { text: root.text; color: Theme.muted; font-size: 13px; font-weight: 700; horizontal-alignment: center; overflow: clip; opacity: touch.pressed ? 0.6 : 1; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+}
+
+component Said inherits VerticalLayout {
+    spacing: 12px;
+    if Notes.text != "": Text { text: Notes.text; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+    if Notes.tags != "": Label { text: Notes.tags; color: Theme.accent; font-size: 13px; font-weight: 700; }
+    for song in Notes.song: SongRow {
+        song: song;
+        note: Notes.start == "" ? song.subtitle : song.subtitle + " • from " + Notes.start;
+        primary: true;
+        icon: @image-url("icons/play.svg");
+        label: "Play";
+        clicked => { Notes.play(); }
+    }
+}
+
+component Connect inherits VerticalLayout {
+    padding: 16px;
+    spacing: 12px;
+    Label { text: "Notes and chats"; font-size: 20px; font-weight: 700; }
+    Text {
+        text: "Notes for a day, chats and songs with friends who follow you back at Spotify.";
+        color: Theme.muted;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    if !Notes.account: Wide { busy: Notes.busy; green: true; text: "Sign in to spotiplayer"; icon: @image-url("icons/log-in.svg"); clicked => { Notes.sign-in(); } }
+    if Notes.account: Wide { busy: Notes.busy; green: true; text: Notes.waiting ? "Waiting for the browser…" : "Confirm it is you at Spotify"; icon: @image-url("icons/check-badge.svg"); clicked => { Notes.connect(); } }
+    if Notes.waiting: Quiet { text: "Cancel"; clicked => { Notes.cancel(); } }
+}
+
+component Write inherits VerticalLayout {
+    property <int> length: Notes.length(Notes.draft);
+    property <bool> ready: root.length <= 60 && (Notes.draft != "" || Notes.draft-song.length > 0);
+    padding: 16px;
+    spacing: 12px;
+    HorizontalLayout {
+        height: 32px;
+        Label { text: "New note"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+        Label { text: root.length + "/60"; font-size: 13px; color: root.length > 60 ? Theme.error : Theme.muted; }
+    }
+    Field { text <=> Notes.draft; placeholder: "Share a thought…"; accepted => { if (root.ready && !Notes.busy) { Notes.share(); } } }
+    for song in Notes.draft-song: SongRow { song: song; icon: @image-url("icons/x.svg"); label: "Leave out"; clicked => { Notes.drop-song(); } }
+    if Notes.draft-song.length > 0: HorizontalLayout {
+        height: 32px;
+        spacing: 12px;
+        Label { text: "Starts at " + Notes.start; font-size: 13px; color: Theme.muted; width: 96px; }
+        VerticalLayout { alignment: center; horizontal-stretch: 1; Slider { label: "Where the song starts"; live: true; value: Notes.draft-start; changed-to(at) => { Notes.set-start(at); } } }
+    }
+    if Notes.draft-song.length == 0 && Notes.playing != "": HorizontalLayout {
+        alignment: start;
+        Pill { max-width: 360px; has-icon: true; icon: @image-url("icons/music.svg"); text: "Add what is playing"; clicked => { Notes.add-playing(); } }
+    }
+    if Notes.friends.length > 0: Label { height: 20px; text: "Mention"; font-size: 13px; font-weight: 700; color: Theme.muted; }
+    if Notes.friends.length > 0: SideScroll {
+        height: 84px;
+        step: 72px;
+        content-width: Notes.friends.length * 72px;
+        arrow-y: 28px;
+        for friend[i] in Notes.friends: TouchArea {
+            x: i * 72px;
+            y: 0;
+            width: 72px;
+            height: 84px;
+            mouse-cursor: pointer;
+            accessible-role: checkbox;
+            accessible-label: friend.title;
+            accessible-checked: friend.saved;
+            accessible-action-default => { Notes.tag(friend); }
+            clicked => { Haptics.play(friend.saved ? Feel.off : Feel.on); Notes.tag(friend); }
+            Rectangle {
+                y: 2px;
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                border-width: friend.saved ? 2px : 0px;
+                border-color: Theme.accent;
+                Face { size: 48px; source: friend.cover; }
+            }
+            Label { x: 2px; y: 62px; width: 68px; height: 18px; text: friend.title; font-size: 12px; color: friend.saved ? Theme.accent : Theme.text; horizontal-alignment: center; }
+        }
+    }
+    Wide { busy: Notes.busy || !root.ready; green: true; text: "Share for 24 hours"; icon: @image-url("icons/check.svg"); clicked => { Notes.share(); } }
+}
+
+component Own inherits VerticalLayout {
+    padding: 16px;
+    spacing: 16px;
+    VerticalLayout {
+        spacing: 2px;
+        Label { text: "Your note"; font-size: 20px; font-weight: 700; }
+        Label { text: Notes.time; font-size: 13px; color: Theme.muted; }
+    }
+    Said { }
+    if Notes.answers.length > 0: VerticalLayout {
+        for answer in Notes.answers: HorizontalLayout {
+            height: 56px;
+            spacing: 12px;
+            VerticalLayout { alignment: center; Face { size: 40px; source: answer.cover; } }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                Label { text: answer.title; font-size: 14px; font-weight: 700; }
+                if answer.subtitle != "": Text { text: answer.subtitle; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            }
+            if answer.saved: VerticalLayout { alignment: center; Icon { source: @image-url("icons/heart-filled.svg"); tint: Theme.accent; } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Pill { text: "New note"; primary: true; enabled: !Notes.busy; clicked => { Notes.write(); } }
+        Pill { text: "Remove"; enabled: !Notes.busy; clicked => { Notes.remove(); } }
+    }
+}
+
+component Friend inherits VerticalLayout {
+    padding: 16px;
+    spacing: 16px;
+    HorizontalLayout {
+        height: 56px;
+        spacing: 12px;
+        for person in Notes.person: Face { size: 56px; source: person.cover; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            Label { text: Notes.name; font-size: 16px; font-weight: 700; }
+            Label { text: Notes.time; font-size: 13px; color: Theme.muted; }
+        }
+        VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/ellipsis-vertical.svg"); label: "More"; clicked => { Notes.visit(); } } }
+    }
+    Said { }
+    HorizontalLayout {
+        spacing: 4px;
+        Field {
+            horizontal-stretch: 1;
+            text <=> Notes.answer;
+            placeholder: "Reply to " + Notes.name;
+            accepted => { if (!Notes.busy && Notes.length(Notes.answer) <= 100) { Notes.send-answer(Notes.answer); } }
+        }
+        if !Notes.answered: RoundButton { enabled: !Notes.busy && Notes.length(Notes.answer) <= 100; icon: @image-url("icons/check.svg"); tint: Theme.accent; label: "Send"; clicked => { Notes.send-answer(Notes.answer); } }
+        RoundButton {
+            enabled: !Notes.busy;
+            icon: Notes.heart ? @image-url("icons/heart-filled.svg") : @image-url("icons/heart.svg");
+            tint: Notes.heart ? Theme.accent : Theme.muted;
+            feel: Notes.heart ? Feel.unlike : Feel.like;
+            label: Notes.heart ? "Take the heart back" : "Like";
+            clicked => { Notes.toggle-heart(); }
+        }
+    }
+}
+
+// From the bottom on phones, in the middle elsewhere.
+export component NoteSheet inherits Rectangle {
+    in property <bool> phone;
+    in property <float> shown;
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    property <length> below: root.phone ? root.inset-bottom : 0px;
+    property <length> most: root.phone ? root.height - root.inset-top - 24px : root.height - 48px;
+    background: #000000.with-alpha(0.65 * root.shown);
+    TouchArea { enabled: Notes.open; clicked => { Haptics.play(Feel.drop); Notes.open = false; } }
+    pull := PullDown {
+        enabled: root.phone && Notes.open;
+        ready: moving.content-y >= -1px;
+        closed => { Notes.open = false; }
+        body := Rectangle {
+            width: root.phone ? parent.width : 420px;
+            height: min(16px + rows.preferred-height + root.below, root.most);
+            x: (parent.width - self.width) / 2;
+            y: root.phone ? parent.height - self.height * root.shown + pull.pulled
+                : (parent.height - self.height) / 2 + (1 - root.shown) * 16px;
+            opacity: root.phone ? 1 : root.shown;
+            Rectangle { y: 0; height: parent.height + (root.phone ? 16px : 0px); border-radius: 16px; background: Theme.card; }
+            TouchArea { }
+            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            moving := Flickable {
+                y: 12px;
+                width: 100%;
+                height: parent.height - 12px;
+                interactive: self.content-height > self.height;
+                content-width: self.width;
+                content-height: rows.preferred-height + root.below;
+                rows := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    if Notes.page == NotePage.connect: Connect { }
+                    if Notes.page == NotePage.write: Write { }
+                    if Notes.page == NotePage.own: Own { }
+                    if Notes.page == NotePage.friend: Friend { }
+                    if Notes.problem != "": HorizontalLayout {
+                        padding: 16px;
+                        padding-top: 0px;
+                        Text { text: Notes.problem; color: Theme.error; font-size: 13px; wrap: word-wrap; }
+                    }
+                    if Notes.page == NotePage.write || Notes.page == NotePage.own: Quiet { text: "Stop using notes and chats"; clicked => { Notes.disconnect(); } }
+                    Rectangle { height: 4px; }
+                }
+            }
+        }
+    }
+}

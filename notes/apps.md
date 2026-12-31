@@ -105,17 +105,21 @@ tracks play from their files. Streamed music is kept in a cache, whose size can
 be chosen in Settings.
 
 The words of the lyrics fill up as they are sung. Spotify only sends when lines
-begin, so the times of words are estimated from their syllables. Songs without
-lyrics at Spotify are looked up at [LRCLIB](https://lrclib.net), which gets their title,
-artist, album and length. Answers are kept for a month.
+begin. The times of words come from [LRCLIB](https://lrclib.net), which gets the title
+and the artist of the song when its lyrics are in sight. They are laid over the lines
+of Spotify; lines that do not fit, and songs that nobody timed there, are estimated
+from their syllables. The delay of the sound output is taken into account. Songs
+without lyrics at Spotify are looked up at LRCLIB as well, with album and length.
+Answers are kept for a month.
 
 Playlists may contain files of the user, of which Spotify only keeps the tags. They
 play from the folder under *Local files* in the settings, if title, artist and
 length (give or take two seconds) match. A file without a title goes by its name.
 
 Settings also has fonts (your own `.ttf` and `.otf` files, too), colors and haptic
-feedback. Five taps on the version there show frame rate, memory and processor
-load.
+feedback. The debug mode there, or five taps on the version, shows frame rate,
+memory and processor load on top of every page. A tap on that tells all about the
+song, its lyrics and its canvas, without anything secret, and copies it.
 
 New in 2.1: crossfade and an equalizer, a widget, folders and covers of
 playlists, playlists that stay offline by themselves, songs and artists that never

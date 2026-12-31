@@ -3,6 +3,7 @@
 import { Client } from "client.slint";
 import { EntryCover, Playing } from "entries.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
+import { Bubble, Notes } from "notes.slint";
 import { Playback } from "playback.slint";
 import { Sheet } from "sheet.slint";
 import { Cover, Floating, Icon, Label, SideScroll, Theme } from "theme.slint";
@@ -19,6 +20,8 @@ export global People {
     in property <[Entry]> friends;
     // What that looks like, in the same order.
     in property <[Entry]> songs;
+    // Their notes, in the same order.
+    in property <[Bubble]> bubbles;
     callback friend(Entry);
 }
 
@@ -99,24 +102,59 @@ export component ArtistSheet inherits Rectangle {
     }
 }
 
-component Friend inherits TouchArea {
+// What somebody shares for a day, above their picture.
+component NoteBubble inherits Rectangle {
+    in property <Bubble> note;
+    height: 40px;
+    border-radius: 14px;
+    background: Theme.grey(#3e3e3e);
+    border-width: root.note.tagged ? 1px : 0px;
+    border-color: Theme.accent;
+    // The two dots that lead to the picture.
+    Rectangle { x: 16px; y: 36px; width: 9px; height: 9px; border-radius: 4.5px; background: Theme.grey(#3e3e3e); }
+    Rectangle { x: 23px; y: 46px; width: 5px; height: 5px; border-radius: 2.5px; background: Theme.grey(#3e3e3e); }
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        if root.note.song != "": HorizontalLayout {
+            height: 15px;
+            spacing: 3px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/audio-lines.svg"); width: 10px; height: 10px; } }
+            Label { text: root.note.song; font-size: 11px; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; }
+        }
+        if root.note.text != "": Text {
+            height: root.note.song != "" ? 15px : 30px;
+            text: root.note.text;
+            color: root.note.song != "" ? Theme.muted : Theme.text;
+            font-size: 11px;
+            vertical-alignment: center;
+            horizontal-alignment: root.note.song != "" ? left : center;
+            wrap: root.note.song != "" ? no-wrap : word-wrap;
+            overflow: elide;
+        }
+    }
+}
+
+export component Friend inherits TouchArea {
     in property <string> name;
     in property <string> song;
     in property <bool> now;
     in property <bool> known;
     in property <image> picture;
     in property <image> cover;
+    in property <Bubble> note;
     width: 88px;
-    height: 116px;
+    height: 152px;
     mouse-cursor: pointer;
     accessible-role: button;
-    accessible-label: root.name + ", " + root.song;
+    accessible-label: root.name + ", " + root.song + (root.note.text + root.note.song == "" ? "" : ", " + root.note.song + " " + root.note.text);
     accessible-action-default => { root.clicked(); }
     Rectangle {
         opacity: root.pressed ? 0.6 : 1;
         Rectangle {
             x: 12px;
-            y: 4px;
+            y: 40px;
             width: 64px;
             height: 64px;
             border-radius: 32px;
@@ -132,12 +170,13 @@ component Friend inherits TouchArea {
                 if root.picture.width > 0: Image { source: root.picture; width: 100%; height: 100%; image-fit: ImageFit.cover; }
             }
         }
-        if root.cover.width > 0: Cover { x: 52px; y: 42px; size: 28px; source: root.cover; }
-        Label { x: 2px; y: 74px; width: parent.width - 4px; height: 18px; text: root.name; font-size: 13px; horizontal-alignment: center; }
+        if root.cover.width > 0: Cover { x: 52px; y: 78px; size: 28px; source: root.cover; }
+        Label { x: 2px; y: 110px; width: parent.width - 4px; height: 18px; text: root.name; font-size: 13px; horizontal-alignment: center; }
+        if root.note.text != "" || root.note.song != "": NoteBubble { x: 2px; y: 4px; width: parent.width - 4px; note: root.note; }
         // Bars and the song, in the middle together.
         HorizontalLayout {
             x: 2px;
-            y: 93px;
+            y: 129px;
             width: parent.width - 4px;
             height: 16px;
             spacing: 4px;
@@ -148,18 +187,29 @@ component Friend inherits TouchArea {
     }
 }
 
-// Below the menu at the left: the user first, then their friends.
+// Below the menu at the left: the user first, then their friends. Those with
+// a note come before the others.
 export component FriendRow inherits Rectangle {
-    height: 124px;
+    height: 160px;
     side := SideScroll {
         x: 0;
         width: 100%;
         height: 100%;
         step: 88px;
-        content-width: (People.friends.length + 1) * 88px + 16px;
-        arrow-y: 36px;
+        content-width: (People.friends.length + 2) * 88px + 16px;
+        arrow-y: 76px;
         Friend {
             x: 8px;
+            y: 4px;
+            name: "Your note";
+            song: Notes.own-state;
+            now: Notes.own.text + Notes.own.song != "";
+            picture: Client.picture;
+            note: Notes.own.text + Notes.own.song != "" ? Notes.own : { text: "Note…" };
+            clicked => { Haptics.play(Feel.tick); Notes.show-own(); }
+        }
+        Friend {
+            x: 96px;
             y: 4px;
             name: "Activity";
             song: Client.private ? "Off" : "On";
@@ -169,7 +219,7 @@ export component FriendRow inherits Rectangle {
             clicked => { Haptics.play(Client.private ? Feel.on : Feel.off); Client.toggle-private(); }
         }
         for friend[i] in People.friends: Friend {
-            x: 8px + (i + 1) * 88px;
+            x: 8px + (i + 2) * 88px;
             y: 4px;
             name: friend.title;
             song: friend.subtitle;
@@ -177,6 +227,7 @@ export component FriendRow inherits Rectangle {
             known: true;
             picture: friend.cover;
             cover: People.songs[i].cover;
+            note: People.bubbles[i];
             clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y); People.friend(friend); }
         }
     }

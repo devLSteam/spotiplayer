@@ -51,6 +51,11 @@ struct State {
     /// The song whose pictures are shown or asked for.
     uri: String,
     running: Option<Running>,
+    /// For the debug mode.
+    canvas: Option<Canvas>,
+    /// How many pictures were shown, since when, and how large they are.
+    shown: Option<(u32, Instant, (u32, u32))>,
+    failed: Option<String>,
 }
 
 thread_local! {
@@ -81,6 +86,7 @@ pub fn show(c: &Rc<Controller>, app: &App, uri: &str) {
         move |app, answer| {
             let new = STATE.with_borrow(|state| state.uri == uri && state.running.is_none());
             if let Some(canvas) = answer.ok().flatten().filter(|_| new) {
+                STATE.with_borrow_mut(|state| state.canvas = Some(canvas.clone()));
                 start(&shared, app, &uri, canvas);
             }
         },
@@ -93,6 +99,32 @@ pub fn hide(app: &App) {
     let playback = app.global::<Playback>();
     playback.set_has_canvas(false);
     playback.set_canvas(Image::default());
+}
+
+/// For the debug mode.
+pub fn facts() -> crate::debug::Facts {
+    STATE.with_borrow_mut(|state| {
+        let mut facts = vec![("Canvas", String::new())];
+        let Some(canvas) = &state.canvas else {
+            facts.push(("State", "none".into()));
+            return facts;
+        };
+        let kind = if canvas.moving { "video" } else { "picture" };
+        facts.push(("Kind", kind.into()));
+        facts.push(("Address", canvas.url.clone()));
+        if let Some((count, since, (width, height))) = state.shown {
+            facts.push(("Size", format!("{width} × {height}")));
+            if canvas.moving {
+                let fps = f64::from(count) / since.elapsed().as_secs_f64().max(0.1);
+                facts.push(("Frames", format!("{fps:.0} fps")));
+            }
+            state.shown = Some((0, Instant::now(), (width, height)));
+        }
+        if let Some(error) = &state.failed {
+            facts.push(("Error", error.clone()));
+        }
+        facts
+    })
 }
 
 /// They stand still along with the music.
@@ -119,6 +151,11 @@ fn start(shared: &Handle, app: &App, uri: &str, canvas: Canvas) {
                 }
                 let playback = app.global::<Playback>();
                 if playback.get_open() {
+                    STATE.with_borrow_mut(|state| {
+                        let size = (pixels.width(), pixels.height());
+                        let (count, since, _) = state.shown.unwrap_or((0, Instant::now(), size));
+                        state.shown = Some((count + 1, since, size));
+                    });
                     playback.set_canvas(Image::from_rgb8(pixels));
                     playback.set_has_canvas(true);
                 } else {
@@ -128,6 +165,14 @@ fn start(shared: &Handle, app: &App, uri: &str, canvas: Canvas) {
         };
         if let Err(e) = play(&canvas, &is_moving, &stopped, show) {
             log::warn!("no moving pictures: {e}");
+            let uri = uri.clone();
+            shared.run(move |_| {
+                STATE.with_borrow_mut(|state| {
+                    if state.uri == uri {
+                        state.failed = Some(e);
+                    }
+                });
+            });
         }
     };
     match std::thread::Builder::new()

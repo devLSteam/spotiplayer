@@ -111,11 +111,13 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
         |c, app| if app.get_signed_in() {
             crate::youtube::give_way(&c, &app);
             c.check_followed(&app);
-            pages::signed_in(&c, &app)
+            pages::signed_in(&c, &app);
+            crate::notes::account_changed(&c, &app)
         } else {
             account::forget();
             boards::forget(&app);
             crate::people::forget();
+            crate::notes::account_changed(&c, &app);
             playback::forget_devices(&app);
             jam::forget(&app);
             pages::library_changed(&app)

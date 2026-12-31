@@ -5,11 +5,11 @@ use std::rc::Rc;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use spotiplayer_core::browse::Kind;
 use spotiplayer_core::local::is_local;
-use spotiplayer_core::{guess_words, youtube, Line, Word};
+use spotiplayer_core::{time_words, youtube, Line, Word};
 use spotiplayer_player::{Item, Status};
 
 use super::about::MONTH;
-use super::{current, with};
+use super::{current, watch, with, with_controller};
 use crate::{platform, widgets, App, Controller, Playback, SungWord};
 
 /// The widget shows the words without the big player.
@@ -26,10 +26,13 @@ pub(super) fn load_lyrics(c: &Rc<Controller>, app: &App, item: &Item) {
         if new {
             state.lyrics_of.clone_from(&item.uri);
             state.lyrics.clear();
+            state.words_of.clear();
+            state.timed = None;
         }
         new
     });
     if new != Some(true) {
+        load_words(c, app);
         return;
     }
     playback.set_lyrics(ModelRc::default());
@@ -49,11 +52,14 @@ pub(super) fn load_lyrics(c: &Rc<Controller>, app: &App, item: &Item) {
         move |source| async move { source.lyrics(&asked).await },
         move |app, answer| {
             let failed = answer.is_err();
-            let lines = answer.ok().flatten().unwrap_or_default();
+            let mut lines = answer.ok().flatten().unwrap_or_default();
             let current = with(|state| {
                 let current = state.lyrics_of == wanted;
                 if current {
                     state.lyrics.clone_from(&lines);
+                    // They belong to the old lines.
+                    state.words_of.clear();
+                    state.timed = None;
                 }
                 if current && failed {
                     // Asks again when the player opens.
@@ -70,16 +76,62 @@ pub(super) fn load_lyrics(c: &Rc<Controller>, app: &App, item: &Item) {
             if words.is_empty() {
                 playback.set_show_lyrics(false);
             }
-            playback.set_lyrics_words(words_of(&lines));
+            playback.set_lyrics_words(shown(time_words(&mut lines, &[]).0));
             playback.set_lyrics(ModelRc::new(VecModel::from(words)));
             show_line(app);
             widgets::publish();
+            with_controller(|c| load_words(c, app));
         },
     );
 }
 
-/// How often the lyrics page asks for the position, in milliseconds.
-const TICK_MS: i32 = 200;
+/// Asks when each word is really sung, once the lines are there. Until then it
+/// is guessed.
+fn load_words(c: &Rc<Controller>, app: &App) {
+    if !c.settings.borrow().lively_lyrics || !app.global::<Playback>().get_open() {
+        return;
+    }
+    let wanted = with(|state| {
+        let synced = state.lyrics.iter().any(|line| line.start_ms.is_some());
+        if !synced || state.words_of == state.lyrics_of {
+            return None;
+        }
+        state.words_of.clone_from(&state.lyrics_of);
+        Some((state.lyrics_of.clone(), state.lyrics.clone()))
+    });
+    let Some((uri, lines)) = wanted.flatten() else {
+        return;
+    };
+    let asked = uri.clone();
+    c.worker.ask_kept(
+        format!("words {uri}"),
+        MONTH,
+        move |source| async move { source.sung_words(&asked, lines).await },
+        move |app, answer| {
+            let words = with(|state| {
+                if state.lyrics_of != uri {
+                    return None;
+                }
+                let Ok(sung) = &answer else {
+                    // Asks again when the player opens.
+                    state.words_of.clear();
+                    return None;
+                };
+                let (words, real) = time_words(&mut state.lyrics, sung);
+                state.timed = Some(real);
+                (real > 0).then_some(words)
+            });
+            if let Some(words) = words.flatten() {
+                app.global::<Playback>().set_lyrics_words(shown(words));
+                show_line(app);
+            }
+        },
+    );
+}
+
+/// The words run on for that long after a look at the position, in milliseconds.
+/// The next look comes earlier, so they never stand still.
+const AHEAD_MS: f32 = 300.0;
 
 /// The last line that has begun.
 fn line_at(lines: &[Line], position_ms: u32) -> i32 {
@@ -87,24 +139,27 @@ fn line_at(lines: &[Line], position_ms: u32) -> i32 {
     lines.partition_point(begun) as i32 - 1
 }
 
-/// The words of all lines with their estimated times.
-fn words_of(lines: &[Line]) -> ModelRc<ModelRc<SungWord>> {
+fn shown(lines: Vec<Vec<Word>>) -> ModelRc<ModelRc<SungWord>> {
     let word = |word: Word| SungWord {
         text: word.text.into(),
         spaced: word.spaced,
         start: word.start_ms as i32,
         length: word.length_ms as i32,
     };
-    let of_line = |(index, line): (usize, &Line)| {
-        let next = lines.get(index + 1).and_then(|next| next.start_ms);
-        let length = next
-            .zip(line.start_ms)
-            .map(|(next, start)| next.saturating_sub(start));
-        let words = guess_words(&line.text, length).into_iter().map(word);
-        ModelRc::new(VecModel::from(words.collect::<Vec<_>>()))
+    let line = |words: Vec<Word>| {
+        let words: Vec<_> = words.into_iter().map(word).collect();
+        ModelRc::new(VecModel::from(words))
     };
-    let all: Vec<_> = lines.iter().enumerate().map(of_line).collect();
+    let all: Vec<_> = lines.into_iter().map(line).collect();
     ModelRc::new(VecModel::from(all))
+}
+
+/// How much later the song is heard than the player says, in milliseconds.
+fn late_ms() -> i32 {
+    let output = watch(|watch| watch.latency().as_millis() as i32);
+    let lag = with(|state| state.controller.settings.borrow().lag_ms);
+    // Another device tells itself where it is.
+    output.map_or(0, |output| output + lag.unwrap_or(0))
 }
 
 pub(super) fn show_line(app: &App) {
@@ -112,17 +167,21 @@ pub(super) fn show_line(app: &App) {
     if !playback.get_open() {
         return;
     }
-    // A little early, as reading takes its time.
-    let line = with(|state| line_at(&state.lyrics, state.position_ms() + 150));
-    let line = line.unwrap_or(-1);
-    let begun = usize::try_from(line).unwrap_or(usize::MAX);
-    let ms = with(|state| {
-        let start = state.lyrics.get(begun)?.start_ms?;
-        let now = state.position_ms().saturating_sub(start) as i32;
+    let late = late_ms();
+    let shown = with(|state| {
+        let heard = state.position_ms().saturating_add_signed(-late);
+        // A little early, as reading takes its time.
+        let line = line_at(&state.lyrics, heard + 150);
         let playing = state.now.status == Status::Playing;
-        Some(if playing { now + TICK_MS } else { now })
+        let ahead = if playing {
+            AHEAD_MS * state.now.speed
+        } else {
+            0.0
+        };
+        (line, heard as i32 + ahead as i32)
     });
-    playback.set_lyrics_ms(ms.flatten().unwrap_or(0));
+    let (line, ms) = shown.unwrap_or((-1, 0));
+    playback.set_lyrics_ms(ms);
     if playback.get_lyrics_line() != line {
         playback.set_lyrics_line(line);
     }

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::{run_blocking, Client, Details, Job, BATCH, MAX_PAGES, PAGE};
 use crate::folders::{self, FolderEdit, Folders};
 use crate::lrclib::{self, Song};
-use crate::lyrics::{self, Line};
+use crate::lyrics::{self, Line, Sung};
 use crate::people::Person;
 use crate::web::picture;
 use crate::{Error, Result};
@@ -875,19 +875,32 @@ impl Client {
         if let Ok(Some(lines)) = asked {
             return Ok(Some(lines));
         }
-        let Some(details) = self.details(&[job]).await?.pop().flatten() else {
+        let Some(song) = self.song_of(job).await? else {
             return asked;
-        };
-        let song = Song {
-            title: details.known.title,
-            artist: details.known.artist,
-            album: details.known.album,
-            duration_ms: details.duration_ms,
         };
         // Without an answer from both, it is worth asking again.
         match run_blocking(move || lrclib::find(&song)).await? {
             Some(lines) => Ok(Some(lines)),
             None => asked,
+        }
+    }
+
+    async fn song_of(&self, job: Job) -> Result<Option<Song>> {
+        let details = self.details(&[job]).await?.pop().flatten();
+        Ok(details.map(|details| Song {
+            title: details.known.title,
+            artist: details.known.artist,
+            album: details.known.album,
+            duration_ms: details.duration_ms,
+        }))
+    }
+
+    /// When the words of these lines are sung, as Spotify does not tell. Empty
+    /// if nobody else knows.
+    pub async fn sung_words(&self, uri: &str, lines: Vec<Line>) -> Result<Vec<Sung>> {
+        match self.song_of(Job::of(uri)?).await? {
+            Some(song) => run_blocking(move || lrclib::words(&song, &lines)).await,
+            None => Ok(Vec::new()),
         }
     }
 

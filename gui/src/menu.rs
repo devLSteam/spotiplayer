@@ -8,15 +8,16 @@ use spotiplayer_core::browse::{Edit, Entry, Kind, Link};
 use spotiplayer_core::connect::{self, Device};
 use spotiplayer_core::folders::{Folder, FolderEdit};
 use spotiplayer_core::local::is_local;
+use spotiplayer_core::notes::can_share;
 use spotiplayer_core::uri::LIKED_SONGS;
 use spotiplayer_player::{Command, Item};
 
 use crate::marks::Mark;
 use crate::tempo::Order;
 use crate::{
-    account, artwork, boards, cloud, covers, drama, jam, library, marks, mix, pages, people,
-    platform, playback, sharing, tempo, together, wishes, Action, App, Collection, Controller,
-    Icons, Sheet, TrackState,
+    account, artwork, boards, cloud, covers, drama, jam, library, marks, mix, notes, pages, people,
+    platform, playback, sharing, social, tempo, together, wishes, Action, App, Collection,
+    Controller, Icons, Sheet, TrackState,
 };
 
 mod entries;
@@ -155,8 +156,12 @@ const AWAY: &str = "away:";
 const IN_TIME: &str = "Play in time with other devices (beta)";
 
 /// What cannot be done with YouTube Music.
-const ONLY_SPOTIFY: [&str; 10] = [
+const ONLY_SPOTIFY: [&str; 14] = [
     "radio",
+    "note",
+    "send",
+    "moment",
+    "day-song",
     "credits",
     "invite",
     "access",
@@ -353,11 +358,27 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
     if song {
         menu.add("credits", icons.get_people(), "Credits");
     }
+    if can_share(&item.uri) {
+        menu.add("send", icons.get_message(), "Send to a friend");
+        if playing_now(&item) {
+            menu.add("moment", icons.get_message(), "Comment on this moment");
+        }
+        menu.add("note", icons.get_note(), "Share as a note");
+        menu.add(
+            "day-song",
+            icons.get_auto(),
+            "Make this your song of the day",
+        );
+    }
     if !is_local(&item.uri) {
         menu.add("keep-cover", icons.get_picture(), "Save cover as picture");
         menu.add("share", icons.get_share(), "Share");
     }
     menu.show(app, Target::Track(row, item));
+}
+
+fn playing_now(item: &Item) -> bool {
+    playback::current().is_some_and(|now| now.uri == item.uri)
 }
 
 /// The row is in the opened list, and the user may change that.
@@ -416,6 +437,10 @@ fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, actio
             playback::show_liked(app);
         }
         "list" => playlist_menu(app, vec![item.uri.clone()]),
+        "note" => notes::write_with(app, item),
+        "send" => social::send_song(app, item, None),
+        "moment" => social::send_song(app, item, Some(playback::position_ms())),
+        "day-song" => social::share_day_song(c, app, notes::as_song(item)),
         "take" => {
             if let Some(list) = suggested_for(item) {
                 pages::add_to_playlist(c, app, &list.uri, &list.title, vec![item.uri.clone()]);

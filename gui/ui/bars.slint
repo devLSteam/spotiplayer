@@ -5,7 +5,7 @@ import { Feel, Haptics } from "look.slint";
 import { LikeButton, ModeButton, PlayButton, Playback, ShuffleButton, SmallButton } from "playback.slint";
 import { Sheet } from "sheet.slint";
 import { Studio } from "studio.slint";
-import { Cover, Icon, Label, RoundButton, Slider, Theme } from "theme.slint";
+import { Cover, Icon, Label, RoundButton, Slider, Theme, Ticker } from "theme.slint";
 
 // Above the tabs of phones.
 // Moves something sideways with the finger. Once let go, it leaves to that side,
@@ -110,7 +110,7 @@ export component MiniPlayer inherits Rectangle {
                     width: 100%;
                     alignment: center;
                     spacing: 1px;
-                    Label { text: Playback.title; font-size: 13px; font-weight: 700; }
+                    Ticker { text: Playback.title; font-size: 13px; font-weight: 700; }
                     Label { text: Playback.device != "" ? Playback.device : Playback.artist; font-size: 13px; color: Playback.device != "" ? Theme.accent : Theme.text.with-alpha(0.702); }
                 }
             }
@@ -175,7 +175,7 @@ export component MiniWindow inherits Rectangle {
                 preferred-width: 0px;
                 spacing: 1px;
                 alignment: center;
-                Label { text: Playback.title; font-size: 14px; font-weight: 700; }
+                Ticker { text: Playback.title; font-size: 14px; font-weight: 700; }
                 Label { text: Playback.device != "" ? Playback.device : Playback.artist; font-size: 12px; color: Playback.device != "" ? Theme.accent : Theme.text.with-alpha(0.702); }
             }
             RoundButton { size: 32px; icon-size: 18px; icon: @image-url("icons/maximize-2.svg"); tint: Theme.text.with-alpha(0.816); label: "Large window"; clicked => { Playback.toggle-mini(); } }
@@ -246,7 +246,7 @@ export component PlayBar inherits Rectangle {
                 spacing: 2px;
                 horizontal-stretch: 1;
                 preferred-width: 0px;
-                Label {
+                Ticker {
                     text: Playback.active ? Playback.title : "";
                     title := TouchArea { enabled: Playback.active; mouse-cursor: pointer; clicked => { Playback.open-album(); } }
                 }

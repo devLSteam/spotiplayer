@@ -6,6 +6,7 @@ mod callbacks;
 mod casts;
 mod cover;
 mod devices;
+mod facts;
 mod lyrics;
 mod saved;
 mod shuffle;
@@ -45,6 +46,7 @@ pub use devices::{
     along, device_volume, far_uri, follow_devices, forget_devices, host, pick_device, play_alone,
     remote_item, set_device_volume, show_along, show_devices, shows_playing,
 };
+pub use facts::facts;
 pub use lyrics::show_lyrics_outside;
 pub use saved::save;
 pub use shuffle::{is_smart, modes};
@@ -101,6 +103,10 @@ struct State {
     /// The words of the track with this address.
     lyrics: Vec<Line>,
     lyrics_of: String,
+    /// The track whose words were asked for, and how many of its lines have
+    /// real times.
+    words_of: String,
+    timed: Option<usize>,
     /// The track whose artist was looked up.
     about_of: String,
     /// The cover comes in from the other side.
@@ -250,6 +256,8 @@ pub fn start(app: &App, controller: &Rc<Controller>) {
         queue,
         lyrics: Vec::new(),
         lyrics_of: String::new(),
+        words_of: String::new(),
+        timed: None,
         about_of: String::new(),
         back: false,
         about: None,
@@ -310,6 +318,14 @@ pub fn play_list(id: i32, track: Option<i32>) {
     );
 }
 
+/// Plays a collection, with its first song from this place.
+pub fn play_from(id: i32, position_ms: u32) {
+    if let Some((context, items)) = library::items(id) {
+        let items = items.into_iter().map(|(_, item)| item).collect();
+        play_at(context, items, Some(0), Some(position_ms));
+    }
+}
+
 /// Takes what the user does not want to hear any more out of what comes.
 pub fn leave_out(app: &App) {
     let next = with(|state| state.next.clone()).unwrap_or_default();
@@ -337,6 +353,11 @@ fn tell_missing() {
 }
 
 pub fn play(context: Context, items: Vec<Item>, start: Option<usize>) {
+    play_at(context, items, start, None);
+}
+
+/// From a certain place in the first one, or where the user stopped.
+fn play_at(context: Context, items: Vec<Item>, start: Option<usize>, from: Option<u32>) {
     // What the user picked plays in any case.
     let (mut items, mut start) = (items, start);
     let picked = match start.and_then(|start| items.get(start)) {
@@ -375,7 +396,7 @@ pub fn play(context: Context, items: Vec<Item>, start: Option<usize>) {
         }
         None => {
             drama::music_again();
-            account::position(&items[start.unwrap_or(0)].uri)
+            from.unwrap_or_else(|| account::position(&items[start.unwrap_or(0)].uri))
         }
     };
     let uris: Vec<String> = items.iter().map(|item| item.uri.clone()).collect();

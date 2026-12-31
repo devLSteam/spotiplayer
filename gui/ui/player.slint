@@ -7,7 +7,7 @@ import { LikeButton, Playback, SmallButton } from "playback.slint";
 import { QueuePage } from "queue.slint";
 import { Sheet } from "sheet.slint";
 import { AroundPage, Glow, Studio, StudioPage } from "studio.slint";
-import { AboutText, Cover, Icon, Label, Reveal, RoundButton, Slider, Theme } from "theme.slint";
+import { AboutText, Cover, Icon, Label, Reveal, RoundButton, Slider, Theme, Ticker } from "theme.slint";
 
 component CardFrame inherits Rectangle {
     border-radius: 12px;
@@ -81,6 +81,13 @@ export component PlayerPage inherits Rectangle {
     changed tall => { Visualizer.tall = root.tall; }
     changed roomy => { Visualizer.full = root.roomy; }
     init => { Visualizer.tall = root.tall; Visualizer.full = root.roomy; Playback.opened(); }
+    // Nothing of the player is in sight, so it is not drawn. Not before the words
+    // are all there, and not while they are pulled away.
+    property <bool> pulling;
+    property <bool> covered;
+    Timer { interval: 500ms; running: Playback.show-lyrics && !root.pulling && !root.covered; triggered => { root.covered = true; } }
+    property <bool> uncovers: !Playback.show-lyrics || root.pulling;
+    changed uncovers => { if (root.uncovers) { root.covered = false; } }
     TouchArea { }
     Timer {
         interval: 33ms;
@@ -92,10 +99,11 @@ export component PlayerPage inherits Rectangle {
     Timer {
         // Large pictures take their time.
         interval: root.roomy && !Studio.around ? 50ms : 16ms;
-        running: Playback.open && !Studio.asleep && (Studio.around || (Studio.moves && !Visualizer.on && !Studio.open && Playback.playing));
+        running: Playback.open && !root.covered && !Studio.asleep && (Studio.around || (Studio.moves && !Visualizer.on && !Studio.open && Playback.playing));
         triggered => { Studio.look(); }
     }
     flick := Flickable {
+        visible: !root.covered;
         // Otherwise it takes the finger away when that also moves up or down.
         interactive: !position.dragging;
         flicked => { Haptics.moved(); }
@@ -252,7 +260,7 @@ export component PlayerPage inherits Rectangle {
                             spacing: 2px;
                             horizontal-stretch: 1;
                             preferred-width: 0px;
-                            Label {
+                            Ticker {
                                 text: Playback.title;
                                 font-size: root.roomy ? 32px : 20px;
                                 font-weight: 700;
@@ -454,7 +462,7 @@ export component PlayerPage inherits Rectangle {
                 spacing: 1px;
                 horizontal-stretch: 1;
                 preferred-width: 0px;
-                Label { text: Playback.title; font-size: 14px; font-weight: 700; }
+                Ticker { text: Playback.title; font-size: 14px; font-weight: 700; }
                 Label { text: Playback.artist; font-size: 13px; color: Theme.text.with-alpha(0.702); }
             }
             if Playback.likable: VerticalLayout { alignment: center; LikeButton { icon-size: 24px; } }
@@ -466,6 +474,8 @@ export component PlayerPage inherits Rectangle {
         ready: lyrics.at-top;
         head: root.inset-top + 56px;
         closed => { Playback.show-lyrics = false; }
+        property <bool> away: self.pulled > 0px;
+        changed away => { root.pulling = self.away; }
         Reveal {
             y: lyrics-pull.pulled;
             // The cover stays where it is.

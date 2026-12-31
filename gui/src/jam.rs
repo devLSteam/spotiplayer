@@ -246,6 +246,33 @@ pub fn join_now(c: &Rc<Controller>, app: &App, link: String) {
     });
 }
 
+/// Hands over the link of the Jam, which begins if there is none.
+pub fn for_invite(c: &Controller, app: &App, then: impl FnOnce(&App, String) + Send + 'static) {
+    if let Some(jam) = lock(&CURRENT).clone() {
+        return then(app, jam.link());
+    }
+    let state = app.global::<JamState>();
+    if state.get_busy() {
+        return;
+    }
+    crate::usage::used("jam");
+    state.set_busy(true);
+    c.worker.ask(
+        |source| async move { source.start_jam().await },
+        move |app, answer: Result<Jam, String>| {
+            app.global::<JamState>().set_busy(false);
+            match answer {
+                Ok(jam) => {
+                    let link = jam.link();
+                    set(app, Some(jam));
+                    then(app, link);
+                }
+                Err(e) => app.set_message(format!("Cannot start a Jam: {e}").into()),
+            }
+        },
+    );
+}
+
 /// Offers to join if the text is an invite. Returns whether it was.
 pub fn invited(c: &Rc<Controller>, app: &App, text: &str) -> bool {
     let mut words = text.split_whitespace();

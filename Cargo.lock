@@ -6385,7 +6385,7 @@ dependencies = [
 
 [[package]]
 name = "spotiplayer"
-version = "2.11.0"
+version = "2.12.0"
 dependencies = [
  "env_logger",
  "log",
@@ -6395,7 +6395,7 @@ dependencies = [
 
 [[package]]
 name = "spotiplayer-app"
-version = "2.11.0"
+version = "2.12.0"
 dependencies = [
  "android_logger",
  "chrono",
@@ -6430,7 +6430,7 @@ dependencies = [
 
 [[package]]
 name = "spotiplayer-core"
-version = "2.11.0"
+version = "2.12.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -6465,7 +6465,7 @@ dependencies = [
 
 [[package]]
 name = "spotiplayer-player"
-version = "2.11.0"
+version = "2.12.0"
 dependencies = [
  "cpal",
  "librespot-core",
