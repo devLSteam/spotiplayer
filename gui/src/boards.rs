@@ -375,7 +375,7 @@ fn show_followers(app: &App, profile: &Profile) {
 }
 
 /// How long ago something was.
-fn ago(seconds: i64) -> String {
+pub fn ago(seconds: i64) -> String {
     match seconds {
         ..60 => "now".into(),
         60..3600 => format!("{} min ago", seconds / 60),

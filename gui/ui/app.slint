@@ -5,6 +5,7 @@ import { Backup, Board, Client, Page, Sound, Wishes, YouTube } from "client.slin
 import { Cloud, WelcomePage } from "cloud.slint";
 import { CollectionPage } from "collection.slint";
 import { Choices } from "rows.slint";
+import { Debug, DebugChip, DebugPanel } from "debug.slint";
 import { Desk, DeskPage, PairPage } from "desk.slint";
 import { Away, DownloadList, DownloadsPage } from "downloads.slint";
 import { CreateSheet, Drawer, Prompt, PromptPage } from "drawer.slint";
@@ -13,8 +14,11 @@ import { Frame, Grip, Tray } from "frame.slint";
 import { HomePage } from "home.slint";
 import { JamBar, JamPage, JamSheet, JamState } from "jam.slint";
 import { LibraryPage } from "library.slint";
+import { Backdrops } from "lyrics.slint";
 import { Feel, Haptics, Look } from "look.slint";
 import { Mix, MixSong } from "mix.slint";
+import { Bubble, NotePage, NoteSheet, Notes } from "notes.slint";
+import { InboxButton, Letter, Social, SocialPage, SocialSheet } from "social.slint";
 import { Playback } from "playback.slint";
 import { ArtistSheet, People } from "people.slint";
 import { PlayerPage, Visualizer } from "player.slint";
@@ -30,7 +34,7 @@ import { Icon, Label, Pill, Reveal, RoundButton, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 import { Jump, JumpBox, JumpRow } from "jump.slint";
 
-export { Action, Away, Backup, Board, Client, Cloud, Collection, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Jump, JumpRow, Look, Mix, MixSong, Page, People, Playback, Preferences, Prompt, Recap, Scrobble, Sheet, Shelf, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
+export { Action, Away, Backdrops, Backup, Board, Bubble, Client, Cloud, Collection, Debug, Desk, DownloadList, Entry, Feel, Frame, Haptics, Icons, JamPage, JamState, Jump, JumpRow, Letter, Look, Mix, MixSong, NotePage, Notes, Page, People, Playback, Preferences, Prompt, Recap, Scrobble, Sheet, Shelf, Social, SocialPage, Sound, Studio, Track, TrackState, Tray, Update, Usage, Visualizer, Wishes, YouTube }
 
 enum Menu { none, format, quality }
 
@@ -296,6 +300,10 @@ export component App inherits Window {
     animate artists-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
     property <float> jam-shown: JamState.open ? 1 : 0;
     animate jam-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
+    property <float> note-shown: Notes.open ? 1 : 0;
+    animate note-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
+    property <float> social-shown: Social.open ? 1 : 0;
+    animate social-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.ease; }
     // Above what plays.
     property <float> jam-bar: !Client.create && JamState.running ? 1 : 0;
     animate jam-bar { duration: Theme.motion; easing: Theme.ease; }
@@ -329,6 +337,8 @@ export component App inherits Window {
     // Without this no key arrives after a field with the cursor is gone.
     property <int> left: Client.left;
     changed left => { keys.focus(); }
+    changed note-shown => { if (root.note-shown == 0) { keys.focus(); } }
+    changed social-shown => { if (root.social-shown == 0) { keys.focus(); } }
     changed prompt-shown => { if (root.prompt-shown == 0) { keys.focus(); } }
     property <bool> story: Recap.story;
     changed story => { if (!root.story) { keys.focus(); } }
@@ -372,6 +382,10 @@ export component App inherits Window {
                 return accept;
             }
             let back = event.text == Key.Back || event.text == Key.Escape;
+            if (back && Debug.open) {
+                Debug.open = false;
+                return accept;
+            }
             if (back && root.menu != Menu.none) {
                 root.menu = Menu.none;
                 return accept;
@@ -411,6 +425,14 @@ export component App inherits Window {
             }
             if (back && People.choosing) {
                 People.choosing = false;
+                return accept;
+            }
+            if (back && Notes.open) {
+                Notes.open = false;
+                return accept;
+            }
+            if (back && Social.open) {
+                Social.back();
                 return accept;
             }
             if (back && Client.drawer) {
@@ -495,6 +517,7 @@ export component App inherits Window {
                         clicked => { Haptics.play(Feel.tick); root.login(); }
                     }
                 }
+                if Notes.on: InboxButton { }
                 Avatar { width: 48px; }
             }
 
@@ -866,15 +889,6 @@ export component App inherits Window {
             TouchArea { clicked => { Haptics.play(Feel.tick); root.notice = ""; } }
             Timer { interval: 2800ms; running: true; triggered => { root.notice = ""; } }
         }
-        if Look.stats != "": Rectangle {
-            x: 8px;
-            y: root.safe-area-insets.top;
-            width: stats.preferred-width + 16px;
-            height: 22px;
-            border-radius: 4px;
-            background: Theme.shade.with-alpha(0.753);
-            stats := Label { text: Look.stats; font-size: 11px; color: Theme.text; horizontal-alignment: center; overflow: clip; }
-        }
         if root.sheet-shown > 0: ActionSheet {
             x: 0;
             y: 0;
@@ -927,6 +941,26 @@ export component App inherits Window {
             settings => { Client.visit(Page.settings); }
             check-new => { root.check-new(); }
         }
+        if root.social-shown > 0: SocialSheet {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            phone: root.compact;
+            shown: root.social-shown;
+            inset-top: root.safe-area-insets.top;
+            inset-bottom: root.bottom;
+        }
+        if root.note-shown > 0: NoteSheet {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            phone: root.compact;
+            shown: root.note-shown;
+            inset-top: root.safe-area-insets.top;
+            inset-bottom: root.bottom;
+        }
         if Recap.story: StoryPage { x: 0; y: 0; width: 100%; height: 100%; inset-top: root.safe-area-insets.top; inset-bottom: root.safe-area-insets.bottom; }
         if root.prompt-shown > 0: PromptPage { x: 0; y: 0; width: 100%; height: 100%; shown: root.prompt-shown; keyboard: root.virtual-keyboard-size.height; }
     }
@@ -948,4 +982,6 @@ export component App inherits Window {
     if Usage.open && !Update.open && Cloud.step == 0 && !Playback.mini: UsagePage { x: 0; y: 0; width: root.width; height: root.height; }
     if Jump.open && !Playback.mini: JumpBox { x: 0; y: 0; width: root.width; height: root.height; }
     if Playback.mini: MiniWindow { x: 0; y: 0; width: root.width; height: root.height; }
+    if Debug.on && !Playback.mini: DebugChip { x: (root.width - self.width) / 2; y: root.safe-area-insets.top + 4px; }
+    if Debug.open && !Playback.mini: DebugPanel { x: 0; y: 0; width: root.width; height: root.height; phone: root.compact; inset-top: root.safe-area-insets.top; inset-bottom: root.safe-area-insets.bottom; }
 }

@@ -16,6 +16,7 @@ macro_rules! on {
 
 mod account;
 mod artwork;
+mod backdrop;
 mod backup;
 mod boards;
 mod cache;
@@ -28,6 +29,7 @@ mod covers;
 mod crash;
 // Phones only need the drawing part.
 mod car;
+mod debug;
 #[cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
 mod demo;
 mod desk;
@@ -44,6 +46,7 @@ mod marks;
 mod menu;
 mod mini;
 mod mix;
+mod notes;
 mod pages;
 mod party;
 mod people;
@@ -56,6 +59,7 @@ mod screen;
 mod scrobble;
 mod sharing;
 mod smart;
+mod social;
 mod source;
 mod stats;
 mod store;
@@ -147,6 +151,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         frame::connect(&app, &controller);
         party::connect(&app, &controller);
         people::connect(&app, &controller);
+        notes::connect(&app, &controller);
+        social::connect(&app, &controller);
         visualizer::connect(&app, &controller);
         mini::connect(&app);
         menu::connect(&app, &controller);
@@ -156,6 +162,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
         pages::connect(&app, &controller);
         mix::connect(&app, &controller);
         look::connect(&app, &controller);
+        debug::connect(&app, &controller);
+        backdrop::connect(&app, &controller);
         backup::connect(&app, &controller);
         cloud::connect(&app, &controller);
         update::connect(&app, &controller);
@@ -222,7 +230,10 @@ fn update_work(app: &App) {
     thread_local! {
         static LAST: RefCell<Option<String>> = const { RefCell::new(None) };
     }
-    let work = if app.get_signing_in() || app.global::<Cloud>().get_waiting() {
+    let work = if app.get_signing_in()
+        || app.global::<Cloud>().get_waiting()
+        || app.global::<Notes>().get_waiting()
+    {
         Some("Waiting for the sign-in".to_string())
     } else if app.get_busy() {
         Some(app.get_summary().to_string())

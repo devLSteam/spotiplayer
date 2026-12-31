@@ -1,0 +1,90 @@
+// How the app is doing, for whoever looks for a mistake.
+
+import { Feel, Haptics, ScrollFeel } from "look.slint";
+import { Label, Pill, RoundButton, Theme } from "theme.slint";
+
+// Without a value, it is the title of those below.
+export struct DebugFact { name: string, value: string }
+
+export global Debug {
+    in property <bool> on;
+    in-out property <bool> open;
+    // The chip tells how fast the app is.
+    in-out property <bool> fps: true;
+    in property <string> speed;
+    in property <[DebugFact]> facts;
+    callback toggle();
+    callback look();
+    callback copy();
+}
+
+// Always there, so that it can be opened from any page.
+export component DebugChip inherits Rectangle {
+    width: text.preferred-width + 20px;
+    height: 24px;
+    border-radius: 12px;
+    background: Theme.shade.with-alpha(0.753);
+    text := Label { text: Debug.fps && Debug.speed != "" ? Debug.speed : "Debug"; font-size: 11px; horizontal-alignment: center; overflow: clip; }
+    TouchArea {
+        accessible-role: button;
+        accessible-label: "Debug";
+        clicked => { Haptics.play(Feel.tick); Debug.open = true; Debug.look(); }
+    }
+}
+
+export component DebugPanel inherits Rectangle {
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    in property <bool> phone;
+    background: #00000080;
+    TouchArea { clicked => { Debug.open = false; } }
+    Rectangle {
+        x: root.phone ? 0px : root.width - self.width - 16px;
+        y: root.phone ? 0px : 16px;
+        width: root.phone ? root.width : min(root.width - 32px, 460px);
+        height: root.phone ? root.height : root.height - 32px;
+        border-radius: root.phone ? 0px : 12px;
+        background: Theme.card;
+        clip: true;
+        TouchArea { }
+        VerticalLayout {
+            padding-top: root.phone ? root.inset-top : 0px;
+            HorizontalLayout {
+                height: 64px;
+                padding-left: 16px;
+                padding-right: 8px;
+                spacing: 8px;
+                Label { text: "Debug"; font-size: 20px; font-weight: 700; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Pill { text: "FPS"; selected: Debug.fps; clicked => { Debug.fps = !Debug.fps; } } }
+                VerticalLayout { alignment: center; Pill { text: "Copy"; clicked => { Debug.copy(); } } }
+                VerticalLayout { alignment: center; RoundButton { icon: @image-url("icons/x.svg"); label: "Close"; tint: Theme.text; clicked => { Debug.open = false; } } }
+            }
+            list := Flickable {
+                ScrollFeel { position: list.content-y; way: list.content-height - list.height; }
+                vertical-stretch: 1;
+                content-width: self.width;
+                content-height: rows.preferred-height;
+                rows := VerticalLayout {
+                    width: list.width;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: root.inset-bottom + 24px;
+                    for fact in Debug.facts: HorizontalLayout {
+                        padding-top: fact.value == "" ? 18px : 3px;
+                        padding-bottom: 3px;
+                        spacing: 12px;
+                        if fact.value == "": Text { text: fact.name; color: Theme.text; font-size: 15px; font-weight: 700; }
+                        if fact.value != "": Text { width: 112px; text: fact.name; color: Theme.muted; font-size: 13px; }
+                        if fact.value != "": Text {
+                            horizontal-stretch: 1;
+                            text: fact.value;
+                            color: Theme.text;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

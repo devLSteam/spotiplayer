@@ -6,15 +6,16 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use spotiplayer_core::browse::{Entry, Kind, Link};
-use spotiplayer_core::people::Activity;
+use spotiplayer_core::people::{user_name, Activity};
 use spotiplayer_core::Job;
 
 use crate::covers::{self, EntryModel, Row};
 use crate::store::Links;
 use crate::{
-    account, boards, library, menu, pages, playback, App, Client, Controller, People, Playback,
+    account, boards, library, menu, notes, pages, playback, App, Bubble, Client, Controller,
+    People, Playback,
 };
 
 /// They are looked at whenever the menu opens, but not asked for that often.
@@ -25,6 +26,7 @@ thread_local! {
     static ARTISTS: Rc<EntryModel> = EntryModel::new(covers::ROW);
     static FACES: Rc<EntryModel> = EntryModel::new(covers::ROW);
     static SONGS: Rc<EntryModel> = EntryModel::new(covers::ROW);
+    static BUBBLES: Rc<VecModel<Bubble>> = Rc::default();
     static FRIENDS: RefCell<Vec<Activity>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -33,6 +35,7 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
     people.set_artists(ModelRc::from(ARTISTS.with(Rc::clone)));
     people.set_friends(ModelRc::from(FACES.with(Rc::clone)));
     people.set_songs(ModelRc::from(SONGS.with(Rc::clone)));
+    people.set_bubbles(ModelRc::from(BUBBLES.with(Rc::clone)));
     on!(people.on_visit, c, |c, app, artist| {
         app.global::<People>().set_choosing(false);
         pages::open_uri(&c, &app, &artist.uri, &artist.title)
@@ -45,6 +48,9 @@ pub fn connect(app: &App, c: &Rc<Controller>) {
         }
     });
     on!(people.on_friend, c, |c, app, friend| {
+        if notes::open(&app, &friend.uri) {
+            return;
+        }
         app.global::<Client>().set_drawer(false);
         menu::entry_menu(&app, &friend)
     });
@@ -168,6 +174,32 @@ pub fn load_friends(c: &Rc<Controller>, app: &App) {
 }
 
 pub fn keep_friends(friends: Vec<Activity>) {
+    FRIENDS.set(friends);
+    show_friends_row();
+}
+
+/// Those with a note first, also if nobody knows what they listen to.
+fn in_row(mut friends: Vec<Activity>, authors: Vec<Entry>) -> Vec<Activity> {
+    let mut all: Vec<Activity> = Vec::new();
+    for author in authors {
+        let name = user_name(&author.uri);
+        let at = friends.iter().position(|f| user_name(&f.uri) == name);
+        all.push(match at {
+            Some(at) => friends.remove(at),
+            None => Activity {
+                uri: author.uri,
+                name: author.title,
+                cover_url: author.cover_url,
+                ..Default::default()
+            },
+        });
+    }
+    all.extend(friends);
+    all
+}
+
+pub fn show_friends_row() {
+    let friends = in_row(FRIENDS.with_borrow(Clone::clone), notes::authors());
     let face = |friend: &Activity| Row {
         entry: Entry {
             uri: friend.uri.clone(),
@@ -193,10 +225,15 @@ pub fn keep_friends(friends: Vec<Activity>) {
         },
         ..Default::default()
     };
+    let bubbles: Vec<Bubble> = friends.iter().map(|f| notes::bubble_of(&f.uri)).collect();
+    BUBBLES.with(|model| {
+        if !model.iter().eq(bubbles.iter().cloned()) {
+            model.set_vec(bubbles);
+        }
+    });
     // The songs first, as the row looks them up by its place.
     SONGS.with(|model| model.set(friends.iter().map(song).collect()));
     FACES.with(|model| model.set(friends.iter().map(face).collect()));
-    FRIENDS.set(friends);
 }
 
 /// What somebody listens to.
@@ -207,4 +244,28 @@ pub fn activity_of(uri: &str) -> Option<Activity> {
 /// After signing out.
 pub fn forget() {
     keep_friends(Vec::new());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puts_notes_first_and_nobody_twice() {
+        let friend = |name: &str, title: &str| Activity {
+            uri: format!("spotify:user:{name}"),
+            title: title.into(),
+            ..Default::default()
+        };
+        let author = |name: &str| Entry {
+            uri: format!("spotify:user:{name}"),
+            title: name.into(),
+            ..Default::default()
+        };
+        let friends = vec![friend("ida", "A"), friend("max%2E1", "B")];
+        let row = in_row(friends, vec![author("nora"), author("max.1")]);
+        let titles: Vec<&str> = row.iter().map(|friend| friend.title.as_str()).collect();
+        assert_eq!(titles, ["", "B", "A"]);
+        assert_eq!(row[0].name, "nora");
+    }
 }

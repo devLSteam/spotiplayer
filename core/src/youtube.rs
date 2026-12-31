@@ -639,15 +639,24 @@ pub fn details(job: &Job) -> Result<Details> {
     Ok(known().entry(uri).or_insert(details).clone())
 }
 
-/// Words of a song. YouTube Music does not say when they are sung.
-pub fn lyrics(uri: &str) -> Result<Option<Vec<crate::Line>>> {
+fn song(uri: &str) -> Result<crate::lrclib::Song> {
     let details = details(&Job::of(uri)?)?;
-    crate::lrclib::find(&crate::lrclib::Song {
+    Ok(crate::lrclib::Song {
         title: details.known.title,
         artist: details.known.artist,
         album: details.known.album,
         duration_ms: details.duration_ms,
     })
+}
+
+/// Words of a song. YouTube Music does not say when they are sung.
+pub fn lyrics(uri: &str) -> Result<Option<Vec<crate::Line>>> {
+    crate::lrclib::find(&song(uri)?)
+}
+
+/// When each word is sung, as far as somebody wrote it down.
+pub fn sung_words(uri: &str, lines: &[crate::Line]) -> Result<Vec<crate::Sung>> {
+    crate::lrclib::words(&song(uri)?, lines)
 }
 
 // The sound.

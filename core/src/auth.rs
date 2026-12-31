@@ -110,14 +110,29 @@ pub(crate) fn unix_now() -> u64 {
         .as_secs()
 }
 
-fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<StoredToken> {
+fn redirect() -> String {
+    format!("http://127.0.0.1:{REDIRECT_PORT}{REDIRECT_PATH}")
+}
+
+/// What a sign-in in the browser gives. Worth a token to whoever has both.
+pub(crate) struct Proof {
+    pub code: String,
+    pub verifier: String,
+}
+
+/// Lets the user sign in with these permissions.
+pub(crate) fn ask_browser(
+    scopes: &str,
+    cancel: &CancellationToken,
+    prompt: &dyn Fn(Prompt),
+) -> Result<Proof> {
     let Challenge {
         verifier,
         challenge,
     } = Challenge::new();
     let state = random_text(16);
 
-    let redirect = format!("http://127.0.0.1:{REDIRECT_PORT}{REDIRECT_PATH}");
+    let redirect = redirect();
     let url = format!(
         "https://accounts.spotify.com/authorize?\
          client_id={CLIENT_ID}\
@@ -126,7 +141,7 @@ fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<
          &code_challenge_method=S256\
          &code_challenge={challenge}\
          &state={state}\
-         &scope={SCOPES}",
+         &scope={scopes}",
         urlencoding::encode(&redirect)
     );
 
@@ -136,6 +151,12 @@ fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<
     prompt(Prompt::Waiting(&redirect));
 
     let code = waiting.code(cancel)?;
+    Ok(Proof { code, verifier })
+}
+
+fn browser_login(cancel: &CancellationToken, prompt: &dyn Fn(Prompt)) -> Result<StoredToken> {
+    let Proof { code, verifier } = ask_browser(SCOPES, cancel, prompt)?;
+    let redirect = redirect();
     let json = token_request(&[
         ("client_id", CLIENT_ID),
         ("grant_type", "authorization_code"),

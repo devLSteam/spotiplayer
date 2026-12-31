@@ -111,7 +111,7 @@ pub struct Sent {
     pub state: State,
 }
 
-fn read<T: DeserializeOwned>(answer: Value) -> Result<T> {
+pub(crate) fn read<T: DeserializeOwned>(answer: Value) -> Result<T> {
     serde_json::from_value(answer)
         .map_err(|_| Error::Other("unreadable answer of the server".into()))
 }
@@ -268,7 +268,7 @@ impl Cloud {
     }
 
     #[cfg(test)]
-    fn at(path: PathBuf, server: &str) -> Self {
+    pub(crate) fn at(path: PathBuf, server: &str) -> Self {
         let cloud = Self::unopened(Secret::new(path), server);
         cloud.read();
         cloud
@@ -431,7 +431,7 @@ impl Cloud {
     }
 
     /// As the user who is signed in.
-    fn call(&self, path: &str, body: Option<&Value>) -> Result<Value> {
+    pub(crate) fn call(&self, path: &str, body: Option<&Value>) -> Result<Value> {
         let url = format!("{}{path}", self.server);
         let send = |token: &str| {
             let bearer = format!("Bearer {token}");
@@ -567,7 +567,7 @@ impl Cloud {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc::{channel, Receiver};
@@ -575,7 +575,7 @@ mod tests {
     use super::*;
 
     /// Gives these answers one after the other and tells what was asked.
-    fn server(answers: Vec<(u16, Value)>) -> (String, Receiver<(String, Value)>) {
+    pub(crate) fn server(answers: Vec<(u16, Value)>) -> (String, Receiver<(String, Value)>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let (asked, questions) = channel();
@@ -612,7 +612,7 @@ mod tests {
         (address, questions)
     }
 
-    fn session(access: &str, refresh: &str) -> Value {
+    pub(crate) fn session(access: &str, refresh: &str) -> Value {
         json!({
             "access_token": access, "refresh_token": refresh, "expires_in": 3600,
             "user": {"id": "u1", "email": "a@example.invalid",

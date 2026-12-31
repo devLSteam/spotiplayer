@@ -54,7 +54,7 @@ export global JamState {
     callback open-links(bool);
 }
 
-component Face inherits Rectangle {
+export component Face inherits Rectangle {
     in property <image> source;
     in property <length> size: 36px;
     width: root.size;
@@ -104,7 +104,8 @@ component Ring inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
 
-component Wide inherits Rectangle {
+export component Wide inherits Rectangle {
+    in property <bool> busy: JamState.busy;
     in property <string> text;
     in property <image> icon;
     in property <bool> green;
@@ -112,7 +113,7 @@ component Wide inherits Rectangle {
     height: 48px;
     border-radius: 24px;
     background: root.green ? Theme.accent : Theme.text;
-    opacity: touch.pressed || JamState.busy ? 0.7 : 1;
+    opacity: touch.pressed || root.busy ? 0.7 : 1;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
@@ -122,7 +123,7 @@ component Wide inherits Rectangle {
         VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-accent; width: 20px; height: 20px; } }
         Label { text: root.text; color: Theme.on-accent; font-size: 16px; font-weight: 700; overflow: clip; }
     }
-    touch := TouchArea { enabled: !JamState.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+    touch := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
 
 component Head inherits Rectangle {

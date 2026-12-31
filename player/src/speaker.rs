@@ -782,6 +782,7 @@ fn build<T: SizedSample + FromSample<f32>>(
         let mut frames = out.chunks_mut(channels);
         let watched = shared.watch.is_on() && !held;
         let (now, latency) = (Instant::now(), together::latency(info));
+        shared.watch.set_latency(latency);
         let mut count = 0;
         let mut put = |(left, right): Frame| {
             if watched {

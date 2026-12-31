@@ -156,7 +156,8 @@ fn connect_account(app: &App, c: &Rc<Controller>) {
     );
     on!(client.on_show_drawer, c, |c, app| {
         crate::private::show(&app);
-        crate::people::load_friends(&c, &app)
+        crate::people::load_friends(&c, &app);
+        crate::notes::opened(&c, &app)
     });
     on!(client.on_show_all, c, |c, app, uri| {
         let artist = app.global::<Client>().get_artist();

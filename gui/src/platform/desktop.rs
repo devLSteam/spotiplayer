@@ -667,6 +667,9 @@ fn attach(app: &App) {
         if let winit::event::WindowEvent::Occluded(covered) = event {
             COVERED.store(*covered, Ordering::Relaxed);
         }
+        if matches!(event, winit::event::WindowEvent::RedrawRequested) {
+            crate::stats::draws();
+        }
         EventResult::Propagate
     });
     instance::listen(&meeting_point(), |text| {

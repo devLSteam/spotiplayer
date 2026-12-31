@@ -39,6 +39,8 @@ pub struct Watch {
     start: OnceLock<Instant>,
     /// Where the sound is around the head: two `f32`.
     place: AtomicU64,
+    /// How long the sound takes from here to the ear, in milliseconds.
+    latency: AtomicU64,
     seen: Mutex<Seen>,
 }
 
@@ -121,6 +123,16 @@ impl Watch {
             f32::from_bits((bits >> 32) as u32),
             f32::from_bits(bits as u32),
         )
+    }
+
+    /// How much later than the player says it is heard.
+    pub fn latency(&self) -> Duration {
+        Duration::from_millis(self.latency.load(Ordering::Relaxed))
+    }
+
+    pub(crate) fn set_latency(&self, latency: Duration) {
+        self.latency
+            .store(latency.as_millis() as u64, Ordering::Relaxed);
     }
 
     pub(crate) fn set_place(&self, (x, y): (f32, f32)) {

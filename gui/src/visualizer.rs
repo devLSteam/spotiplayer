@@ -96,7 +96,7 @@ fn run(looks: &Receiver<Look>, show: impl Fn(SharedPixelBuffer<Rgb8Pixel>, bool)
         if let Some(size) = look.screen {
             let small: Vec<_> = visuals.pixels().collect();
             let screen = screen.get_or_insert_with(Screen::default);
-            show(screen.enlarge(&small, visuals.width(), size), true);
+            show(screen.enlarge(&small, visuals.width(), size, true), true);
             continue;
         }
         let mut pixels = SharedPixelBuffer::new(visuals.width() as u32, visuals.height() as u32);

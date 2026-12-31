@@ -1,5 +1,6 @@
 // All settings.
 
+import { Debug } from "debug.slint";
 import { AccountRows, Cloud, RecoveryCode } from "cloud.slint";
 import { Backup, Client, Sound, Wishes, YouTube } from "client.slint";
 import { FormatChips, QualityChips } from "rows.slint";
@@ -151,7 +152,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Content and display", about: "Lyrics • Canvas • Podcasts", icon: @image-url("icons/music.svg") },
         { name: "This device", about: root.folder-is-path ? "Window • Links" : "Haptics • Frame rate • Links", icon: root.folder-is-path ? @image-url("icons/monitor.svg") : @image-url("icons/smartphone.svg") },
         { name: "Storage and backup", about: "Cache • Save • Restore", icon: @image-url("icons/history.svg") },
-        { name: "About", about: "Version • Log", icon: @image-url("icons/info.svg") },
+        { name: "About", about: "Version • Log • Debug", icon: @image-url("icons/info.svg") },
     ];
     private property <[Found]> all: [
         { name: "Log out of Spotify", part: 1 },
@@ -199,6 +200,7 @@ export component SettingsPage inherits Rectangle {
         { name: "Usage statistics", part: 9 },
         { name: "Crash reports", part: 9 },
         { name: "Log", part: 9 },
+        { name: "Debug mode", part: 9 },
     ];
     private property <length> bar: root.inset-top + 56px;
     init => { Preferences.show(Preferences.wanted); Preferences.wanted = 0; }
@@ -600,12 +602,12 @@ export component SettingsPage inherits Rectangle {
                         color: Theme.muted;
                         font-size: 12px;
                         wrap: word-wrap;
-                        // Five taps show how fast the app is.
+                        // Five taps are a shortcut, for when something is wrong.
                         TouchArea {
                             property <int> taps;
                             clicked => { Haptics.play(Feel.tick);
                                 self.taps += 1;
-                                if (self.taps == 5) { self.taps = 0; Look.toggle-stats(); }
+                                if (self.taps == 5) { self.taps = 0; Debug.toggle(); }
                             }
                         }
                     }
@@ -614,7 +616,10 @@ export component SettingsPage inherits Rectangle {
                         // As wide as the logo and moved by its padding, to line up with the text.
                         AboutSlint { x: -12px; width: 128px; height: 100%; }
                     }
-                    Toggle { text: "Send usage statistics and crash reports"; checked: Usage.on; toggled => { Usage.answer(!Usage.on); } }
+                    Section {
+                        Toggle { text: "Send usage statistics and crash reports"; checked: Usage.on; toggled => { Usage.answer(!Usage.on); } }
+                        Toggle { text: "Debug mode"; checked: Debug.on; toggled => { Debug.toggle(); } }
+                    }
                     Section {
                         HorizontalLayout {
                             alignment: start;

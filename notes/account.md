@@ -17,6 +17,8 @@ rows, and all changes go through functions. `core/src/cloud.rs` is the client,
 | `diary/<device>/<n>` | What was heard on one device, 56 days each. Only that device writes it |
 | `diary/before/<n>` | The history from Spotify and restored backups |
 
+Notes and chats with friends are stored apart from this, see `notes.md` and `social.md`.
+
 Not synced: sign-ins, music, downloads, the cache and the queue.
 
 ## How

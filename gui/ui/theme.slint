@@ -96,6 +96,54 @@ export component Label inherits Text {
     overflow: elide;
 }
 
+// A single line that runs through if there is too little room for it.
+export component Ticker inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    in property <color> tint: Theme.text;
+    // While it fits.
+    in property <TextHorizontalAlignment> horizontal-alignment;
+    property <bool> long: whole.preferred-width > root.width + 1px;
+    // From the start to that of the copy that follows.
+    property <length> way: whole.preferred-width + 48px;
+    property <bool> runs;
+    property <duration> takes: root.way / 40px * 1s;
+    changed text => { root.runs = false; }
+    changed long => { root.runs = false; }
+    min-width: 0px;
+    preferred-width: whole.preferred-width;
+    height: whole.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    clip: root.long;
+    // Rests at the start for a while, so that it can be read there.
+    Timer { interval: root.runs ? root.takes : 3s; running: root.long; triggered => { root.runs = !root.runs; } }
+    whole := Label {
+        x: root.runs ? -root.way : 0px;
+        animate x { duration: root.runs ? root.takes : 0ms; easing: linear; }
+        width: root.long ? self.preferred-width : root.width;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.tint;
+        overflow: clip;
+        horizontal-alignment: root.long ? TextHorizontalAlignment.left : root.horizontal-alignment;
+        accessible-role: none;
+    }
+    if root.long: Label {
+        x: whole.x + root.way;
+        width: self.preferred-width;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.tint;
+        overflow: clip;
+        accessible-role: none;
+    }
+    @children
+}
+
 export component Icon inherits Image {
     in property <color> tint: Theme.text;
     colorize: root.tint;

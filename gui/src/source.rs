@@ -12,9 +12,9 @@ use spotiplayer_core::jam::Jam;
 use spotiplayer_core::people::{Activity, Blend, Profile};
 use spotiplayer_core::sharing::Access;
 use spotiplayer_core::tempo::Tempo;
-use spotiplayer_core::Line;
 use spotiplayer_core::{shelf, youtube, Error};
 use spotiplayer_core::{Client, Collection, Details, Job, Result};
+use spotiplayer_core::{Line, Sung};
 
 use crate::{demo, marks::Mark};
 
@@ -328,6 +328,15 @@ impl Source {
             return youtube(move || youtube::lyrics(&uri)).await;
         }
         ask!(self, client => client.lyrics_of(uri), Ok(demo::lyrics(uri)))
+    }
+
+    /// When the words of these lines are sung. Empty if nobody knows.
+    pub async fn sung_words(&self, uri: &str, lines: Vec<Line>) -> Result<Vec<Sung>> {
+        if youtube::is(uri) {
+            let uri = uri.to_string();
+            return youtube(move || youtube::sung_words(&uri, &lines)).await;
+        }
+        ask!(self, client => client.sung_words(uri, lines), Ok(Vec::new()))
     }
 
     /// How fast these songs are, as far as Spotify knows.

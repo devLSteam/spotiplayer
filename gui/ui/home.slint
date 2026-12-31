@@ -2,7 +2,9 @@
 
 import { Client, Wishes, YouTube } from "client.slint";
 import { Avatar, Chip, EntryCover, EntryPlay, EntryTouch, Playing, Shelves } from "entries.slint";
+import { Notes } from "notes.slint";
 import { Playback } from "playback.slint";
+import { InboxButton } from "social.slint";
 import { Icon, Label, PageScroll, Pill, Theme } from "theme.slint";
 import { Entry } from "types.slint";
 
@@ -113,5 +115,6 @@ export component HomePage inherits Rectangle {
                 clicked => { Client.home-filter = i; Client.home-y = 0; Client.show-home(); }
             }
         }
+        if !root.beside && Notes.on: InboxButton { x: parent.width - 56px; y: root.inset-top + 4px; }
     }
 }

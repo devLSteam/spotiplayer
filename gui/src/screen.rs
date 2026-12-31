@@ -57,13 +57,24 @@ fn between(from: usize, to: usize, scale: f32) -> Vec<Between> {
     (0..to).map(place).collect()
 }
 
+/// One color of a pixel between two others.
+#[inline(always)]
+fn finish(a: i32, b: i32, part: i32, grain: i32, shade: i32, finer: i32) -> u8 {
+    let color = (a + (((b - a) * part) >> 8)) >> 8;
+    let room = if grain > 0 { 255 - color } else { color };
+    (((color + ((room * grain) >> (8 + finer))) * shade) >> 8) as u8
+}
+
 impl Screen {
-    /// `small` has rows of `width` pixels.
+    /// `small` has rows of `width` pixels. `shaded` is for what is in front of
+    /// the visualizer; else there is just enough grain to hide the steps
+    /// between colors.
     pub fn enlarge(
         &self,
         small: &[[u8; 3]],
         width: usize,
         (across, down): (u32, u32),
+        shaded: bool,
     ) -> SharedPixelBuffer<Rgb8Pixel> {
         let mut large = SharedPixelBuffer::new(across, down);
         let (across, down) = (across as usize, down as usize);
@@ -75,27 +86,39 @@ impl Screen {
         let columns = between(width, across, scale);
         let rows = between(height, down, scale);
         let shades: Vec<i32> = (0..across)
-            .map(|n| shade(n as f32 / across as f32))
+            .map(|n| match shaded {
+                true => shade(n as f32 / across as f32),
+                false => 256,
+            })
             .collect();
+        let finer = if shaded { 0 } else { 3 };
+        // Written out, as the app is built to be small and not to be fast.
         let row = |n: usize, line: &mut [Rgb8Pixel], mixed: &mut Vec<[i32; 3]>| {
             let (one, part) = rows[n];
             let above = &small[one * width..][..width];
             let below = &small[(one + 1) * width..][..width];
             mixed.clear();
-            mixed.extend(above.iter().zip(below).map(|(a, b)| {
-                [0, 1, 2]
-                    .map(|i| (i32::from(a[i]) << 8) + (i32::from(b[i]) - i32::from(a[i])) * part)
-            }));
+            for (a, b) in above.iter().zip(below) {
+                let (red, green, blue) = (i32::from(a[0]), i32::from(a[1]), i32::from(a[2]));
+                mixed.push([
+                    (red << 8) + (i32::from(b[0]) - red) * part,
+                    (green << 8) + (i32::from(b[1]) - green) * part,
+                    (blue << 8) + (i32::from(b[2]) - blue) * part,
+                ]);
+            }
             let grain = &self.grain[n % SIDE * SIDE..][..SIDE];
-            let places = columns.iter().zip(&shades).zip(grain.iter().cycle());
-            for (pixel, ((&(one, part), &shade), &grain)) in line.iter_mut().zip(places) {
-                let (a, b) = (mixed[one], mixed[one + 1]);
-                let [r, g, b] = [0, 1, 2].map(|i| {
-                    let color = (a[i] + (((b[i] - a[i]) * part) >> 8)) >> 8;
-                    let room = if grain > 0 { 255 - color } else { color };
-                    (((color + ((room * grain) >> 8)) * shade) >> 8) as u8
-                });
-                *pixel = Rgb8Pixel::new(r, g, b);
+            let mut at = 0;
+            for (pixel, (&(one, part), &shade)) in line.iter_mut().zip(columns.iter().zip(&shades))
+            {
+                let grain = grain[at];
+                at += 1;
+                if at == SIDE {
+                    at = 0;
+                }
+                let (a, b) = (&mixed[one], &mixed[one + 1]);
+                pixel.r = finish(a[0], b[0], part, grain, shade, finer);
+                pixel.g = finish(a[1], b[1], part, grain, shade, finer);
+                pixel.b = finish(a[2], b[2], part, grain, shade, finer);
             }
         };
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -123,7 +146,7 @@ mod tests {
     fn fills_the_screen_and_is_darker_at_the_right() {
         let screen = Screen::default();
         for size in [(1920, 1080), (1001, 563), (64, 900), (3, 2)] {
-            let large = screen.enlarge(&[[200, 100, 50]; 48 * 27], 48, size);
+            let large = screen.enlarge(&[[200, 100, 50]; 48 * 27], 48, size, true);
             assert_eq!((large.width(), large.height()), size);
             let pixels = large.as_slice();
             let first = pixels[0];
@@ -132,7 +155,7 @@ mod tests {
             assert!(last.r < 100, "{last:?}");
         }
         // As while the window is minimized.
-        assert_eq!(screen.enlarge(&[[0; 3]; 4], 2, (0, 0)).width(), 0);
+        assert_eq!(screen.enlarge(&[[0; 3]; 4], 2, (0, 0), true).width(), 0);
     }
 
     #[test]
@@ -143,7 +166,7 @@ mod tests {
                 *pixel = [255; 3];
             }
         }
-        let large = Screen::default().enlarge(&small, 40, (400, 200));
+        let large = Screen::default().enlarge(&small, 40, (400, 200), true);
         let at = |row: usize| large.as_slice()[row * 400].r;
         assert!(at(85) < 25 && at(115) > 230, "{} {}", at(85), at(115));
     }

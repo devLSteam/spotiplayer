@@ -1,13 +1,11 @@
-//! A small display of how fast the app is, for phones where nothing else can
-//! tell. Tapping the version in the settings five times shows it.
+//! How fast the app is, for the debug mode.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, RenderingState, Timer, TimerMode};
+use slint::{ComponentHandle, RenderingState};
 
-use crate::{App, Look};
+use crate::App;
 
 /// Longer waits mean that nothing moved, not that a frame was slow.
 const STILL: Duration = Duration::from_millis(100);
@@ -41,58 +39,94 @@ impl Frames {
     }
 }
 
+#[derive(Default)]
+struct State {
+    frames: Frames,
+    started: Option<Instant>,
+    /// How long it took until the first one was seen.
+    first: Option<Duration>,
+    /// The renderer tells itself when it is done.
+    told: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::default();
+}
+
+fn drawn() {
+    STATE.with_borrow_mut(|state| {
+        let now = Instant::now();
+        if state.first.is_none() {
+            state.first = state.started.map(|started| now - started);
+        }
+        state.frames.drawn(now);
+    });
+}
+
+/// The window begins to draw. Only needed where the renderer tells nothing.
+#[cfg(not(target_os = "android"))]
+pub fn draws() {
+    if !STATE.with_borrow(|state| state.told) {
+        drawn();
+    }
+}
+
 pub fn connect(app: &App, started: Instant) {
-    let frames = Rc::new(RefCell::new(Frames::default()));
-    let first = Rc::new(Cell::new(None));
-    let (seen, first_seen) = (frames.clone(), first.clone());
     let heard = app.window().set_rendering_notifier(move |state, _| {
         if matches!(state, RenderingState::AfterRendering) {
-            let now = Instant::now();
-            if first_seen.get().is_none() {
-                first_seen.set(Some(now - started));
-            }
-            seen.borrow_mut().drawn(now);
+            drawn();
         }
     });
-    if let Err(e) = heard {
-        log::debug!("frames are not counted: {e}");
+    if let Err(e) = &heard {
+        log::debug!("the renderer does not count frames: {e}");
     }
-    let timer = Timer::default();
-    let weak = app.as_weak();
-    app.global::<Look>().on_toggle_stats(move || {
-        let Some(app) = weak.upgrade() else { return };
-        if timer.running() {
-            timer.stop();
-            app.global::<Look>().set_stats("".into());
-            return;
-        }
-        app.global::<Look>().set_stats("…".into());
-        frames.borrow_mut().took.clear();
-        let (weak, frames, first) = (weak.clone(), frames.clone(), first.clone());
-        let mut last = (Instant::now(), cpu_time());
-        let mut speed = None;
-        timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
-            let Some(app) = weak.upgrade() else { return };
-            speed = frames.borrow_mut().sum_up().or(speed);
-            let now = (Instant::now(), cpu_time());
-            let mut parts = Vec::new();
-            if let Some((fps, longest)) = speed {
-                parts.push(format!("{fps:.0} fps, max {} ms", longest.as_millis()));
-            }
-            if let Some(megabytes) = memory() {
-                parts.push(format!("{megabytes} MB"));
-            }
-            if let (Some(before), Some(after)) = (last.1, now.1) {
-                let share = (after - before).as_secs_f64() / (now.0 - last.0).as_secs_f64();
-                parts.push(format!("CPU {:.0} %", share * 100.0));
-            }
-            if let Some(first) = first.get() {
-                parts.push(format!("start {} ms", first.as_millis()));
-            }
-            last = now;
-            app.global::<Look>().set_stats(parts.join("  ").into());
-        });
+    STATE.with_borrow_mut(|state| {
+        state.started = Some(started);
+        state.told = heard.is_ok();
     });
+}
+
+/// How the app did since the last look.
+#[derive(Clone, Debug, Default)]
+pub struct Speed {
+    /// Frames per second and the longest one, when something moved last.
+    pub frames: Option<(f64, Duration)>,
+    pub megabytes: Option<u64>,
+    /// Of one core, from 0 to 1.
+    pub cpu: Option<f64>,
+    pub start: Option<Duration>,
+}
+
+pub struct Meter {
+    at: Instant,
+    cpu: Option<Duration>,
+    frames: Option<(f64, Duration)>,
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        STATE.with_borrow_mut(|state| state.frames.took.clear());
+        Self {
+            at: Instant::now(),
+            cpu: cpu_time(),
+            frames: None,
+        }
+    }
+
+    pub fn read(&mut self) -> Speed {
+        let (frames, start) = STATE.with_borrow_mut(|state| (state.frames.sum_up(), state.first));
+        self.frames = frames.or(self.frames);
+        let (at, cpu) = (Instant::now(), cpu_time());
+        let used = cpu.zip(self.cpu).map(|(now, before)| now - before);
+        let share = used.map(|used| used.as_secs_f64() / (at - self.at).as_secs_f64().max(0.001));
+        (self.at, self.cpu) = (at, cpu);
+        Speed {
+            frames: self.frames,
+            megabytes: memory(),
+            cpu: share,
+            start,
+        }
+    }
 }
 
 /// What the app has for itself and its part of what it shares, in megabytes.

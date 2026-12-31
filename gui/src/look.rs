@@ -156,6 +156,7 @@ pub fn show(app: &App, settings: &Settings) {
     if !settings.canvas {
         crate::canvas::hide(app);
     }
+    crate::debug::pass(app, settings.debug);
     crate::visualizer::pass(app, settings.visualizer, settings.visual_style);
     if RATE.swap(settings.frame_rate, Ordering::Relaxed) != settings.frame_rate {
         platform::set_frame_rate(settings.frame_rate);

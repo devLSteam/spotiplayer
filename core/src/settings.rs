@@ -96,6 +96,8 @@ pub struct Settings {
     /// Decibels for each band of the equalizer.
     pub equalizer: [f32; 6],
     pub studio: Studio,
+    /// Show how the app is doing.
+    pub debug: bool,
 }
 
 /// Pauses to choose from; the first is the usual one.
@@ -145,6 +147,7 @@ impl Default for Settings {
             lag_ms: 0,
             equalizer: [0.0; 6],
             studio: Studio::default(),
+            debug: false,
         }
     }
 }
@@ -226,6 +229,7 @@ mod tests {
                 tempo: 0.8,
                 ..Default::default()
             },
+            debug: true,
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

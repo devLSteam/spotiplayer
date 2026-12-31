@@ -70,7 +70,7 @@ pub enum Blend {
 }
 
 /// The account name in the address of a user, which may be encoded or not.
-fn user_name(uri: &str) -> String {
+pub fn user_name(uri: &str) -> String {
     let name = uri.strip_prefix("spotify:user:").unwrap_or_default();
     urlencoding::decode(name).unwrap_or_default().into_owned()
 }

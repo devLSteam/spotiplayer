@@ -16,9 +16,11 @@ use spotiplayer_core::credits::{Credits, Person};
 use spotiplayer_core::folders::Folders;
 use spotiplayer_core::jam::{Jam, Member};
 use spotiplayer_core::local;
+use spotiplayer_core::notes::{Note, Notes};
 use spotiplayer_core::people::{Activity, Profile};
 use spotiplayer_core::settings::Settings;
 use spotiplayer_core::sharing::Access;
+use spotiplayer_core::social::{Chat, DaySong, DaySongs, Favourite, Message, Moment, Taste, What};
 use spotiplayer_core::tempo::Tempo;
 use spotiplayer_core::uri::LIKED_SONGS;
 use spotiplayer_core::{Collection, Details, Error, Job, Line, Offer, Result};
@@ -109,11 +111,15 @@ pub fn song(number: u32) -> Song {
         };
     }
     let album = mix(number / 9);
-    let title = format!(
+    let mut title = format!(
         "{} {}",
         pick(&FIRST, number),
         pick(&SECOND, number / 12 + number)
     );
+    // Too long for most places.
+    if number % 40 == 1 {
+        title += " (From the Original Motion Picture Soundtrack) [Extended Night Version]";
+    }
     Song {
         title: match number % 7 {
             3 => format!("{title} (feat. {})", pick(&ARTISTS, number / 7)),
@@ -895,6 +901,130 @@ pub fn friends() -> Vec<Activity> {
         }
     };
     (0..FRIENDS.len() as u32).map(activity).collect()
+}
+
+pub fn notes() -> Notes {
+    let note = |index: u32, text: &str, song: Option<u32>, tags: &[&str]| Note {
+        id: format!("note{index}"),
+        by: FRIENDS[index as usize].to_lowercase(),
+        text: text.into(),
+        track: song.map(|number| format!("spotify:track:{}", id(number))),
+        start_ms: 42_000,
+        tags: tags.iter().map(|tag| tag.to_string()).collect(),
+        made_at: now() - i64::from(index + 1) * 5000,
+        until: now() + 60_000,
+        ..Default::default()
+    };
+    Notes {
+        me: Some("demo".into()),
+        notes: vec![
+            note(
+                1,
+                "This one for the drive tonight",
+                Some(71),
+                &["demo", "lea"],
+            ),
+            note(2, "", Some(102), &[]),
+            note(4, "Who has a spare ticket?", None, &[]),
+        ],
+        answers: Vec::new(),
+    }
+}
+
+fn address(number: u32) -> Option<String> {
+    Some(format!("spotify:track:{}", id(number)))
+}
+
+/// What was written with this friend.
+pub fn messages(name: &str) -> Vec<Message> {
+    let texts: &[(bool, What, &str, Option<u32>, u32)] = &match name {
+        "jonas" => vec![
+            (false, What::Text, "Are you coming on Saturday?", None, 0),
+            (true, What::Text, "Sure, I bring the speakers", None, 0),
+            (false, What::Song, "For the way there", Some(71), 0),
+            (true, What::Moment, "This drop!", Some(71), 83_000),
+            (false, What::Reaction, "🔥", Some(102), 0),
+            (
+                false,
+                What::Jam,
+                "https://open.spotify.com/socialsession/demo",
+                None,
+                0,
+            ),
+        ],
+        "lea" => vec![(true, What::Song, "", Some(102), 0)],
+        "max" => vec![(false, What::Text, "Hi, we met at the concert", None, 0)],
+        _ => Vec::new(),
+    };
+    let last = texts.len() as i64;
+    let message =
+        |(i, (mine, kind, text, song, at_ms)): (usize, &(bool, What, &str, Option<u32>, u32))| {
+            Message {
+                id: i as i64 + 1,
+                mine: *mine,
+                kind: *kind,
+                text: text.to_string(),
+                track: song.and_then(address),
+                at_ms: *at_ms,
+                made_at: now() - (last - i as i64) * 700,
+            }
+        };
+    texts.iter().enumerate().map(message).collect()
+}
+
+pub fn social() -> (Vec<Chat>, Vec<Moment>, DaySongs, Vec<Taste>) {
+    let chat = |with: &str, accepted: bool, unread: usize| Chat {
+        id: with.into(),
+        with: with.into(),
+        accepted,
+        asked: false,
+        read: 4,
+        unread,
+        last: messages(with).pop().unwrap_or_default(),
+    };
+    let day_song = |by: &str, number: u32| DaySong {
+        by: by.into(),
+        track: address(number).unwrap_or_default(),
+    };
+    let taste = |by: &str, minutes: u32, first: u32| Taste {
+        by: by.into(),
+        week: monday(),
+        minutes,
+        artists: (first..first + 12)
+            .map(|index| {
+                let artist = person(index);
+                Favourite {
+                    uri: artist.uri,
+                    name: artist.title,
+                }
+            })
+            .collect(),
+    };
+    (
+        vec![
+            chat("jonas", true, 2),
+            chat("max", false, 1),
+            chat("lea", true, 0),
+        ],
+        Vec::new(),
+        DaySongs {
+            own: None,
+            count: 2,
+            songs: vec![day_song("lea", 55), day_song("ida", 140)],
+        },
+        vec![
+            taste("ida", 742, 0),
+            taste("jonas", 311, 2),
+            taste("nora", 95, 5),
+        ],
+    )
+}
+
+fn monday() -> String {
+    use chrono::Datelike;
+    let day = chrono::Local::now().date_naive();
+    let past = day.weekday().num_days_from_monday();
+    (day - chrono::Days::new(past.into())).to_string()
 }
 
 pub fn invitation(kind: &str) -> String {

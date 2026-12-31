@@ -85,6 +85,12 @@ fn read_late(c: &Rc<Controller>, app: &App) -> bool {
     false
 }
 
+/// The server, if somebody is signed in there.
+pub fn server() -> Option<Arc<core::Cloud>> {
+    user()?;
+    cloud()
+}
+
 fn user() -> Option<User> {
     match demo::active() {
         true => None,
@@ -282,6 +288,7 @@ fn welcome(c: &Rc<Controller>, app: &App, result: Result<User>) {
         finish_welcome(c, app);
     }
     start(c, app);
+    crate::notes::account_changed(c, app);
 }
 
 /// Like [`welcome`], for a password that is new. It comes with a recovery
@@ -484,7 +491,10 @@ fn connect_account(app: &App, controller: &Rc<Controller>) {
             cloud.sign_out();
             Ok(())
         };
-        work(&c, &app, leave, |_, app, _| show(app));
+        work(&c, &app, leave, |c, app, _| {
+            show(app);
+            crate::notes::account_changed(c, app);
+        });
     });
     on!(ui.on_new_recovery_code, controller, |c, app| {
         let ask = |cloud: &core::Cloud| cloud.new_recovery_code();
@@ -528,8 +538,9 @@ pub fn go_back(c: &Rc<Controller>, app: &App, day: &str) {
 
 pub fn delete_account(c: &Rc<Controller>, app: &App) {
     let delete = |cloud: &core::Cloud| cloud.delete_account();
-    work(c, app, delete, |_, app, result| match result {
+    work(c, app, delete, |c, app, result| match result {
         Ok(()) => {
+            crate::notes::account_changed(c, app);
             app.set_notice("Account deleted".into());
             show(app);
         }
