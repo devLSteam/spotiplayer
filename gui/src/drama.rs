@@ -156,6 +156,22 @@ pub struct Kept {
     music: Option<(bool, Repeat)>,
 }
 
+impl Kept {
+    /// Up to 2.10, albums were taken for dramas while their names were loading.
+    fn without_music(mut self) -> Self {
+        let (albums, artists) = (&self.albums, &self.artists);
+        self.places.retain(|uri, place| {
+            let (title, artist) = (&place.entry.title, &place.entry.subtitle);
+            let parts = place.parts.iter();
+            let titles: Vec<&str> = parts.map(|p| title_of(&p.title, p.ms)).collect();
+            let said = albums.get(uri).or_else(|| artists.get(artist));
+            // Of old ones, the parts are gone.
+            said.is_some() || titles.is_empty() || looks_like(title, artist, &titles)
+        });
+        self
+    }
+}
+
 #[derive(Default)]
 struct State {
     kept: Kept,
@@ -179,7 +195,7 @@ fn read<T>(uri: &str, read: impl FnOnce(&Place) -> T) -> Option<T> {
 
 pub fn restore() {
     STATE.set(State {
-        kept: load(FILE),
+        kept: load::<Kept>(FILE).without_music(),
         ..Default::default()
     });
 }
@@ -192,13 +208,17 @@ pub fn kept() -> Kept {
 pub fn replace(app: &App, other: Kept) {
     change(|kept| {
         let music = kept.music.take();
-        *kept = Kept { music, ..other };
+        *kept = Kept {
+            music,
+            ..other.without_music()
+        };
     });
     show(app);
 }
 
 /// Adds what is not known here, and what was heard later.
 pub fn merge(other: Kept) {
+    let other = other.without_music();
     change(|kept| {
         for (uri, on) in other.albums {
             kept.albums.entry(uri).or_insert(on);
@@ -238,17 +258,31 @@ fn is_numbered(title: &str) -> bool {
     words.windows(2).any(named) || words.last().is_some_and(counted)
 }
 
+/// Titles that are not known yet are empty.
 fn looks_like(album: &str, artist: &str, titles: &[&str]) -> bool {
+    if titles.len() < MIN_PARTS {
+        return false;
+    }
     let titles = titles.iter().filter(|title| !title.is_empty());
     let (numbered, all) = titles.fold((0, 0), |(numbered, all), title| {
         (numbered + usize::from(is_numbered(title)), all + 1)
     });
-    if all < MIN_PARTS {
-        return false;
-    }
     let (album, artist) = (album.to_lowercase(), artist.to_lowercase());
     let known = |name: &&str| artist.contains(name) || album.contains(name);
-    numbered * 10 >= all * 6 || KNOWN.iter().any(known)
+    (all >= MIN_PARTS && numbered * 10 >= all * 6) || KNOWN.iter().any(known)
+}
+
+/// Until its details are there, a track is called "Track 3", which says nothing
+/// about it. It has no length then.
+fn title_of(title: &str, ms: u32) -> &str {
+    match ms {
+        0 => "",
+        _ => title,
+    }
+}
+
+fn name_of(item: &Item) -> &str {
+    title_of(&item.title, item.duration_ms)
 }
 
 /// Looks whether an album is a drama, once its tracks are known.
@@ -283,7 +317,7 @@ pub fn open(context: &Context, items: &mut [Item], start: Option<usize>) -> Opti
         return None;
     }
     let artist = artist_of(context, items);
-    let titles: Vec<&str> = items.iter().map(|item| item.title.as_str()).collect();
+    let titles: Vec<&str> = items.iter().map(name_of).collect();
     look_at(&context.uri, &context.title, &artist, &titles);
     if !is(&context.uri, &artist) {
         return None;
@@ -621,7 +655,7 @@ pub fn show(app: &App) {
         return;
     }
     if let Some((_, items)) = library::items(open.id) {
-        let titles: Vec<&str> = items.iter().map(|(_, item)| item.title.as_str()).collect();
+        let titles: Vec<&str> = items.iter().map(|(_, item)| name_of(item)).collect();
         look_at(uri, &open.title, &open.artist, &titles);
     }
     let on = is(uri, &open.artist);
@@ -805,6 +839,37 @@ mod tests {
         assert!(looks_like("Intro", "Die drei ???", &songs));
         assert!(is_numbered("Kapitel 3") && is_numbered("The Clock - 07"));
         assert!(!is_numbered("Summer of 69") && !is_numbered("Party 4 You"));
+    }
+
+    #[test]
+    fn waits_for_the_names() {
+        let names: Vec<String> = (1..8).map(|n| format!("Track {n}")).collect();
+        let loading: Vec<&str> = names.iter().map(|name| title_of(name, 0)).collect();
+        assert!(!looks_like("Cocoon", "Somebody", &loading));
+        assert!(looks_like("Folge 51", "Die drei ???", &loading));
+        let named: Vec<&str> = names.iter().map(|name| title_of(name, 1000)).collect();
+        assert!(looks_like("A Story", "Somebody", &named));
+    }
+
+    #[test]
+    fn forgets_music_that_was_taken_for_a_drama() {
+        let album = |title: &str| {
+            let mut place = place(&[1000; 7]);
+            for (index, part) in place.parts.iter_mut().enumerate() {
+                part.title = format!("{title} {index}");
+            }
+            place
+        };
+        let mut kept = Kept::default();
+        for (uri, title) in [("music", "Song"), ("said", "Song"), ("story", "Kapitel")] {
+            kept.places.insert(uri.into(), album(title));
+        }
+        kept.places.insert("old".into(), Place::default());
+        kept.albums.insert("said".into(), true);
+        let kept = kept.without_music();
+        let mut left: Vec<&str> = kept.places.keys().map(String::as_str).collect();
+        left.sort();
+        assert_eq!(left, ["old", "said", "story"]);
     }
 
     #[test]
