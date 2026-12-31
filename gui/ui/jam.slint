@@ -119,9 +119,11 @@ export component Wide inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         alignment: center;
+        padding-left: 16px;
         spacing: 8px;
         VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-accent; width: 20px; height: 20px; } }
-        Label { text: root.text; color: Theme.on-accent; font-size: 16px; font-weight: 700; overflow: clip; }
+        // Some fonts are wider on phones than they say, which cut the end off.
+        Label { width: min(self.preferred-width + 16px, root.width - 60px); text: root.text; color: Theme.on-accent; font-size: 16px; font-weight: 700; }
     }
     touch := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }

@@ -51,6 +51,8 @@ struct State {
     /// Whom the user follows, and when that was asked.
     friends: Vec<Entry>,
     friends_at: i64,
+    /// Others who write to the user or are written to, by their name.
+    others: HashMap<String, Entry>,
     songs: HashMap<String, Song>,
     /// When the server was asked last.
     asked_at: i64,
@@ -83,6 +85,16 @@ fn own_name() -> String {
     account::read(|library| library.user.clone())
 }
 
+/// Somebody of whom only the name of the account is known.
+fn nameless(name: &str) -> Entry {
+    Entry {
+        uri: profile_of(name),
+        kind: Kind::Profile,
+        title: name.into(),
+        ..Default::default()
+    }
+}
+
 impl State {
     /// Whether the server knows the user as who is signed in here.
     fn is_linked(&self, own: &str) -> bool {
@@ -107,12 +119,22 @@ impl State {
     fn friend(&self, name: &str) -> Entry {
         let mut friends = self.friends.iter();
         let known = friends.find(|friend| user_name(&friend.uri) == name);
-        known.cloned().unwrap_or_else(|| Entry {
-            uri: profile_of(name),
-            kind: Kind::Profile,
-            title: name.into(),
-            ..Default::default()
-        })
+        let known = known.or_else(|| self.others.get(name));
+        known.cloned().unwrap_or_else(|| nameless(name))
+    }
+
+    /// Those nobody knows the title of. Each is only returned once, so that
+    /// Spotify is not asked again and again for those it does not tell.
+    fn unknown(&mut self, names: Vec<String>) -> Vec<String> {
+        let mut new = Vec::new();
+        for name in names {
+            let friend = self.friends.iter().any(|f| user_name(&f.uri) == name);
+            if !name.is_empty() && !friend && !self.others.contains_key(&name) {
+                self.others.insert(name.clone(), nameless(&name));
+                new.push(name);
+            }
+        }
+        new
     }
 
     fn song_of(&self, note: &Note) -> Option<Song> {
@@ -388,7 +410,13 @@ pub fn write_with(app: &App, item: &Item) {
 pub fn explain(error: &Error) -> String {
     match error {
         Error::Http(_) => "No connection to the account".into(),
-        error => error.to_string(),
+        error => match error.to_string() {
+            // The server does not say which it is, as that would tell of a block.
+            text if text.contains("they cannot be reached here") => {
+                "They may not have set up chats in spotiplayer yet".into()
+            }
+            text => text,
+        },
     }
 }
 
@@ -619,6 +647,31 @@ async fn look_up(
         friends: asked.then_some(friends),
         notes,
     })
+}
+
+/// Those of these who are neither friends nor were asked for before.
+pub fn unknown(names: Vec<String>) -> Vec<String> {
+    with(|state| state.unknown(names))
+}
+
+pub fn keep_people(people: Vec<(String, Entry)>) {
+    with(|state| state.others.extend(people));
+}
+
+/// Titles and pictures of these accounts.
+pub async fn find_people(source: &Source, names: Vec<String>) -> Vec<(String, Entry)> {
+    let mut people = Vec::new();
+    for name in names {
+        if let Ok(profile) = source.profile(&profile_of(&name)).await {
+            let entry = Entry {
+                title: profile.name,
+                cover_url: profile.cover_url,
+                ..nameless(&name)
+            };
+            people.push((name, entry));
+        }
+    }
+    people
 }
 
 /// Names and covers of these songs.
@@ -886,6 +939,24 @@ mod tests {
             until: now() + 100,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn asks_once_for_those_who_are_no_friends() {
+        let mut state = State {
+            friends: vec![nameless("max.1")],
+            ..Default::default()
+        };
+        let names = || vec!["max.1".to_string(), "ida".into(), "ida".into(), "".into()];
+        assert_eq!(state.unknown(names()), ["ida"]);
+        assert!(state.unknown(names()).is_empty());
+        assert_eq!(state.friend("ida").title, "ida");
+        let ida = Entry {
+            title: "Ida".into(),
+            ..nameless("ida")
+        };
+        state.others.insert("ida".into(), ida);
+        assert_eq!(state.friend("ida").title, "Ida");
     }
 
     #[test]

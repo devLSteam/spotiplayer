@@ -8,6 +8,10 @@ const SECRET = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // As in core/src/auth.rs. Not a secret.
 const CLIENT_ID = "65b708073fc0480ea92a077233ca87bd";
 const REDIRECT = "http://127.0.0.1:8898/login";
+// As in core/src/web.rs: what the web player asks. A new one may bring a new hash.
+const PROFILE = "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0";
+const BROWSER =
+  "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 
 function answer(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -17,6 +21,46 @@ function answer(status: number, body: unknown): Response {
 }
 
 const refuse = (status: number, message: string) => answer(status, { message });
+
+// The name of whoever the token belongs to, only ever as Spotify says it. The
+// public address for that is last, as it refuses most with "too many requests":
+// it counts those of all apps with this id together.
+async function nameOf(token: Record<string, unknown>): Promise<unknown> {
+  if (typeof token.username === "string" && token.username) {
+    console.info("name from the token");
+    return token.username;
+  }
+  const Authorization = `Bearer ${token.access_token}`;
+  const asked = await fetch("https://api-partner.spotify.com/pathfinder/v2/query", {
+    method: "POST",
+    headers: {
+      Authorization,
+      "Content-Type": "application/json;charset=UTF-8",
+      "App-Platform": "WebPlayer",
+      "User-Agent": BROWSER,
+    },
+    body: JSON.stringify({
+      operationName: "profileAttributes",
+      variables: {},
+      extensions: { persistedQuery: { version: 1, sha256Hash: PROFILE } },
+    }),
+  });
+  const name = (await asked.json().catch(() => null))?.data?.me?.profile?.username;
+  if (typeof name === "string" && name) {
+    console.info("name from the web player");
+    return name;
+  }
+  console.warn("web player refused", asked.status);
+  const profile = await fetch("https://api.spotify.com/v1/me", {
+    headers: { Authorization },
+  });
+  if (!profile.ok) {
+    console.warn("profile refused", profile.status);
+    return null;
+  }
+  console.info("name from the profile");
+  return (await profile.json()).id;
+}
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return refuse(405, "POST only");
@@ -50,17 +94,10 @@ Deno.serve(async (request) => {
       console.warn("token refused", exchanged.status);
       return refuse(502, "Spotify refused the sign-in");
     }
-    const { access_token } = await exchanged.json();
-
-    const profile = await fetch("https://api.spotify.com/v1/me", {
-      headers: { Authorization: `Bearer ${access_token}` },
-    });
-    if (!profile.ok) {
-      console.warn("profile refused", profile.status);
+    const id = await nameOf(await exchanged.json());
+    if (!fine(id)) {
       return refuse(502, "Spotify did not say who you are. Try again later");
     }
-    const { id } = await profile.json();
-    if (!fine(id)) return refuse(502, "Spotify did not say who you are");
 
     const linked = await fetch(`${SERVER}/rest/v1/rpc/link_spotify`, {
       method: "POST",
