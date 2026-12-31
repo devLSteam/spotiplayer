@@ -1,5 +1,16 @@
 A desk for DJs, and phone and computer work for each other.
 
+## New in 2.10.0
+- Once a day the app reports which features are used, and where it crashed, without saying by whom or what is played. It asks first, and the settings under "About" turn it off
+- Lists open at their top, and "Search in this list" works from anywhere in them
+- Selected episodes of podcasts can be seen, and "All" only selects what a search in the list found
+- Deleting a playlist asks first
+- Without Spotify, skipping no longer waits until the song before has loaded
+- Pausing while the app still connects works, and the sleep timer also stops other devices
+- Downloads end with a message when the disk is full, and long titles in other scripts can be saved
+- The introduction and the news of an update fit on phones on their side
+- Many small fixes in search, covers, lyrics and statistics
+
 ## New in 2.9.0
 - No Spotify Premium? "Use without an account" at the first start plays music from YouTube Music: search, artists, albums, podcasts, playlists, folders, downloads and lyrics. What only works with Spotify is greyed out
 - Links to playlists, albums, artists and songs at YouTube open with "Link" behind the plus, once the app is used without Spotify
