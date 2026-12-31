@@ -97,7 +97,7 @@ component BarChart inherits Rectangle {
         font-size: 13px;
         color: root.chosen >= 0 ? Theme.text : root.ink;
     }
-    Rectangle { x: 0; y: 28px + root.room; width: 100%; height: 1px; background: #ffffff26; }
+    Rectangle { x: 0; y: 28px + root.room; width: 100%; height: 1px; background: Theme.text.with-alpha(0.149); }
     for bar[i] in root.bars: Rectangle {
         property <length> full: max(bar.value > 0 ? 3px : 0px, root.room * bar.value * root.grown);
         x: i * root.step + root.gap / 2;
@@ -157,9 +157,9 @@ component Calendar inherits Rectangle {
         height: root.step - 2px;
         border-radius: 3px;
         visible: day.value >= 0;
-        background: day.value > 0 ? root.tint.with-alpha(0.25 + 0.75 * day.value) : #ffffff14;
+        background: day.value > 0 ? root.tint.with-alpha(0.25 + 0.75 * day.value) : Theme.text.with-alpha(0.078);
         border-width: root.chosen == i ? 2px : 0px;
-        border-color: #ffffff;
+        border-color: Theme.text;
     }
     if root.touches: TouchArea {
         x: root.left;
@@ -186,7 +186,7 @@ component RankRow inherits Rectangle {
     animate grown { duration: 700ms; delay: root.rank * 80ms; easing: Theme.ease; }
     init => { root.grown = 1; }
     height: root.cover-size + 20px;
-    background: touch.pressed || (touch.has-hover && Theme.wide) ? #ffffff14 : transparent;
+    background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -287,7 +287,7 @@ export component ListeningPage inherits Rectangle {
             padding-left: 16px;
             padding-right: 16px;
             spacing: 8px;
-            for name[i] in Recap.ranges: Chip { text: name; base: #333333; selected: Recap.range == i; clicked => { Recap.show(i); } }
+            for name[i] in Recap.ranges: Chip { text: name; base: Theme.grey(#333333); selected: Recap.range == i; clicked => { Recap.show(i); } }
         }
     }
     moving := PageScroll {

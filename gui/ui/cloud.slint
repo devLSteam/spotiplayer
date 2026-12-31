@@ -481,7 +481,7 @@ component Tour inherits Rectangle {
                 width: i == root.page ? 24px : 8px;
                 height: 8px;
                 border-radius: 4px;
-                background: i == root.page ? #ffffff : #ffffff4d;
+                background: i == root.page ? Theme.text : Theme.text.with-alpha(0.302);
                 animate width { duration: 200ms; easing: ease-out; }
             }
         }
@@ -501,7 +501,7 @@ export component WelcomePage inherits Rectangle {
     callback login();
     callback stop();
     property <bool> asking: Cloud.step == 3 && Cloud.recovery-code == "";
-    background: #121212;
+    background: Theme.background;
     TouchArea { }
     // Phones on their side have less room than this needs.
     moving := Flickable {

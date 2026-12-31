@@ -460,7 +460,7 @@ export component App inherits Window {
                 Rectangle {
                     width: 48px;
                     border-radius: 24px;
-                    background: Theme.field;
+                    background: Theme.light ? #ffffff : Theme.field;
                     RoundButton {
                         icon: root.page == Page.home ? @image-url("icons/house-filled.svg") : @image-url("icons/house.svg");
                         tint: root.page == Page.home ? Theme.text : Theme.muted;
@@ -473,7 +473,7 @@ export component App inherits Window {
                     horizontal-stretch: 1;
                     max-width: 474px;
                     border-radius: 24px;
-                    background: Theme.field;
+                    background: Theme.light ? #ffffff : Theme.field;
                     placeholder: "What do you want to listen to?";
                     text <=> Client.query;
                     entered => { if (root.page != Page.search) { Client.switch-tab(1); } }
