@@ -86,12 +86,13 @@ pub(super) fn load_artist(c: &Rc<Controller>, app: &App, uri: &str) {
                 ("Singles and EPs", &page.singles),
                 ("Fans also like", &page.related),
             ];
-            let year = |entry: &Entry| entry.kind.name().to_string();
+            // The titles of the shelves say what they are.
+            let none = |_: &Entry| String::new();
             let shelves = shelves
                 .into_iter()
                 .filter(|(_, entries)| !entries.is_empty())
                 .map(|(title, entries)| {
-                    let rows = rows(entries.iter().cloned(), year);
+                    let rows = rows(entries.iter().cloned(), none);
                     (
                         title.to_string(),
                         "cards",

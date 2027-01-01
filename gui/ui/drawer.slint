@@ -5,21 +5,24 @@ import { Desk } from "desk.slint";
 import { Frame } from "frame.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
 import { Notes } from "notes.slint";
-import { FriendRow } from "people.slint";
 import { Sheet } from "sheet.slint";
 import { Social } from "social.slint";
-import { Floating, Icon, Label, Pill, Theme } from "theme.slint";
+import { Floating, Icon, Label, Pill, Switch, Theme } from "theme.slint";
 
 export component DrawerRow inherits Rectangle {
     in property <image> icon;
     in property <string> text;
     in property <bool> on;
     in property <bool> danger;
-    property <color> ink: root.danger ? Theme.danger : root.on ? Theme.accent : Theme.text;
+    property <color> ink: root.danger ? Theme.danger : root.on && !root.switches ? Theme.accent : Theme.text;
     // Before the icon and after it.
     in property <length> inset: 20px;
     in property <length> gap: 18px;
     in property <bool> enabled: true;
+    // A green dot at the end: there is something new.
+    in property <bool> dot;
+    // A switch at the end, which `on` moves.
+    in property <bool> switches;
     callback clicked();
     height: Theme.wide ? 44px : 56px;
     background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
@@ -30,9 +33,12 @@ export component DrawerRow inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         padding-left: root.inset;
+        padding-right: root.inset;
         spacing: root.gap;
         VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.ink; width: Theme.wide ? 20px : 24px; height: self.width; } }
         Label { text: root.text; color: root.ink; font-size: Theme.wide ? 14px : 16px; horizontal-stretch: 1; }
+        if root.dot: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; } }
+        if root.switches: VerticalLayout { alignment: center; Switch { checked: root.on; } }
     }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
@@ -51,9 +57,7 @@ export component Drawer inherits Rectangle {
     background: Theme.wide ? transparent : #000000.with-alpha(0.6 * root.shown);
     side := SwipeGestureHandler {
         enabled: !Theme.wide;
-        // Friends are pushed sideways.
-        property <length> in-list: self.pressed-position.y - moving.y - moving.content-y;
-        handle-swipe-left: !Notes.on || self.in-list < rows.friends-y || self.in-list > rows.friends-y + 160px;
+        handle-swipe-left: true;
         // Does not move itself, as it measures from its own corner.
         property <length> pulled: self.swiping ? min(0px, self.current-position.x - self.pressed-position.x) : 0px;
         animate pulled { duration: self.swiping ? 0ms : 200ms; easing: ease-out; }
@@ -75,12 +79,12 @@ export component Drawer inherits Rectangle {
                 content-width: self.width;
                 content-height: max(self.height, rows.preferred-height);
                 rows := VerticalLayout {
-                    property <length> friends-y: self.preferred-height - self.padding-bottom - 160px;
                     padding-top: Theme.wide ? 0px : root.inset-top + 12px;
                     padding-bottom: Theme.wide ? 8px : 24px;
                     alignment: start;
-                    HorizontalLayout {
+                    head := HorizontalLayout {
                         height: 72px;
+                        opacity: own.pressed ? 0.6 : 1;
                         padding-left: 20px;
                         spacing: 12px;
                         VerticalLayout {
@@ -99,23 +103,31 @@ export component Drawer inherits Rectangle {
                             spacing: 2px;
                             horizontal-stretch: 1;
                             Label { text: Client.name != "" ? Client.name : Client.signed-in ? "Your account" : "Welcome"; font-size: 18px; font-weight: 700; }
-                            if Client.signed-in || !YouTube.alone: Label { text: Client.signed-in ? "Signed in" : "Not signed in"; font-size: 13px; color: Theme.muted; }
+                            if Client.signed-in || !YouTube.alone: Label { text: Client.signed-in ? "View profile" : "Not signed in"; font-size: 13px; color: Theme.muted; }
                         }
                     }
                     Rectangle { height: 1px; background: Theme.divider; }
                     Rectangle { height: 8px; }
-                    if Client.signed-in || YouTube.alone: DrawerRow { enabled: Client.signed-in; icon: @image-url("icons/user.svg"); text: "Your profile"; clicked => { Client.drawer = false; Client.open-page(""); } }
                     if Client.signed-in || YouTube.alone: DrawerRow { enabled: Client.signed-in; icon: @image-url("icons/people.svg"); text: "Friends"; clicked => { Client.drawer = false; Client.open-page("app:friends"); } }
-                    if Notes.on: DrawerRow { icon: @image-url("icons/message-circle.svg"); text: Social.unread > 0 ? "Messages (" + Social.unread + ")" : "Messages"; on: Social.unread > 0; clicked => { Client.drawer = false; Social.show(); } }
+                    if Notes.on: DrawerRow { icon: @image-url("icons/message-circle.svg"); text: "Messages"; dot: Social.unread > 0; clicked => { Client.drawer = false; Social.show(); } }
                     DrawerRow { icon: @image-url("icons/history.svg"); text: "Recently played"; clicked => { Client.drawer = false; root.recent(); } }
                     DrawerRow { icon: @image-url("icons/audio-lines.svg"); text: "Your listening"; clicked => { Client.drawer = false; root.listening(); } }
                     DrawerRow { icon: @image-url("icons/disc-3.svg"); text: "DJ desk"; clicked => { Client.drawer = false; Desk.show(); } }
-                    DrawerRow { enabled: !YouTube.alone; icon: @image-url("icons/lock.svg"); text: Client.private ? "Stop private session" : "Private session"; on: Client.private; clicked => { Client.toggle-private(); } }
+                    DrawerRow { enabled: !YouTube.alone; icon: @image-url("icons/lock.svg"); text: "Private session"; switches: true; on: Client.private; clicked => { Client.toggle-private(); } }
                     DrawerRow { icon: @image-url("icons/circle-arrow-down.svg"); text: "Downloads"; clicked => { Client.drawer = false; root.downloads(); } }
                     DrawerRow { icon: @image-url("icons/refresh-cw.svg"); text: root.checking || Client.syncing ? "Checking…" : "Check for new tracks"; clicked => { Client.drawer = false; root.check-new(); } }
                     DrawerRow { icon: @image-url("icons/settings.svg"); text: "Settings"; clicked => { Client.drawer = false; root.settings(); } }
                     if Frame.stays: DrawerRow { icon: @image-url("icons/log-out.svg"); text: "Quit"; clicked => { Frame.quit(); } }
-                    if Notes.on: FriendRow { }
+                }
+                own := TouchArea {
+                    x: 0;
+                    y: head.y;
+                    width: 100%;
+                    height: 72px;
+                    accessible-role: button;
+                    accessible-label: "View profile";
+                    accessible-action-default => { own.clicked(); }
+                    enabled: Client.signed-in; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Client.drawer = false; Client.open-page(""); }
                 }
             }
         }
@@ -125,7 +137,6 @@ export component Drawer inherits Rectangle {
 component CreateRow inherits Rectangle {
     in property <image> icon;
     in property <string> text;
-    in property <string> note;
     in property <bool> enabled: true;
     callback clicked();
     height: Theme.wide ? 60px : 72px;
@@ -138,7 +149,7 @@ component CreateRow inherits Rectangle {
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
-        spacing: 14px;
+        spacing: 12px;
         VerticalLayout {
             alignment: center;
             Rectangle { width: Theme.wide ? 40px : 48px; height: self.width; border-radius: self.width / 2; background: Theme.grey(#3f3f3f); Icon { source: root.icon; width: parent.width / 2; height: self.width; tint: Theme.muted; } }
@@ -149,7 +160,6 @@ component CreateRow inherits Rectangle {
             horizontal-stretch: 1;
             preferred-width: 0px;
             Label { text: root.text; font-size: 16px; font-weight: 700; }
-            if root.note != "": Label { text: root.note; font-size: 13px; color: Theme.muted; }
         }
     }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
@@ -164,6 +174,7 @@ export component CreateSheet inherits Rectangle {
     pull := PullDown {
         enabled: Client.create && !Theme.wide;
         closed => { Client.create = false; }
+        TouchArea { enabled: Client.create && !Theme.wide; clicked => { Haptics.play(Feel.drop); Client.create = false; } }
         Floating {
             x: Theme.wide ? max(8px, Sheet.x - self.width) : 8px;
             y: Theme.wide ? Sheet.y - (1 - root.shown) * 8px : parent.height - (self.height + 72px + root.inset-bottom) * root.shown + pull.pulled;
@@ -180,8 +191,8 @@ export component CreateSheet inherits Rectangle {
                     padding-top: 8px;
                     CreateRow { icon: @image-url("icons/list-music.svg"); text: "Playlist"; clicked => { Client.create = false; Client.new-playlist(); } }
                     CreateRow { icon: @image-url("icons/folder.svg"); text: "Folder"; clicked => { Client.create = false; Client.new-folder(); } }
-                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/people.svg"); text: "Jam"; note: "Listen together"; clicked => { Client.create = false; Client.start-jam(); } }
-                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/shuffle.svg"); text: "Blend"; note: "With a friend"; clicked => { Client.create = false; Client.start-blend(); } }
+                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/people.svg"); text: "Jam"; clicked => { Client.create = false; Client.start-jam(); } }
+                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/shuffle.svg"); text: "Blend"; clicked => { Client.create = false; Client.start-blend(); } }
                     CreateRow { icon: @image-url("icons/link.svg"); text: "Link"; clicked => { Client.create = false; Client.paste-link(); } }
                 }
             }

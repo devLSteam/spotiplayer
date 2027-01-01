@@ -13,7 +13,6 @@ export global Scrobble {
 
 export component ScrobbleRows inherits VerticalLayout {
     spacing: 12px;
-    Label { text: "Listens are public at ListenBrainz. Songs may count twice if Spotify is already connected there."; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     if Scrobble.user != "": Label {
         text: Scrobble.denied ? "The token of " + Scrobble.user + " is no longer valid" : "Scrobbling as " + Scrobble.user;
         wrap: word-wrap;

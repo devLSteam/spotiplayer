@@ -63,8 +63,8 @@ fn contents(state: &State, lag_ms: i32, address: Option<String>) -> Menu {
         add("stop", "Stop playing together");
         match (state.names.is_empty(), address) {
             (false, _) => format!("In time with {}", state.names.join(", ")),
-            (true, Some(address)) => format!("Open this on the other device. Address: {address}"),
-            (true, None) => "Open this on the other device".into(),
+            (true, Some(address)) => address,
+            (true, None) => String::new(),
         }
     } else if along {
         add("leave", "Stop playing along");
@@ -75,7 +75,7 @@ fn contents(state: &State, lag_ms: i32, address: Option<String>) -> Menu {
         }
         add("host", "Let others play along");
         add("type", "Type in an address");
-        "Several devices in one Wi-Fi, all in the same beat".into()
+        String::new()
     };
     if hosting || along || lag_ms != 0 {
         add("late", &format!("This device is too late ({lag_ms} ms)"));

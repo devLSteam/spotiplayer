@@ -18,7 +18,7 @@ pub fn tidy_menu(app: &App, id: i32) {
     let sheet = app.global::<Sheet>();
     sheet.set_cover(list.cover);
     sheet.set_title(list.title);
-    sheet.set_subtitle("The first of each stays".into());
+    sheet.set_subtitle(Default::default());
     menu.show(app, Target::Tidy(id));
 }
 
@@ -82,7 +82,7 @@ pub fn collection_menu(app: &App, id: i32) {
     menu.add_next(&icons);
     menu.add("queue", icons.get_queue(), "Add to queue");
     if opened {
-        menu.add("list", icons.get_add_to_list(), "Add to other playlist");
+        menu.add("list", icons.get_add_to_list(), "Add to playlist");
         menu.add("find", icons.get_search(), "Search in this list");
         if collection.kind == "Playlist" || collection.kind == "Album" {
             menu.add("sort", icons.get_grip(), "Sort by");
@@ -122,11 +122,7 @@ pub fn collection_menu(app: &App, id: i32) {
     }
     menu.add_away(&icons, uri);
     if matches!(collection.kind.as_str(), "Playlist" | "Podcast" | "Artist") && !uri.is_empty() {
-        menu.add(
-            "follow",
-            icons.get_download(),
-            "Always download new songs (beta)",
-        );
+        menu.add("follow", icons.get_download(), "Download new songs (beta)");
         if let Some(action) = menu.0.last_mut() {
             action.active = collection.follow;
         }

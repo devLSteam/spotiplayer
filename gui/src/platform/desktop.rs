@@ -550,6 +550,7 @@ pub fn device_name() -> Option<String> {
     None
 }
 
+pub const IS_PHONE: bool = false;
 pub const THIS_DEVICE: &str = "This computer";
 
 /// What to say once something was shared.

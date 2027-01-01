@@ -1,12 +1,10 @@
 // The artists of what plays, and what friends listen to. Set from Rust.
 
-import { Client } from "client.slint";
-import { EntryCover, Playing } from "entries.slint";
+import { EntryCover } from "entries.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
-import { Bubble, Notes } from "notes.slint";
-import { Playback } from "playback.slint";
+import { Balloon, Bubble } from "notes.slint";
 import { Sheet } from "sheet.slint";
-import { Cover, Floating, Icon, Label, SideScroll, Theme } from "theme.slint";
+import { Cover, Floating, Icon, Label, SheetGrip, Theme } from "theme.slint";
 import { Entry } from "types.slint";
 
 export global People {
@@ -57,6 +55,8 @@ export component ArtistSheet inherits Rectangle {
         enabled: root.phone && People.choosing;
         ready: moving.content-y >= -1px;
         closed => { People.choosing = false; }
+        // What is pressed in here does not reach the one behind it.
+        TouchArea { enabled: root.phone && People.choosing; clicked => { Haptics.play(Feel.drop); People.choosing = false; } }
         body := Rectangle {
             x: root.phone ? 0px : clamp(Sheet.x, 8px, max(8px, root.width - self.width - 8px));
             y: root.phone ? parent.height - self.height * root.shown + pull.pulled : max(8px, min(Sheet.y, root.height - self.height - 8px)) - (1 - root.shown) * 8px;
@@ -65,7 +65,7 @@ export component ArtistSheet inherits Rectangle {
             opacity: root.phone ? 1 : root.shown;
             Floating { y: 0; height: parent.height + (root.phone ? 16px : 0px); }
             TouchArea { }
-            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            if root.phone: SheetGrip { }
             moving := Flickable {
                 x: 0;
                 y: root.top;
@@ -92,7 +92,6 @@ export component ArtistSheet inherits Rectangle {
                             horizontal-stretch: 1;
                             preferred-width: 0px;
                             Label { text: artist.title; font-size: 16px; }
-                            Label { text: "Artist"; font-size: 13px; color: Theme.muted; }
                         }
                         VerticalLayout { alignment: center; FollowPill { on: artist.saved; clicked => { People.follow(artist); } } }
                     }
@@ -103,34 +102,39 @@ export component ArtistSheet inherits Rectangle {
 }
 
 // What somebody shares for a day, above their picture.
-component NoteBubble inherits Rectangle {
+component NoteBubble inherits Balloon {
     in property <Bubble> note;
-    height: 40px;
-    border-radius: 14px;
-    background: Theme.grey(#3e3e3e);
-    border-width: root.note.tagged ? 1px : 0px;
-    border-color: Theme.accent;
-    // The two dots that lead to the picture.
-    Rectangle { x: 16px; y: 36px; width: 9px; height: 9px; border-radius: 4.5px; background: Theme.grey(#3e3e3e); }
-    Rectangle { x: 23px; y: 46px; width: 5px; height: 5px; border-radius: 2.5px; background: Theme.grey(#3e3e3e); }
+    in property <length> most;
+    // What they say comes first; the song is heard when the note opens.
+    property <bool> sings: root.note.text == "" && root.note.song != "";
+    property <color> ink: root.marked ? Theme.on-accent : Theme.text;
+    // The widest row, as far as there is room.
+    property <length> words: root.sings ? song-ruler.preferred-width + 15px : text-ruler.preferred-width;
+    marked: root.note.tagged;
+    width: clamp(root.words + 22px, 44px, root.most);
+    height: !root.sings && root.words + 22px > root.most ? 42px : 28px;
+    round: 14px;
+    tail: self.width / 2 - 16px;
+    song-ruler := Text { visible: false; text: root.note.song; font-size: 12px; font-weight: 700; }
+    text-ruler := Text { visible: false; text: root.note.text; font-size: 12px; }
     VerticalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
         alignment: center;
-        if root.note.song != "": HorizontalLayout {
-            height: 15px;
-            spacing: 3px;
-            VerticalLayout { alignment: center; Icon { source: @image-url("icons/audio-lines.svg"); width: 10px; height: 10px; } }
-            Label { text: root.note.song; font-size: 11px; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; }
+        if root.sings: HorizontalLayout {
+            height: 16px;
+            spacing: 4px;
+            VerticalLayout { alignment: center; Icon { source: @image-url("icons/music.svg"); tint: root.ink; width: 11px; height: 11px; } }
+            Label { text: root.note.song; color: root.ink; font-size: 12px; font-weight: 700; horizontal-stretch: 1; preferred-width: 0px; }
         }
         if root.note.text != "": Text {
-            height: root.note.song != "" ? 15px : 30px;
+            height: root.height < 40px ? 16px : 32px;
             text: root.note.text;
-            color: root.note.song != "" ? Theme.muted : Theme.text;
-            font-size: 11px;
-            vertical-alignment: center;
-            horizontal-alignment: root.note.song != "" ? left : center;
-            wrap: root.note.song != "" ? no-wrap : word-wrap;
+            color: root.ink;
+            font-size: 12px;
+            vertical-alignment: root.height < 40px ? center : top;
+            horizontal-alignment: center;
+            wrap: word-wrap;
             overflow: elide;
         }
     }
@@ -144,7 +148,7 @@ export component Friend inherits TouchArea {
     in property <image> picture;
     in property <image> cover;
     in property <Bubble> note;
-    width: 88px;
+    width: 96px;
     height: 152px;
     mouse-cursor: pointer;
     accessible-role: button;
@@ -153,7 +157,7 @@ export component Friend inherits TouchArea {
     Rectangle {
         opacity: root.pressed ? 0.6 : 1;
         Rectangle {
-            x: 12px;
+            x: 16px;
             y: 40px;
             width: 64px;
             height: 64px;
@@ -170,9 +174,9 @@ export component Friend inherits TouchArea {
                 if root.picture.width > 0: Image { source: root.picture; width: 100%; height: 100%; image-fit: ImageFit.cover; }
             }
         }
-        if root.cover.width > 0: Cover { x: 52px; y: 78px; size: 28px; source: root.cover; }
+        if root.cover.width > 0: Cover { x: 56px; y: 78px; size: 28px; source: root.cover; }
         Label { x: 2px; y: 110px; width: parent.width - 4px; height: 18px; text: root.name; font-size: 13px; horizontal-alignment: center; }
-        if root.note.text != "" || root.note.song != "": NoteBubble { x: 2px; y: 4px; width: parent.width - 4px; note: root.note; }
+        if root.note.text != "" || root.note.song != "": NoteBubble { x: (parent.width - self.width) / 2; y: 44px - self.height; most: parent.width - 6px; note: root.note; }
         // Bars and the song, in the middle together.
         HorizontalLayout {
             x: 2px;
@@ -183,52 +187,6 @@ export component Friend inherits TouchArea {
             alignment: center;
             if root.now && root.known: Rectangle { width: 10px; for i in 3: Rectangle { x: i * 4px; y: parent.height - self.height - 3px; width: 2px; height: i == 1 ? 10px : 6px; background: Theme.accent; } }
             song := Label { max-width: root.width - (root.now && root.known ? 18px : 4px); text: root.song; font-size: 12px; color: root.now ? Theme.accent : Theme.muted; }
-        }
-    }
-}
-
-// Below the menu at the left: the user first, then their friends. Those with
-// a note come before the others.
-export component FriendRow inherits Rectangle {
-    height: 160px;
-    side := SideScroll {
-        x: 0;
-        width: 100%;
-        height: 100%;
-        step: 88px;
-        content-width: (People.friends.length + 2) * 88px + 16px;
-        arrow-y: 76px;
-        Friend {
-            x: 8px;
-            y: 4px;
-            name: "Your note";
-            song: Notes.own-state;
-            now: Notes.own.text + Notes.own.song != "";
-            picture: Client.picture;
-            note: Notes.own.text + Notes.own.song != "" ? Notes.own : { text: "Note…" };
-            clicked => { Haptics.play(Feel.tick); Notes.show-own(); }
-        }
-        Friend {
-            x: 96px;
-            y: 4px;
-            name: "Activity";
-            song: Client.private ? "Off" : "On";
-            now: !Client.private;
-            picture: Client.picture;
-            cover: Playback.cover;
-            clicked => { Haptics.play(Client.private ? Feel.on : Feel.off); Client.toggle-private(); }
-        }
-        for friend[i] in People.friends: Friend {
-            x: 8px + (i + 2) * 88px;
-            y: 4px;
-            name: friend.title;
-            song: friend.subtitle;
-            now: friend.busy;
-            known: true;
-            picture: friend.cover;
-            cover: People.songs[i].cover;
-            note: People.bubbles[i];
-            clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y); People.friend(friend); }
         }
     }
 }

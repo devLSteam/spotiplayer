@@ -784,6 +784,7 @@ pub fn device_name() -> Option<String> {
     .ok()
 }
 
+pub const IS_PHONE: bool = true;
 pub const THIS_DEVICE: &str = "This phone";
 
 /// What to say once something was shared. The system shows enough.

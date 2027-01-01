@@ -1,5 +1,5 @@
 import { Feel, Haptics, PullDown, ScrollFeel } from "look.slint";
-import { Cover, Icon, Label, Pill, RoundButton, Theme, Toggle } from "theme.slint";
+import { Cover, Icon, Label, Pill, RoundButton, SheetGrip, Theme, Toggle } from "theme.slint";
 import { Playback } from "playback.slint";
 import { NowRow, QueueRows } from "queue.slint";
 import { Entry } from "types.slint";
@@ -112,7 +112,8 @@ export component Wide inherits Rectangle {
     callback clicked();
     height: 48px;
     border-radius: 24px;
-    background: root.green ? Theme.accent : Theme.text;
+    background: root.green ? Theme.accent : Theme.grey(#333333);
+    property <color> ink: root.green ? Theme.on-accent : Theme.text;
     opacity: touch.pressed || root.busy ? 0.7 : 1;
     accessible-role: button;
     accessible-label: root.text;
@@ -121,9 +122,9 @@ export component Wide inherits Rectangle {
         alignment: center;
         padding-left: 16px;
         spacing: 8px;
-        VerticalLayout { alignment: center; Icon { source: root.icon; tint: Theme.on-accent; width: 20px; height: 20px; } }
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.ink; width: 20px; height: 20px; } }
         // Some fonts are wider on phones than they say, which cut the end off.
-        Label { width: min(self.preferred-width + 16px, root.width - 60px); text: root.text; color: Theme.on-accent; font-size: 16px; font-weight: 700; }
+        Label { width: min(self.preferred-width + 16px, root.width - 60px); text: root.text; color: root.ink; font-size: 16px; font-weight: 700; }
     }
     touch := TouchArea { enabled: !root.busy; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
@@ -258,7 +259,7 @@ component Main inherits Rectangle {
 }
 
 component Invite inherits Rectangle {
-    Head { text: "Invite friends to your Jam"; back => { JamState.page = JamPage.main; } }
+    Head { text: "Invite friends"; back => { JamState.page = JamPage.main; } }
     Wide {
         x: 16px;
         y: 72px;
@@ -276,8 +277,7 @@ component Invite inherits Rectangle {
         height: 128px;
         alignment: center;
         spacing: 4px;
-        Label { text: "The QR code for your Jam"; font-size: 16px; font-weight: 700; wrap: word-wrap; overflow: clip; }
-        Label { text: "Tap the code to enlarge it"; font-size: 13px; color: Theme.muted; wrap: word-wrap; overflow: clip; }
+        Label { text: "QR code"; font-size: 16px; font-weight: 700; wrap: word-wrap; overflow: clip; }
     }
     Code {
         x: parent.width - 144px;
@@ -301,7 +301,7 @@ component Vote inherits Rectangle {
         y: 64px + root.code-size + 12px;
         width: 100%;
         height: 24px;
-        text: !JamState.vote-ready ? "Connecting…" : JamState.vote-guests == 0 ? "Guests scan this" : JamState.vote-guests == 1 ? "1 guest" : JamState.vote-guests + " guests";
+        text: !JamState.vote-ready ? "Connecting…" : JamState.vote-guests == 0 ? "" : JamState.vote-guests == 1 ? "1 guest" : JamState.vote-guests + " guests";
         color: Theme.muted;
         horizontal-alignment: center;
     }
@@ -374,7 +374,7 @@ component Settings inherits Rectangle {
 
 component Begin inherits Rectangle {
     Label { x: 16px; y: 0; width: parent.width - 32px; height: 48px; text: "Jam"; font-size: 20px; font-weight: 700; }
-    Label { x: 16px; y: 40px; width: parent.width - 32px; height: 24px; text: JamState.busy ? "One moment…" : "Listen together"; color: Theme.muted; }
+    Label { x: 16px; y: 40px; width: parent.width - 32px; height: 24px; text: JamState.busy ? "One moment…" : ""; color: Theme.muted; }
     Wide { x: 16px; y: 84px; width: parent.width - 32px; green: true; text: "Start a Jam"; icon: @image-url("icons/people.svg"); clicked => { JamState.start(); } }
     Wide { x: 16px; y: 144px; width: parent.width - 32px; text: "Join with a link"; icon: @image-url("icons/link.svg"); clicked => { JamState.join(); } }
     Wide { x: 16px; y: 204px; width: parent.width - 32px; text: "Let guests vote"; icon: @image-url("icons/check-badge.svg"); clicked => { JamState.vote(); } }
@@ -385,7 +385,7 @@ component Begin inherits Rectangle {
         accessible-role: button;
         accessible-label: other.text;
         accessible-action-default => { JamState.in-time(); }
-        other := Label { text: "In one Wi-Fi, without Spotify"; font-weight: 700; horizontal-alignment: center; overflow: clip; opacity: other-touch.pressed ? 0.6 : 1; }
+        other := Label { text: "In one Wi-Fi, without Spotify"; font-size: 13px; color: Theme.muted; font-weight: 700; horizontal-alignment: center; overflow: clip; opacity: other-touch.pressed ? 0.6 : 1; }
         other-touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); JamState.in-time(); } }
     }
 }
@@ -417,6 +417,8 @@ export component JamSheet inherits Rectangle {
         grips: root.page == JamPage.main && JamState.running ? 52px : 0px;
         head: root.height - body.height + 24px + 120px;
         closed => { JamState.open = false; }
+        // What is pressed in here does not reach the one behind it.
+        TouchArea { enabled: root.phone && JamState.open; clicked => { Haptics.play(Feel.drop); JamState.open = false; } }
         body := Rectangle {
             width: root.phone ? parent.width : 420px;
             height: min(24px + root.body-height + root.below, root.most);
@@ -431,7 +433,7 @@ export component JamSheet inherits Rectangle {
                 background: Theme.card;
             }
             TouchArea { }
-            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            if root.phone: SheetGrip { }
             Rectangle {
                 y: 24px;
                 width: 100%;

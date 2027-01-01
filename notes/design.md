@@ -11,7 +11,7 @@ texts and Figtree; the original has its own font.
 |---|---|
 | Page | `#121212` |
 | Shortcut on Home, input on a page | `#2a2a2a` |
-| Chip | `#2a2a2a` in the library, `#333333` on Home; selected `#1ed760` with black text |
+| Chip, also pills that choose | `#2a2a2a` in the library, `#333333` on Home; selected `#1ed760` with black text |
 | Card in the player | `#282828` |
 | Sheet, drawer | `#1f1f1f` |
 | Text, secondary text | `#ffffff`, `#b3b3b3` |
@@ -110,3 +110,22 @@ sides with corners 16; rows with a round icon of 48, title 16 bold and text 13.
 
 Behind the picture of the user, 90 % wide, `#1f1f1f`: name, recently played,
 settings; rows 48 high with icons of 24.
+
+## Words
+
+- No sentence says what a control does or what happens next. An icon, a title or a
+  switch does. Questions before something is deleted stay.
+- An empty page is `Empty`: an icon and two or three words.
+- Parts of a page have a `GroupTitle`; rows of settings are 56 high.
+- Menus are in groups with a line between them (`group_of` in `menu.rs`).
+- A tap beside a sheet closes it.
+
+## Messages and notes
+
+- A bubble hugs its text. Corners between messages of one person are small; the
+  picture stands at the last of them.
+- Below the last own message: a ring while it is sent, a check when it is there, the
+  face of the other person when it was read. The time shows after a tap.
+- A new message grows out of the field at the bottom.
+- `Balloon` is the speech bubble of notes: only its tail touches the picture, green
+  if the user is mentioned. What somebody wrote comes before their song.

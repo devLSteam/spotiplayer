@@ -96,7 +96,7 @@ component ListSearch inherits Rectangle {
     changed enabled => { if (root.enabled && root.waits) { root.waits = false; find.focus(); } }
     height: 42px;
     border-radius: 4px;
-    background: Theme.tinted(root.tint.mix(#ffffff, 88%), root.tint);
+    background: Theme.grey(#2a2a2a);
     clip: true;
     Icon { x: 10px; source: @image-url("icons/search.svg"); width: 20px; height: 20px; tint: Theme.text.with-alpha(0.816); }
     Label { x: 38px; width: parent.width - 44px; text: find.text != "" ? "" : root.data.kind == "Audiobook" ? "Search in this book" : root.data.kind == "Podcast" ? "Search in this podcast" : "Search in this list"; color: Theme.text.with-alpha(0.816); }
@@ -359,6 +359,12 @@ export component CollectionPage inherits Rectangle {
                         clicked => { root.selecting-changed(false); }
                     }
                 }
+                if !root.data.selecting && root.wide && root.can-mix: VerticalLayout {
+                    row: 0;
+                    col: 7;
+                    alignment: center;
+                    MixChips { list: root.data.uri; brief: root.width < 900px; }
+                }
                 Label {
                     row: 0;
                     col: 8;
@@ -403,10 +409,6 @@ export component CollectionPage inherits Rectangle {
                         icon: @image-url("icons/rotate-ccw.svg");
                         has-icon: true;
                         clicked => { root.retry-failed(); }
-                    }
-                    if root.can-mix: VerticalLayout {
-                        alignment: center;
-                        MixChips { list: root.data.uri; brief: root.width < 900px; }
                     }
                     if !root.data.selecting && root.field: VerticalLayout {
                         alignment: center;

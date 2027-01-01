@@ -88,13 +88,15 @@ fn connect_ways(app: &App, c: &Rc<Controller>) {
     on!(client.on_menu, c, |c, app, entry| crate::menu::entry_menu(
         &app, &entry
     ));
-    app.global::<Preferences>().on_matches(|name, words| {
+    let finds = |name: slint::SharedString, words: slint::SharedString| {
         let name = name.to_lowercase();
         words
             .to_lowercase()
             .split_whitespace()
             .all(|word| name.contains(word))
-    });
+    };
+    app.global::<Preferences>().on_matches(finds);
+    app.global::<crate::Social>().on_finds(finds);
     on!(client.on_back, c, |c, app| back(&c, &app));
     on!(client.on_visit, c, |c, app, page| {
         let place = match page {

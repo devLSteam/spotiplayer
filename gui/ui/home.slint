@@ -81,7 +81,7 @@ export component HomePage inherits Rectangle {
         HorizontalLayout { alignment: center; Icon { source: @image-url("icons/music.svg"); tint: Theme.accent; width: 56px; height: 56px; } }
         Label { text: Client.signed-in || YouTube.alone ? "Nothing here yet" : "Your music in one place"; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
         Label {
-            text: Client.signed-in ? "" : YouTube.alone ? "Search for songs on YouTube Music" : "Log in with Spotify Premium";
+            text: Client.signed-in ? "" : YouTube.alone ? "" : "Spotify Premium";
             color: Theme.muted;
             wrap: word-wrap;
             horizontal-alignment: center;

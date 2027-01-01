@@ -5,7 +5,7 @@ import { Face, Wide } from "jam.slint";
 import { Feel, Haptics, PullDown } from "look.slint";
 import { LyricsWords } from "lyrics.slint";
 import { SungWord } from "playback.slint";
-import { Cover, Field, Icon, Label, Pill, RoundButton, SideScroll, Theme, Ticker } from "theme.slint";
+import { Cover, Field, Icon, Label, Pill, RoundButton, SheetGrip, SideScroll, Theme, Ticker } from "theme.slint";
 import { Entry } from "types.slint";
 
 export enum NotePage { connect, write, songs, own, friend }
@@ -23,6 +23,8 @@ export global Notes {
     in property <bool> on;
     // Somebody is signed in to spotiplayer.
     in property <bool> account;
+    // The accounts belong together, so there can be notes and chats.
+    in property <bool> connected;
     in-out property <bool> open;
     in property <NotePage> page;
     in property <bool> busy;
@@ -80,6 +82,8 @@ export global Notes {
     callback share();
     callback remove();
     callback choose();
+    // For the song of the day instead of a note.
+    callback choose-day();
     callback back();
     callback search(string);
     callback pick(Entry);
@@ -159,6 +163,43 @@ component Lyric inherits Rectangle {
     if Notes.lyric.length == 0: Icon { source: @image-url("icons/music.svg"); tint: Theme.muted; width: 20px; height: 20px; }
 }
 
+// The shape of what somebody says. It lies over the top of their picture, so a
+// rim in the color behind sets it off.
+export component Balloon inherits Rectangle {
+    in property <color> behind: Theme.card;
+    in property <length> round: 16px;
+    // Where the tail begins. It points to the picture.
+    in property <length> tail: 14px;
+    in property <bool> marked;
+    property <color> fill: root.marked ? Theme.accent : Theme.grey(#4a4a4a);
+    Rectangle { x: -2px; y: -2px; width: parent.width + 4px; height: parent.height + 4px; border-radius: root.round + 2px; background: root.behind; }
+    Path {
+        x: root.tail;
+        y: parent.height - 4px;
+        width: 14px;
+        height: 12px;
+        viewbox-width: 14;
+        viewbox-height: 12;
+        commands: "M 0 0 C 1.5 5 1.5 8.5 0 12 C 7 11.5 12 7.5 14 0 Z";
+        fill: root.fill;
+        stroke: root.behind;
+        stroke-width: 2px;
+    }
+    Rectangle { width: 100%; height: 100%; border-radius: root.round; background: root.fill; }
+    // Covers the rim of the tail where it comes out.
+    Path {
+        x: root.tail;
+        y: parent.height - 4px;
+        width: 14px;
+        height: 12px;
+        viewbox-width: 14;
+        viewbox-height: 12;
+        commands: "M 0 0 C 1.5 5 1.5 8.5 0 12 C 7 11.5 12 7.5 14 0 Z";
+        fill: root.fill;
+    }
+    @children
+}
+
 // What somebody says, above their picture.
 component Speech inherits Rectangle {
     in property <length> size: 88px;
@@ -166,19 +207,18 @@ component Speech inherits Rectangle {
     in property <string> text;
     in property <bool> faint;
     property <bool> says: root.text != "";
-    height: root.size + (root.says ? bubble.height + 6px : 0px);
+    height: root.size + (root.says ? balloon.height + 2px : 0px);
     ruler := Text { visible: false; text: root.text; font-size: 18px; font-weight: 700; }
-    Face { y: parent.height - self.height; size: root.size; source: root.picture; }
-    if root.says: Rectangle { x: root.width / 2 - 24px; y: bubble.height - 6px; width: 12px; height: 12px; border-radius: 6px; background: bubble.background; }
-    bubble := Rectangle {
+    Face { y: parent.height - self.height; size: root.size; source: root.picture; background: #4c5fd5; }
+    balloon := Balloon {
         visible: root.says;
         y: 0;
         // Leaves room for a button at the right.
-        width: min(ruler.preferred-width + 36px, root.width - 104px);
+        width: clamp(ruler.preferred-width + 36px, 56px, root.width - 104px);
         height: words.preferred-height + 20px;
-        border-radius: 20px;
-        background: Theme.grey(#3e3e3e);
-        words := Text { width: parent.width - 28px; text: root.text; color: root.faint ? Theme.muted : Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
+        round: 21px;
+        tail: self.width / 2 - 20px;
+        words := Text { width: parent.width - 28px; text: root.text; color: root.faint ? Theme.text.with-alpha(0.702) : Theme.text; font-size: 18px; font-weight: 700; wrap: word-wrap; horizontal-alignment: center; }
     }
 }
 
@@ -267,14 +307,8 @@ component Connect inherits VerticalLayout {
     padding: 16px;
     spacing: 12px;
     Label { text: "Notes and chats"; font-size: 20px; font-weight: 700; }
-    Text {
-        text: "Notes for a day, chats and songs with friends who follow you back at Spotify.";
-        color: Theme.muted;
-        font-size: 14px;
-        wrap: word-wrap;
-    }
     if !Notes.account: Wide { busy: Notes.busy; green: true; text: "Sign in to spotiplayer"; icon: @image-url("icons/log-in.svg"); clicked => { Notes.sign-in(); } }
-    if Notes.account: Wide { busy: Notes.busy; green: true; text: Notes.waiting ? "Waiting for the browser…" : "Confirm it is you at Spotify"; icon: @image-url("icons/check-badge.svg"); clicked => { Notes.connect(); } }
+    if Notes.account: Wide { busy: Notes.busy; green: true; text: Notes.waiting ? "Waiting for the browser…" : "Connect Spotify"; icon: @image-url("icons/check-badge.svg"); clicked => { Notes.connect(); } }
     if Notes.waiting: Quiet { text: "Cancel"; clicked => { Notes.cancel(); } }
 }
 
@@ -312,7 +346,8 @@ component Write inherits VerticalLayout {
         content-width: Notes.friends.length * 72px;
         arrow-y: 28px;
         for friend[i] in Notes.friends: TouchArea {
-            x: i * 72px;
+            // The first picture is below the title.
+            x: i * 72px - 12px;
             y: 0;
             width: 72px;
             height: 84px;
@@ -439,11 +474,11 @@ component Friend inherits VerticalLayout {
 }
 
 // Takes everything away, so it asks once more.
-component Stop inherits Rectangle {
+export component Stop inherits Rectangle {
     property <bool> sure;
     height: 40px;
     Timer { interval: 5s; running: root.sure; triggered => { root.sure = false; } }
-    Quiet { text: root.sure ? "Tap again to delete your notes and chats" : "Stop using notes and chats"; tint: root.sure ? Theme.error : Theme.muted; clicked => { if (root.sure) { Notes.disconnect(); } else { root.sure = true; } } }
+    Quiet { text: root.sure ? "Delete your notes and chats?" : "Stop using notes and chats"; tint: root.sure ? Theme.error : Theme.muted; clicked => { if (root.sure) { Notes.disconnect(); } else { root.sure = true; } } }
 }
 
 // From the bottom on phones, in the middle elsewhere.
@@ -476,7 +511,7 @@ export component NoteSheet inherits Rectangle {
             opacity: root.phone ? 1 : root.shown;
             Rectangle { y: 0; height: parent.height + (root.phone ? 16px : 0px); border-radius: 16px; background: Theme.card; }
             TouchArea { }
-            if root.phone: Rectangle { y: 8px; width: 36px; height: 4px; border-radius: 2px; background: #7c7c7c; }
+            if root.phone: SheetGrip { }
             moving := Flickable {
                 y: 12px;
                 width: 100%;
@@ -497,7 +532,6 @@ export component NoteSheet inherits Rectangle {
                         padding-top: 0px;
                         Text { text: Notes.problem; color: Theme.error; font-size: 13px; wrap: word-wrap; }
                     }
-                    if Notes.page == NotePage.write: Stop { }
                     Rectangle { height: 4px; }
                 }
             }

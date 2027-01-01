@@ -123,6 +123,7 @@ pub fn load(c: &Rc<Controller>, app: &App, uri: &str, title: &str) {
     });
     let person = Kind::of(uri) == Some(Kind::Profile);
     board.set_person(person);
+    board.set_plain(uri == FRIENDS);
     board.set_title(title.into());
     board.set_note(Default::default());
     board.set_cover(Image::default());
@@ -239,7 +240,7 @@ fn show_category(app: &App, category: Category) {
         board.set_tint(color(tint));
     }
     if category.tiles.is_empty() && category.shelves.is_empty() {
-        board.set_problem("There is nothing here at the moment".into());
+        board.set_problem("Nothing here".into());
     }
     let (entries, tints) = tiles_of(category.tiles);
     board.set_tiles(entries);
@@ -258,7 +259,7 @@ fn show_category(app: &App, category: Category) {
 
 fn show_credits(app: &App, credits: Credits) {
     if credits.groups.is_empty() {
-        board(app).set_problem("Spotify knows nobody for this song".into());
+        board(app).set_problem("No credits".into());
     }
     let mut shelves = Vec::new();
     for (title, people) in credits.groups {
@@ -358,6 +359,7 @@ fn show_followers(app: &App, profile: &Profile) {
         active,
         danger: false,
         off: false,
+        apart: false,
     };
     let mut actions = Vec::new();
     if !is_own(&profile.uri) {

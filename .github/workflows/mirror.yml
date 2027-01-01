@@ -1,0 +1,46 @@
+# Copies everything from here to GitLab: each push, and each release with its files.
+# Needs the secret GITLAB_TOKEN: a token of GitLab with the scopes api and
+# write_repository, of somebody who may push to main there.
+name: Mirror to GitLab
+on:
+  push:
+  delete:
+  release:
+    types: [published, edited]
+  # By hand for a release that was not copied.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to copy again, such as v2.14.0
+        required: false
+permissions:
+  contents: read
+# One after the other, so that an older state never comes last.
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Deleted branch
+        if: github.event_name == 'delete'
+        env:
+          TYPE: ${{ github.event.ref_type }}
+          REF: ${{ github.event.ref }}
+        run: tools/mirror.sh gone "$TYPE" "$REF"
+      - name: Branches and tags
+        if: github.event_name != 'delete'
+        run: tools/mirror.sh code
+      - name: Release
+        if: env.TAG != ''
+        run: tools/mirror.sh release "$TAG"

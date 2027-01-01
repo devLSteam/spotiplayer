@@ -36,7 +36,9 @@ const GLANCE: Duration = Duration::from_secs(4);
 const EVERY: i64 = 30;
 /// How often what was heard is told to friends.
 const RETELL: i64 = 6 * 60 * 60;
-/// Messages closer together only have one time below them.
+/// The number of a message that is being sent.
+const ON_ITS_WAY: i64 = i64::MAX;
+/// Messages closer together belong together.
 const TOGETHER: i64 = 10 * 60;
 /// Artists that friends get to know.
 const FAVOURITES: usize = 50;
@@ -60,6 +62,10 @@ struct Open {
     chat: Option<Chat>,
     /// The oldest first.
     messages: Vec<Message>,
+    /// It is being sent.
+    pending: Option<Message>,
+    /// The last one that was shown.
+    known: i64,
     /// There may be older ones.
     earlier: bool,
 }
@@ -167,21 +173,23 @@ fn show_chats(app: &App) {
     ui.set_unread(unread as i32);
 }
 
-/// How messages look, and what is below them.
-fn letters(messages: &[Message], read: i64, now: i64) -> Vec<Letter> {
-    let last_read = messages.iter().rfind(|m| m.mine && m.id <= read);
-    let last_read = last_read.map(|message| message.id);
+/// How messages look. Those after the `known` one just came.
+fn letters(messages: &[Message], read: i64, known: i64, now: i64) -> Vec<Letter> {
     let last_mine = messages.iter().rfind(|m| m.mine).map(|message| message.id);
     let letter = |(i, message): (usize, &Message)| {
         let next = messages.get(i + 1);
         let apart = next.is_none_or(|next| {
             next.mine != message.mine || next.made_at - message.made_at > TOGETHER
         });
-        let seen = last_read == Some(message.id) && last_mine == last_read;
-        let time = match (apart, seen) {
-            (_, true) => format!("{} • Read", boards::ago(now - message.made_at)),
-            (true, false) => boards::ago(now - message.made_at),
-            (false, false) => String::new(),
+        let before = i.checked_sub(1).map(|i| &messages[i]);
+        let first = before.is_none_or(|before| {
+            before.mine != message.mine || message.made_at - before.made_at > TOGETHER
+        });
+        let mark = match last_mine == Some(message.id) {
+            false => 0,
+            true if message.id == ON_ITS_WAY => 1,
+            true if message.id > read => 2,
+            true => 3,
         };
         let song = message.track.as_deref().map(|uri| song_of(uri).entry);
         let about = match (&song, message.kind) {
@@ -192,7 +200,11 @@ fn letters(messages: &[Message], read: i64, now: i64) -> Vec<Letter> {
         Letter {
             mine: message.mine,
             text: message.text.as_str().into(),
-            time: time.into(),
+            time: boards::ago(now - message.made_at).into(),
+            first,
+            last: apart,
+            mark,
+            fresh: message.id == ON_ITS_WAY || known > 0 && message.id > known,
             song: song.map(|song| song.title).unwrap_or_default().into(),
             about: about.into(),
             big: message.kind == What::Reaction,
@@ -205,7 +217,11 @@ fn letters(messages: &[Message], read: i64, now: i64) -> Vec<Letter> {
 fn show_open(app: &App, to_end: bool) {
     let ui = app.global::<Social>();
     let (person, letters, covers) = with(|state| {
-        let open = &state.open;
+        let open = &mut state.open;
+        let mut messages = open.messages.clone();
+        let known = open.known;
+        open.known = messages.last().map_or(0, |message| message.id);
+        messages.extend(open.pending.clone());
         let chat = open.chat.as_ref();
         ui.set_earlier(open.earlier);
         ui.set_request(chat.is_some_and(|chat| !chat.accepted && !chat.asked));
@@ -216,8 +232,8 @@ fn show_open(app: &App, to_end: bool) {
         };
         (
             row(friend(&open.with), String::new(), false),
-            letters(&open.messages, chat.map_or(0, |chat| chat.read), now()),
-            open.messages.iter().map(cover).collect(),
+            letters(&messages, chat.map_or(0, |chat| chat.read), known, now()),
+            messages.iter().map(cover).collect(),
         )
     });
     let hears = people::activity_of(&person.entry.uri)
@@ -228,8 +244,16 @@ fn show_open(app: &App, to_end: bool) {
     // The covers first, as the letters look them up by their place.
     COVERS.with(|model| model.set(covers));
     LETTERS.with(|model| {
-        if !model.iter().eq(letters.iter().cloned()) {
-            model.set_vec(letters);
+        // One by one, so that those that stay do not appear anew.
+        while model.row_count() > letters.len() {
+            model.remove(model.row_count() - 1);
+        }
+        for (i, letter) in letters.into_iter().enumerate() {
+            match model.row_data(i) {
+                Some(old) if old == letter => {}
+                Some(_) => model.set_row_data(i, letter),
+                None => model.push(letter),
+            }
         }
     });
     if to_end {
@@ -277,9 +301,9 @@ fn show_day(app: &App) {
         days.songs.clear();
     }
     let text = match (&days.own, days.count) {
-        (None, 0) | (Some(_), 0) => "No friend has shared one yet".to_string(),
-        (None, 1) => "Share yours to see 1 song".into(),
-        (None, n) => format!("Share yours to see {n} songs"),
+        (None, 0) | (Some(_), 0) => "No songs yet".to_string(),
+        (None, 1) => "1 song".into(),
+        (None, n) => format!("{n} songs"),
         (Some(_), _) => String::new(),
     };
     ui.set_day_state(text.into());
@@ -412,6 +436,7 @@ fn work<T: Send + 'static>(
     c.worker.handle().blocking(work, move |app, result| {
         let ui = app.global::<Social>();
         ui.set_busy(false);
+        let pending = with(|state| state.open.pending.take());
         if with(|state| state.round) != round {
             return;
         }
@@ -420,6 +445,13 @@ fn work<T: Send + 'static>(
             Err(e) => {
                 log::warn!("cannot do this with friends: {e}");
                 tell_problem(app, &e);
+                if let Some(message) = pending {
+                    // Nothing that was written is lost.
+                    if message.kind != What::Reaction && message.kind != What::Jam {
+                        ui.set_text(message.text.into());
+                    }
+                    show(app, true);
+                }
             }
         }
     });
@@ -696,6 +728,8 @@ fn tell_new(app: &App) {
     if with(|state| state.kept.told) != last {
         keep(|kept| kept.told = last);
     }
+    // Who reads the messages sees the new one there.
+    let text = text.filter(|_| !app.global::<Social>().get_open());
     if let Some(text) = text {
         app.set_notice(text.into());
         look::play(Feel::Step);
@@ -796,6 +830,19 @@ fn say(c: &Rc<Controller>, app: &App, draft: Draft, done: impl FnOnce(&App) + Se
     let pretend = now();
     let (name, sent) = (to.clone(), draft.clone());
     let send = move |server: &Server| server.send_message(&to, &sent);
+    if !demo::active() && cloud::server().is_some() && !app.global::<Social>().get_busy() {
+        let message = Message {
+            id: ON_ITS_WAY,
+            mine: true,
+            kind: draft.kind,
+            text: draft.text.clone(),
+            track: draft.track.clone(),
+            at_ms: draft.at_ms,
+            made_at: now(),
+        };
+        with(|state| state.open.pending = Some(message));
+        show(app, true);
+    }
     work(c, app, pretend, send, move |app, id| {
         with(|state| {
             if state.open.with != name {
@@ -845,6 +892,9 @@ fn draft(text: &str, song: Option<&Song>, at_moment: bool, at_ms: u32) -> Option
 
 fn send(c: &Rc<Controller>, app: &App) {
     let ui = app.global::<Social>();
+    if ui.get_busy() {
+        return;
+    }
     let text = ui.get_text();
     let draft = with(|state| {
         let song = state.attached.as_ref();
@@ -861,8 +911,8 @@ fn send(c: &Rc<Controller>, app: &App) {
             notes::keep_songs(vec![(song.entry.uri.clone(), song)]);
         }
         attach(app, None, 0, false);
-        app.global::<Social>().set_text(SharedString::default());
     });
+    ui.set_text(SharedString::default());
 }
 
 fn react(c: &Rc<Controller>, app: &App, emoji: &str) {
@@ -1250,20 +1300,27 @@ mod tests {
     }
 
     #[test]
-    fn puts_times_below_groups_and_read_below_the_last() {
+    fn marks_groups_and_the_last_own_message() {
         let messages = [
             message(1, false, 0),
             message(2, true, 10),
             message(3, true, 20),
         ];
-        let times = |read| {
-            let letters = letters(&messages, read, 20).into_iter();
-            letters.map(|l| l.time.to_string()).collect::<Vec<_>>()
+        let marks = |read| {
+            let letters = letters(&messages, read, 0, 20).into_iter();
+            letters.map(|l| l.mark).collect::<Vec<_>>()
         };
-        assert_eq!(times(0), ["now", "", "now"]);
-        assert_eq!(times(3), ["now", "", "now • Read"]);
+        assert_eq!(marks(0), [0, 0, 2]);
+        assert_eq!(marks(3), [0, 0, 3]);
         // Only some of them.
-        assert_eq!(times(2), ["now", "", "now"]);
+        assert_eq!(marks(2), [0, 0, 2]);
+        let shown = letters(&messages, 0, 2, 20);
+        let ends: Vec<_> = shown.iter().map(|l| (l.first, l.last)).collect();
+        assert_eq!(ends, [(true, true), (true, false), (false, true)]);
+        let fresh: Vec<_> = shown.iter().map(|l| l.fresh).collect();
+        assert_eq!(fresh, [false, false, true]);
+        let sent = letters(&[message(ON_ITS_WAY, true, 0)], 0, 0, 0);
+        assert_eq!(sent[0].mark, 1);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 import { Feel, Haptics, Look, ScrollFeel } from "look.slint";
 import { ModeButton, PlayButton, Playback, ShuffleButton, SungWord } from "playback.slint";
-import { Cover, Label, RoundButton, Slider, Theme, Ticker } from "theme.slint";
+import { Cover, Icon, Label, RoundButton, Slider, Theme, Ticker } from "theme.slint";
 
 export component LyricsLines inherits VerticalLayout {
     in property <length> size: 22px;
@@ -18,13 +18,14 @@ export component LyricsLines inherits VerticalLayout {
         init => { if (self.now) { root.at(self.y + self.height / 2); } }
         text := Text {
             width: 100%;
-            text: line == "" ? "♪" : line;
+            text: line == "" ? " " : line;
             font-size: root.size;
             font-weight: 700;
             wrap: word-wrap;
             color: !Playback.lyrics-synced || i <= Playback.lyrics-line ? Theme.text : Theme.unsung;
             animate color { duration: 200ms; }
         }
+        if line == "": Icon { x: 0; source: @image-url("icons/music.svg"); tint: text.color; width: root.size; height: self.width; }
     }
 }
 
@@ -50,7 +51,7 @@ export component SungLines inherits Rectangle {
             height: text.preferred-height;
             text := Text {
                 width: 100%;
-                text: line == "" ? "♪" : line;
+                text: line == "" ? " " : line;
                 font-size: root.size;
                 font-weight: 700;
                 wrap: word-wrap;
@@ -58,6 +59,7 @@ export component SungLines inherits Rectangle {
                 opacity: i >= Playback.lyrics-line && part.below + part.height <= root.height + 1px ? 1 : 0;
                 animate color, opacity { duration: 250ms; }
             }
+            if line == "": Icon { x: 0; source: @image-url("icons/music.svg"); tint: text.color; opacity: text.opacity; width: root.size; height: self.width; }
         }
     }
 }
@@ -74,7 +76,7 @@ export component OverlayHeader inherits HorizontalLayout {
         alignment: center;
         horizontal-stretch: 1;
         preferred-width: 0px;
-        Ticker { text: root.title; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+        Ticker { text: root.title; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
         if root.subtitle != "": Label { text: root.subtitle; font-size: 13px; color: Theme.text.with-alpha(0.702); horizontal-alignment: center; }
     }
 }

@@ -19,7 +19,9 @@ export component BoardPage inherits Rectangle {
     property <int> columns: max(1, floor(root.width / 360px));
     // The arrow back lies there.
     property <length> head: root.inset-top + (Theme.wide ? 16px : 56px);
-    property <float> covered: clamp((-scroll.content-y - 40px) / 40px, 0, 1);
+    // Without a picture or a color, it has the same top as other lists.
+    property <bool> plain: Board.plain;
+    property <float> covered: root.plain ? 1 : clamp((-scroll.content-y - 40px) / 40px, 0, 1);
     property <color> tint: Board.tint;
     animate tint { duration: 400ms; }
     scroll := PageScroll {
@@ -30,8 +32,9 @@ export component BoardPage inherits Rectangle {
             padding-bottom: root.inset-bottom + 24px;
             alignment: start;
             Rectangle {
-                background: @linear-gradient(180deg, Theme.tinted(root.tint, root.tint) 0%, Theme.background 100%);
-                VerticalLayout {
+                height: root.plain ? root.inset-top + 56px : self.preferred-height;
+                background: root.plain ? @linear-gradient(0deg, transparent 0%, transparent 100%) : @linear-gradient(180deg, Theme.tinted(root.tint, root.tint) 0%, Theme.background 100%);
+                if !root.plain: VerticalLayout {
                     padding: 16px;
                     padding-top: root.head + 8px;
                     spacing: 12px;
@@ -51,7 +54,7 @@ export component BoardPage inherits Rectangle {
                             spacing: 6px;
                             horizontal-stretch: 1;
                             if root.wide: Headline { text: Board.title; largest: 56px; smallest: 28px; }
-                            if !root.wide: Label { text: Board.title; font-size: 28px; font-weight: 900; wrap: word-wrap; preferred-width: 0px; max-height: 104px; }
+                            if !root.wide: Label { text: Board.title; font-size: 24px; font-weight: 700; wrap: word-wrap; preferred-width: 0px; max-height: 104px; }
                             if Board.note != "": Label { text: Board.note; font-size: 13px; color: Theme.muted; wrap: word-wrap; preferred-width: 0px; }
                         }
                     }
@@ -112,8 +115,8 @@ export component BoardPage inherits Rectangle {
         width: 100%;
         height: root.inset-top + 56px;
         opacity: root.covered;
-        background: Theme.tinted(root.tint.mix(#000000, 55%), root.tint);
-        Label { x: Theme.wide ? 16px : 64px; y: root.inset-top; width: parent.width - self.x - 16px; height: 56px; text: Board.title; font-size: 16px; font-weight: 700; }
+        background: root.plain ? Theme.background : Theme.tinted(root.tint.mix(#000000, 55%), root.tint);
+        Label { x: Theme.wide ? 16px : root.plain ? 56px : 64px; y: root.inset-top; width: parent.width - self.x - 16px; height: 56px; text: Board.title; font-size: root.plain ? 20px : 16px; font-weight: 700; }
     }
-    if !Theme.wide: BackButton { x: 12px; y: root.inset-top + 8px; clicked => { root.back(); } }
+    if !Theme.wide: BackButton { x: root.plain ? 8px : 12px; y: root.inset-top + 8px; plain: root.plain; clicked => { root.back(); } }
 }
