@@ -75,6 +75,11 @@ jobs:
           rustup toolchain install "$RUST" --profile minimal -t aarch64-linux-android
           rustup default "$RUST"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          # The Android plugin does not work with newer ones.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-9.5.1-bin.zip
+          echo "bafc141b619ad6350fd975fc903156dd5c151998cc8b058e8c1044ab5f7b031f  $RUNNER_TEMP/gradle.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.5.1/bin" >>"$GITHUB_PATH"
       - name: Build
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
