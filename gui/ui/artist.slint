@@ -6,7 +6,7 @@ import { Shelves } from "entries.slint";
 import { Feel, Haptics } from "look.slint";
 import { Playback } from "playback.slint";
 import { Sheet } from "sheet.slint";
-import { AboutText, BackButton, Headline, Label, PageScroll, Pulse, Reveal, RoundButton, Theme } from "theme.slint";
+import { AboutText, BackButton, Headline, Label, Motion, PageScroll, Pulse, Reveal, RoundButton, Theme } from "theme.slint";
 
 export component ArtistPage inherits Rectangle {
     in property <length> inset-top;
@@ -19,6 +19,9 @@ export component ArtistPage inherits Rectangle {
     property <float> covered: clamp((-scroll.content-y - 180px) / 80px, 0, 1);
     property <color> tint: Client.artist-tint;
     animate tint { duration: 400ms; }
+    // Arrived only now, so it comes in now.
+    property <bool> waits: Client.artist-tracks.length == 0;
+    changed waits => { if (!root.waits) { Motion.opens(); } }
     clip: true;
     scroll := PageScroll {
         content-width: self.visible-width;
@@ -97,7 +100,8 @@ export component ArtistPage inherits Rectangle {
             VerticalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
-                for track in Client.artist-tracks: TrackRow {
+                for track[i] in Client.artist-tracks: TrackRow {
+                    order: i;
                     track: track;
                     compact: !root.wide;
                     numbered: true;

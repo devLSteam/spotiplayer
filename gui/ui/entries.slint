@@ -4,7 +4,7 @@ import { Client } from "client.slint";
 import { Feel, Haptics } from "look.slint";
 import { Playback } from "playback.slint";
 import { Sheet } from "sheet.slint";
-import { BackButton, Cover, Empty, Icon, Label, PageScroll, Progress, QueueSwipe, SideScroll, Theme } from "theme.slint";
+import { BackButton, Beat, Cover, Empty, Icon, Label, Motion, PageScroll, Progress, QueueSwipe, Rise, SideScroll, Theme } from "theme.slint";
 import { Entry, Shelf } from "types.slint";
 
 export component Avatar inherits Rectangle {
@@ -47,15 +47,22 @@ export component Chip inherits Rectangle {
     accessible-label: root.text;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
+    // Gives way below the finger.
+    property <float> give: touch.pressed ? 1 : 0;
+    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
+    changed selected => { chosen.play(); }
+    chosen := Beat { }
     Rectangle {
-        height: 32px;
+        width: parent.width - 6px * root.give + 6px * chosen.hop;
+        height: 32px - 3px * root.give + 3px * chosen.hop;
         border-radius: 16px;
         background: root.selected ? Theme.accent : touch.has-hover && Theme.wide ? (Theme.light ? root.base.darker(8%) : root.base.brighter(30%)) : root.base;
         opacity: touch.pressed ? 0.7 : 1;
-        animate background { duration: Theme.fade; }
+        animate background { duration: Theme.motion; }
         label := Label { text: root.text; font-size: 13px; color: root.selected ? Theme.on-accent : Theme.text; horizontal-alignment: center; overflow: clip; }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
+    // What it chooses comes in like a new page.
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Motion.opens(); root.clicked(); } }
 }
 
 // Liked Songs have no cover of their own.
@@ -181,6 +188,10 @@ export component EntryRow inherits QueueSwipe {
     queued => { Client.enqueue(root.data.uri); }
     height: root.cover-size + 16px;
     background: touch.down && !Theme.wide ? Theme.text.with-alpha(0.078) : transparent;
+    animate background { duration: Theme.fade; }
+    // Gives way below the finger.
+    property <float> give: touch.down ? 1 : 0;
+    animate give { duration: touch.down ? 100ms : Theme.bounce; easing: touch.down ? ease-out : Theme.spring; }
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
@@ -189,7 +200,7 @@ export component EntryRow inherits QueueSwipe {
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        VerticalLayout { alignment: center; EntryCover { size: root.cover-size; data: root.data; } }
+        Rectangle { width: root.cover-size; EntryCover { size: root.cover-size * (1 - 0.1 * root.give); data: root.data; } }
         VerticalLayout {
             alignment: center;
             spacing: 3px;
@@ -227,12 +238,15 @@ component EntryCard inherits Rectangle {
     property <bool> person: root.data.kind == "Artist" || root.data.kind == "Profile";
     width: root.size;
     height: root.size + 48px;
-    opacity: touch.down ? 0.6 : 1;
+    // Gives way below the finger.
+    property <float> give: touch.down ? 1 : 0;
+    animate give { duration: touch.down ? 100ms : Theme.bounce; easing: touch.down ? ease-out : Theme.spring; }
+    opacity: 1 - 0.3 * clamp(root.give, 0, 1);
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
     if touch.over: Rectangle { x: -6px; y: -6px; width: parent.width + 12px; height: parent.height + 8px; border-radius: 8px; background: Theme.text.with-alpha(0.078); }
-    EntryCover { x: 0; y: 0; size: root.size; data: root.data; }
+    EntryCover { x: (root.size - self.size) / 2; y: self.x; size: root.size * (1 - 0.07 * root.give); data: root.data; }
     Label {
         x: 0;
         y: root.size + 8px;
@@ -272,12 +286,15 @@ component EpisodeCard inherits Rectangle {
     height: 128px;
     border-radius: 8px;
     background: touch.over ? Theme.grey(#333333) : Theme.grey(#282828);
-    opacity: touch.down ? 0.7 : 1;
+    // Gives way below the finger.
+    property <float> give: touch.down ? 1 : 0;
+    animate give { duration: touch.down ? 100ms : Theme.bounce; easing: touch.down ? ease-out : Theme.spring; }
+    opacity: 1 - 0.3 * clamp(root.give, 0, 1);
     accessible-role: button;
     accessible-label: root.data.title;
     accessible-action-default => { Client.open(root.data); }
     touch := EntryTouch { data: root.data; }
-    EntryCover { x: 12px; y: 12px; size: 104px; data: root.data; }
+    EntryCover { x: 64px - self.size / 2; y: self.x; size: 104px * (1 - 0.1 * root.give); data: root.data; }
     Label { x: 128px; y: 12px; width: parent.width - 140px; height: 38px; text: root.data.title; font-weight: 700; wrap: word-wrap; vertical-alignment: top; }
     Label { x: 128px; y: 52px; width: parent.width - 140px; height: 17px; text: root.data.subtitle; font-size: 12px; color: Theme.muted; }
     if root.data.progress > 0: Progress { x: 128px; y: 100px; width: parent.width - 196px; value: root.data.progress; }
@@ -300,6 +317,8 @@ component EpisodeCard inherits Rectangle {
 // Scrolls sideways. Only cards that can be seen exist.
 export component ShelfRow inherits Rectangle {
     in property <Shelf> data;
+    // Its place on the page.
+    in property <int> order;
     property <bool> episodes: root.data.style == "episodes";
     property <length> least: root.episodes ? 304px : 152px;
     // Wide pages are filled with whole cards.
@@ -333,15 +352,23 @@ export component ShelfRow inherits Rectangle {
         step: root.pitch;
         leap: root.fitting * root.pitch;
         arrow-y: 8px + (root.episodes ? 64px : root.card / 2);
-        for slot in min(root.slots, root.data.entries.length): Rectangle {
+        for slot in min(root.slots, root.data.entries.length): place := Rectangle {
             property <int> index: root.first + mod(slot - root.first, root.slots);
             visible: self.index < root.data.entries.length;
             x: 16px + self.index * root.pitch;
             y: 8px;
             width: root.card;
             height: side.height - 8px;
-            if root.episodes: EpisodeCard { width: root.card; data: root.data.entries[parent.index]; }
-            if !root.episodes: EntryCard { y: 0; size: root.card; data: root.data.entries[parent.index]; }
+            // From the side to which the row goes on.
+            Rise {
+                order: root.order + parent.index - root.first;
+                from-x: 64px;
+                from-y: 0px;
+                width: 100%;
+                height: 100%;
+                if root.episodes: EpisodeCard { y: 0; width: root.card; data: root.data.entries[place.index]; }
+                if !root.episodes: EntryCard { y: 0; size: root.card; data: root.data.entries[place.index]; }
+            }
         }
     }
 }
@@ -349,7 +376,7 @@ export component ShelfRow inherits Rectangle {
 export component Shelves inherits VerticalLayout {
     in property <[Shelf]> shelves;
     spacing: 28px;
-    for shelf in root.shelves: ShelfRow { data: shelf; }
+    for shelf[i] in root.shelves: ShelfRow { data: shelf; order: i * 2; }
 }
 
 // Rows or a grid of any length.
@@ -372,15 +399,18 @@ export component EntryList inherits Rectangle {
         content-width: self.visible-width;
         content-height: root.top + ceil(root.entries.length / root.columns) * root.cell-height + 16px + root.inset-bottom;
         @children
-        for slot in min(root.slots, root.entries.length): Rectangle {
+        for slot in min(root.slots, root.entries.length): place := Rectangle {
             property <int> index: root.first + mod(slot - root.first, root.slots);
             visible: self.index < root.entries.length;
             x: root.grid ? 16px + mod(self.index, root.columns) * root.cell-width : 0px;
             y: root.top + floor(self.index / root.columns) * root.cell-height;
             width: root.cell-width;
             height: root.cell-height;
-            if !root.grid: EntryRow { width: 100%; pins: true; data: root.entries[parent.index]; }
-            if root.grid: EntryCard { x: 0; y: 0; size: root.cell-width - 12px; data: root.entries[parent.index]; }
+            if !root.grid: EntryRow { width: 100%; order: parent.index - root.first; pins: true; data: root.entries[parent.index]; }
+            if root.grid: Rise {
+                order: parent.index - root.first;
+                EntryCard { x: 0; y: 0; size: root.cell-width - 12px; data: root.entries[place.index]; }
+            }
         }
     }
 }
@@ -401,13 +431,15 @@ export component CardGrid inherits Rectangle {
     property <int> slots: root.seen == 0px ? root.count : (ceil(root.seen / root.tall) + 2) * root.columns;
     property <int> first: root.seen == 0px ? 0 : max(0, floor(root.passed / root.tall)) * root.columns;
     height: ceil(root.count / root.columns) * root.tall;
-    for slot in min(root.slots, root.count): EntryCard {
+    for slot in min(root.slots, root.count): Rise {
         property <int> index: root.first + mod(slot - root.first, root.slots);
         visible: self.index < root.count;
         x: 16px + mod(self.index, root.columns) * root.pitch;
         y: floor(self.index / root.columns) * root.tall;
-        size: root.pitch - 16px;
-        data: root.entries[root.skip + self.index];
+        width: root.pitch - 16px;
+        height: root.pitch + 32px;
+        order: self.index - root.first;
+        EntryCard { x: 0; y: 0; size: root.pitch - 16px; data: root.entries[root.skip + parent.index]; }
     }
 }
 

@@ -7,7 +7,7 @@ import { LikeButton, Playback, SmallButton } from "playback.slint";
 import { QueuePage } from "queue.slint";
 import { Sheet } from "sheet.slint";
 import { AroundPage, Glow, Studio, StudioPage } from "studio.slint";
-import { AboutText, Cover, Icon, Label, Reveal, RoundButton, Slider, Theme, Ticker } from "theme.slint";
+import { AboutText, Beat, Cover, Icon, Label, Reveal, RoundButton, Slider, Theme, Ticker } from "theme.slint";
 
 component CardFrame inherits Rectangle {
     border-radius: 12px;
@@ -77,6 +77,13 @@ export component PlayerPage inherits Rectangle {
     // From 1, with the big cover, to 0, with the small one. It moves there.
     property <float> big: root.behind ? 0 : 1;
     animate big { duration: 450ms; easing: ease-in-out; }
+    // The cover leans back while the music rests.
+    property <float> awake: Playback.playing || Playback.loading ? 1 : 0;
+    animate awake { duration: 450ms; easing: Theme.spring; }
+    // The next song comes in with its title.
+    property <int> song: Playback.uri-hash;
+    changed song => { comes.play(); }
+    comes := Beat { takes: Theme.glide; }
     property <float> tall: root.height / max(1px, root.width);
     changed tall => { Visualizer.tall = root.tall; }
     changed roomy => { Visualizer.full = root.roomy; }
@@ -197,7 +204,7 @@ export component PlayerPage inherits Rectangle {
                                 property <float> small: 1 - root.big;
                                 x: (root.flat ? root.cover-x : (parent.width - self.width) / 2) * root.big + (foot.x + root.side) * self.small + slide.offset;
                                 y: (root.flat ? root.inset-top + (root.room - self.height) / 2 : (parent.height - self.height) / 2) * root.big + (foot.y - place.y + 6px) * self.small;
-                                width: root.cover-size * root.big + 48px * self.small;
+                                width: root.cover-size * root.big * (0.88 + 0.12 * root.awake) + 48px * self.small;
                                 height: self.width;
                                 border-radius: 8px * root.big + 4px * self.small;
                                 drop-shadow-blur: 32px;
@@ -255,11 +262,12 @@ export component PlayerPage inherits Rectangle {
                                 }
                             }
                         }
-                        VerticalLayout {
+                        Rectangle { horizontal-stretch: 1; clip: comes.runs; VerticalLayout {
+                            x: (1 - comes.done) * (Playback.backwards ? -40px : 40px);
+                            width: 100%;
+                            opacity: comes.done;
                             alignment: center;
                             spacing: 2px;
-                            horizontal-stretch: 1;
-                            preferred-width: 0px;
                             Ticker {
                                 text: Playback.title;
                                 font-size: root.roomy ? 32px : 20px;
@@ -273,7 +281,7 @@ export component PlayerPage inherits Rectangle {
                                 clicked => { Haptics.play(Feel.tick); Sheet.open-at(self.absolute-position.x, self.absolute-position.y + self.height); Playback.open-artists(); }
                                 Label { width: 100%; height: 100%; text: Playback.artist; font-size: 16px; color: Theme.text.with-alpha(0.702); opacity: artist.pressed ? 0.6 : 1; }
                             }
-                        }
+                        } }
                         if Playback.likable: VerticalLayout { alignment: center; LikeButton { width: 40px; } }
                     }
                     Rectangle { height: 8px; }

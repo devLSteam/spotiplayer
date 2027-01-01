@@ -129,3 +129,20 @@ settings; rows 48 high with icons of 24.
 - A new message grows out of the field at the bottom.
 - `Balloon` is the speech bubble of notes: only its tail touches the picture, green
   if the user is mentioned. What somebody wrote comes before their song.
+
+## Motion
+
+The parts are in `theme.slint`, so that everything moves alike.
+
+- Pages: `Reveal` with `page: true`. They glide in from the side they lie on: the
+  right to go on, the left to go back, tabs from where the tab is (`Motion.way`).
+- Rows, cards and tiles: `Rise`, or `order` of a row. They come up one after
+  another, 35 ms apart, only while `Motion.fresh`. What is created by scrolling is
+  simply there.
+- What is touched gives way in 100 ms and springs back (`Theme.spring`).
+- What changes plays a `Beat`: icons pop, badges and tabs hop, a like bursts.
+- Sheets: rows further down follow later. It depends on how far the sheet is open,
+  so it also works on the way back.
+- Nothing moves while nothing happens. Loops cost battery.
+- Sizes and places move, not scales or rotations: the renderer of computers has
+  neither.

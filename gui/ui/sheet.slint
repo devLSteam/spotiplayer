@@ -149,7 +149,8 @@ export component ActionSheet inherits Rectangle {
                 content-height: Sheet.actions.length * root.entry + (root.phone ? 12px + root.inset-bottom : 0px);
                 for action[i] in Sheet.actions: Rectangle {
                     x: 0;
-                    y: i * root.entry;
+                    // Those further down follow a little later.
+                    y: i * root.entry + (root.phone ? (1 - root.shown) * min(i, 8) * 18px : 0px);
                     width: 100%;
                     height: root.entry;
                     opacity: action.off ? 0.4 : 1;
@@ -159,7 +160,7 @@ export component ActionSheet inherits Rectangle {
                     accessible-enabled: !action.off;
                     accessible-action-default => { if (!action.off) { Sheet.chosen(action.id); } }
                     if action.apart: Rectangle { y: 0; height: 1px; background: Theme.divider; }
-                    Icon { x: 16px; source: action.icon; tint: action.danger ? Theme.danger : action.active ? Theme.accent : Theme.muted; width: root.phone ? 24px : 16px; height: self.width; }
+                    Icon { x: 16px; source: action.icon; tint: action.danger ? Theme.danger : action.active ? Theme.accent : Theme.muted; width: (root.phone ? 24px : 16px) * (touch.pressed ? 1.2 : 1); height: self.width; animate width { duration: Theme.bounce; easing: Theme.spring; } }
                     Label { x: root.phone ? 56px : 44px; width: parent.width - self.x - 12px; text: action.text; font-size: root.phone ? 16px : 14px; color: action.danger ? Theme.danger : action.active ? Theme.accent : Theme.text; }
                     touch := TouchArea { enabled: Sheet.open && !action.off; mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); Sheet.chosen(action.id); } }
                 }

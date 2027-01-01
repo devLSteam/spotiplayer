@@ -74,7 +74,10 @@ export component TrackRow inherits QueueSwipe {
     height: root.compact ? 64px : 56px;
     border-radius: 4px;
     background: root.track.selected || (hover.pressed && root.offset == 0px) ? Theme.text.with-alpha(0.102) : root.over ? Theme.hover : transparent;
-    animate background { duration: 100ms; }
+    animate background { duration: Theme.fade; }
+    // Gives way below the finger.
+    property <float> give: hover.pressed ? 1 : 0;
+    animate give { duration: hover.pressed ? 100ms : Theme.bounce; easing: hover.pressed ? ease-out : Theme.spring; }
     accessible-role: button;
     accessible-label: root.track.title;
     accessible-action-default => { hover.clicked(); }
@@ -111,10 +114,10 @@ export component TrackRow inherits QueueSwipe {
                 preferred-width: 0px;
                 min-width: 100px;
                 spacing: 12px;
-                VerticalLayout {
-                    alignment: center;
+                Rectangle {
+                    width: root.compact ? 48px : 40px;
                     Cover {
-                        size: root.compact ? 48px : 40px;
+                        size: (root.compact ? 48px : 40px) * (1 - 0.12 * root.give);
                         source: root.track.cover;
                         if root.over && root.compact && !root.selecting: Rectangle { background: Theme.shade.with-alpha(0.627); Icon { source: root.play-icon; } }
                     }
