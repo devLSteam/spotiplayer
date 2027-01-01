@@ -1,5 +1,5 @@
 import { Haptics } from "look.slint";
-import { Cover, Empty, Icon, Label, PageScroll, Pill, Progress, Rise, RoundButton, Theme } from "theme.slint";
+import { Cover, Empty, Icon, Label, PageScroll, Pill, Progress, RoundButton, Theme } from "theme.slint";
 import { Track, TrackState } from "types.slint";
 
 export struct Away {
@@ -89,10 +89,9 @@ export component DownloadsPage inherits PageScroll {
                 clicked => { root.retry-all(); }
             }
         }
-        for track[i] in DownloadList.tracks: Rise {
-            order: i;
-            height: 64px;
-            Row { track: track; retry => { root.retry(track.id); } }
+        for track in DownloadList.tracks: Row {
+            track: track;
+            retry => { root.retry(track.id); }
         }
         if DownloadList.hidden > 0: Label { text: "and " + DownloadList.hidden + " more"; color: Theme.muted; }
         if DownloadList.tracks.length == 0 && DownloadList.away.length == 0: Empty { icon: @image-url("icons/circle-arrow-down.svg"); text: "No downloads"; }

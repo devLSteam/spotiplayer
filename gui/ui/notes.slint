@@ -505,7 +505,6 @@ export component NoteSheet inherits Rectangle {
         body := Rectangle {
             width: root.phone ? parent.width : 420px;
             height: min(16px + rows.preferred-height + root.below, root.most);
-            animate height { duration: Theme.glide; easing: Theme.soft; }
             x: (parent.width - self.width) / 2;
             y: root.phone ? parent.height - self.height * root.shown + pull.pulled
                 : (parent.height - self.height) / 2 + (1 - root.shown) * 16px;

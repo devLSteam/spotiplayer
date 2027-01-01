@@ -114,13 +114,8 @@ fn connect_ways(app: &App, c: &Rc<Controller>) {
     on!(client.on_switch_tab, c, |c, app, tab| {
         covers::retry();
         with(|pages| pages.way = vec![Place::Tab(tab)]);
-        // The page comes from where its tab is.
-        let way = if tab < app.global::<Client>().get_tab() {
-            -1
-        } else {
-            1
-        };
-        app.global::<crate::Motion>().set_way(way);
+        // Tabs lie beside each other and only fade.
+        app.global::<crate::Motion>().set_way(0);
         app.global::<Client>().set_tab(tab);
         show(&c, &app, &Place::Tab(tab))
     });

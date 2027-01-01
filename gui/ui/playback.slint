@@ -1,7 +1,7 @@
 // What plays, and the buttons for it.
 
 import { Feel, Haptics } from "look.slint";
-import { Beat, Icon, Theme } from "theme.slint";
+import { Icon, Theme } from "theme.slint";
 import { Entry } from "types.slint";
 
 // The state of the player and what can be done with it. Set from Rust.
@@ -156,29 +156,21 @@ export component ModeButton inherits Rectangle {
     accessible-label: root.label;
     accessible-checked: root.on;
     accessible-action-default => { root.clicked(); }
-    property <float> scale: touch.pressed ? 0.8 : 1;
-    animate scale { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
-    // Leaps to where it leads.
-    property <length> leap: root.feel == Feel.next ? 7px : root.feel == Feel.previous ? -7px : 0px;
-    goes := Beat { }
     Icon {
-        x: (parent.width - self.width) / 2 + root.leap * goes.hop;
         source: root.icon;
-        width: root.icon-size * root.scale;
+        width: root.icon-size;
         height: self.width;
         tint: root.on ? Theme.accent : touch.has-hover ? Theme.text : Theme.text.with-alpha(0.816);
         opacity: touch.pressed ? 0.6 : 1;
     }
-    property <float> lit: root.on ? 1 : 0;
-    animate lit { duration: Theme.bounce; easing: root.on ? Theme.spring : ease-out; }
-    if root.lit > 0: Rectangle {
-        y: parent.height / 2 + root.icon-size / 2 + 5px - self.height / 2;
-        width: 4px * root.lit;
-        height: self.width;
-        border-radius: self.width / 2;
+    if root.on: Rectangle {
+        y: parent.height / 2 + root.icon-size / 2 + 3px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
         background: Theme.accent;
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.feel); goes.play(); root.clicked(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(root.feel); root.clicked(); } }
 }
 
 export component ShuffleButton inherits ModeButton {
@@ -190,23 +182,6 @@ export component ShuffleButton inherits ModeButton {
     clicked => { Playback.toggle-shuffle(); }
 }
 
-// One of them grows in place of the other.
-export component PlayIcon inherits Rectangle {
-    in property <length> size;
-    in property <color> tint: Theme.text;
-    property <bool> playing: Playback.playing;
-    changed playing => { turns.play(); }
-    turns := Beat { }
-    width: root.size;
-    height: root.size;
-    Icon {
-        source: root.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
-        tint: root.tint;
-        width: root.size * (0.4 + 0.6 * turns.pop);
-        height: self.width;
-    }
-}
-
 // The white circle that starts and pauses.
 export component PlayButton inherits Rectangle {
     in property <length> size: 64px;
@@ -216,8 +191,8 @@ export component PlayButton inherits Rectangle {
     accessible-label: Playback.playing ? "Pause" : "Play";
     accessible-enabled: Playback.active;
     accessible-action-default => { Playback.toggle(); }
-    property <float> scale: touch.pressed ? 0.86 : 1;
-    animate scale { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
+    property <float> scale: touch.pressed ? 0.93 : 1;
+    animate scale { duration: 120ms; easing: ease-out; }
     Rectangle {
         width: root.size * root.scale;
         height: self.width;
@@ -225,7 +200,12 @@ export component PlayButton inherits Rectangle {
         background: Playback.active ? Theme.text : #7f7f7f;
         opacity: Playback.loading ? 0.7 : 1;
         animate opacity { duration: Theme.fade; }
-        PlayIcon { tint: Theme.on-accent; size: root.size * 0.44 * root.scale; }
+        Icon {
+            source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+            tint: Theme.on-accent;
+            width: root.size * 0.44;
+            height: self.width;
+        }
     }
     touch := TouchArea {
         enabled: Playback.active;
@@ -242,46 +222,16 @@ export component LikeButton inherits Rectangle {
     accessible-role: button;
     accessible-label: Playback.liked ? "Remove from Liked Songs" : "Add to Liked Songs";
     accessible-action-default => { Playback.toggle-liked(); }
-    property <float> size: touch.pressed ? 0.75 : 1;
-    animate size { duration: Theme.bounce; easing: cubic-bezier(0.3, 2.2, 0.5, 1); }
-    // Bursts when the user likes something, but not when the next song is one of
-    // those.
-    property <bool> asked;
-    property <bool> liked: Playback.liked;
-    changed liked => {
-        if (root.asked) {
-            turns.play();
-            if (root.liked) { bursts.play(); }
-        }
-        root.asked = false;
-    }
-    turns := Beat { takes: 420ms; }
-    bursts := Beat { takes: 600ms; }
-    if bursts.runs: Rectangle {
-        width: root.icon-size * (0.6 + 1.1 * bursts.done);
-        height: self.width;
-        border-radius: self.width / 2;
-        border-width: 3px * (1 - bursts.done);
-        border-color: Theme.accent;
-    }
-    if bursts.runs: Rectangle {
-        for i in 8: Rectangle {
-            property <length> away: root.icon-size * (0.4 + 0.65 * bursts.done);
-            x: root.width / 2 + self.away * cos(i * 45deg + 22deg) - self.width / 2;
-            y: root.height / 2 + self.away * sin(i * 45deg + 22deg) - self.height / 2;
-            width: 5px * (1 - bursts.done);
-            height: self.width;
-            border-radius: self.width / 2;
-            background: Theme.accent;
-        }
-    }
+    // Jumps a little when it changes.
+    property <float> size: touch.pressed ? 0.8 : 1;
+    animate size { duration: 220ms; easing: cubic-bezier(0.3, 2.2, 0.5, 1); }
     Icon {
         source: Playback.liked ? @image-url("icons/check-badge.svg") : @image-url("icons/circle-plus.svg");
         tint: Playback.liked ? Theme.accent : Theme.text.with-alpha(0.816);
-        width: root.icon-size * root.size * (0.4 + 0.6 * turns.pop);
+        width: root.icon-size * root.size;
         height: self.width;
     }
-    touch := TouchArea { clicked => { Haptics.play(Playback.liked ? Feel.unlike : Feel.like); root.asked = true; Playback.toggle-liked(); } }
+    touch := TouchArea { clicked => { Haptics.play(Playback.liked ? Feel.unlike : Feel.like); Playback.toggle-liked(); } }
 }
 
 export component SmallButton inherits Rectangle {
@@ -297,11 +247,6 @@ export component SmallButton inherits Rectangle {
     accessible-label: root.label;
     accessible-enabled: root.enabled;
     accessible-action-default => { root.clicked(); }
-    // Gives way below the finger.
-    property <float> give: touch.pressed ? 1 : 0;
-    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
-    changed icon => { turns.play(); }
-    turns := Beat { }
-    Icon { source: root.icon; tint: root.tint; width: root.icon-size * (1 - 0.2 * root.give) * (0.4 + 0.6 * turns.pop); height: self.width; opacity: !root.enabled ? 0.4 : touch.pressed ? 0.6 : 1; }
+    Icon { source: root.icon; tint: root.tint; width: root.icon-size; height: self.width; opacity: !root.enabled ? 0.4 : touch.pressed ? 0.6 : 1; }
     touch := TouchArea { enabled: root.enabled; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
