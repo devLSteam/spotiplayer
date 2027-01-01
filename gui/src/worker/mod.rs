@@ -6,7 +6,7 @@ mod lists;
 mod profile;
 mod text;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
@@ -131,6 +131,8 @@ struct Shared {
     halted: AtomicBool,
     /// The user does not want to sign in to Spotify.
     without_spotify: AtomicBool,
+    /// The files of this run by the address of their song.
+    fetched: Mutex<HashMap<String, String>>,
     /// Of songs from YouTube Music, for their files.
     covers: spotiplayer_core::download::CoverCache,
     /// Space for streamed music.
@@ -153,6 +155,7 @@ impl Worker {
             next_track: AtomicI32::new(next_track),
             loading: Default::default(),
             refused: AtomicU32::new(0),
+            fetched: Mutex::default(),
             halted: AtomicBool::new(false),
             without_spotify: AtomicBool::new(false),
             covers: Default::default(),

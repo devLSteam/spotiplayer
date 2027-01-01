@@ -344,9 +344,11 @@ impl Controller {
 
     pub fn download(&self, app: &App, tracks: Vec<i32>) {
         let with_job = |id| {
+            let job = library::job(id)?;
             Some(Queued {
                 id,
-                job: library::job(id)?,
+                file: library::file(&job.uri.to_uri()),
+                job,
                 known: library::known(id),
             })
         };

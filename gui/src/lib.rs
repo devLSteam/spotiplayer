@@ -22,6 +22,7 @@ mod boards;
 mod cache;
 mod callbacks;
 mod canvas;
+mod clip;
 mod cloud;
 mod connect;
 mod controller;

@@ -134,12 +134,12 @@ fn load_words(c: &Rc<Controller>, app: &App) {
 const AHEAD_MS: f32 = 300.0;
 
 /// The last line that has begun.
-fn line_at(lines: &[Line], position_ms: u32) -> i32 {
+pub fn line_at(lines: &[Line], position_ms: u32) -> i32 {
     let begun = |line: &Line| line.start_ms.is_some_and(|start| start <= position_ms);
     lines.partition_point(begun) as i32 - 1
 }
 
-fn shown(lines: Vec<Vec<Word>>) -> ModelRc<ModelRc<SungWord>> {
+pub fn shown(lines: Vec<Vec<Word>>) -> ModelRc<ModelRc<SungWord>> {
     let word = |word: Word| SungWord {
         text: word.text.into(),
         spaced: word.spaced,
@@ -155,7 +155,7 @@ fn shown(lines: Vec<Vec<Word>>) -> ModelRc<ModelRc<SungWord>> {
 }
 
 /// How much later the song is heard than the player says, in milliseconds.
-fn late_ms() -> i32 {
+pub(super) fn late_ms() -> i32 {
     let output = watch(|watch| watch.latency().as_millis() as i32);
     let lag = with(|state| state.controller.settings.borrow().lag_ms);
     // Another device tells itself where it is.

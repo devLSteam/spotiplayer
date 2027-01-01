@@ -43,6 +43,14 @@ fn off(out_rate: u32, drift: f64, jitter: f64, begin: f64) -> f64 {
 }
 
 #[test]
+fn does_not_believe_clocks_that_count_from_elsewhere() {
+    let day = Duration::from_secs(86_400);
+    assert_eq!(believable(day), Duration::ZERO);
+    let bluetooth = Duration::from_millis(240);
+    assert_eq!(believable(bluetooth), bluetooth);
+}
+
+#[test]
 fn stays_in_time() {
     assert!(off(44_100, 0.0, 0.0, 0.0) < 0.1);
     // Other rates, crystals that are not exact and callbacks that are

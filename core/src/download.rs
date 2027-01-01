@@ -79,6 +79,24 @@ pub struct Options {
     pub pattern: String,
 }
 
+impl Options {
+    /// Whether an earlier download with this extension will do, so that nothing
+    /// is downloaded. `offer` is what there is, if that is known.
+    pub fn takes(&self, extension: &str, offer: Option<&Offer>) -> bool {
+        if self.existing.is_none() {
+            return false;
+        }
+        let offered = |offer: &Offer| {
+            let offered = |format| offer.formats.contains(&format);
+            choose(offered, self.format, self.quality)
+        };
+        match offer.and_then(offered) {
+            Some(format) => self::extension(format) == extension,
+            None => self.format.accepts(extension),
+        }
+    }
+}
+
 /// A finished download.
 #[derive(Clone, Debug)]
 pub struct Saved {

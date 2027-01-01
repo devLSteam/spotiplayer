@@ -782,11 +782,12 @@ fn build<T: SizedSample + FromSample<f32>>(
         let mut frames = out.chunks_mut(channels);
         let watched = shared.watch.is_on() && !held;
         let (now, latency) = (Instant::now(), together::latency(info));
-        shared.watch.set_latency(latency);
+        let shown = together::shown_latency(info);
+        shared.watch.set_latency(shown);
         let mut count = 0;
         let mut put = |(left, right): Frame| {
             if watched {
-                let at = || now + latency + Duration::from_secs_f32(count as f32 / rate as f32);
+                let at = || now + shown + Duration::from_secs_f32(count as f32 / rate as f32);
                 listener.hear((left, right), rate, &shared.watch, at);
                 count += 1;
             }

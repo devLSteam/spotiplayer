@@ -27,6 +27,9 @@ fn path() -> PathBuf {
 
 /// Keeps what is playing for the next start.
 pub fn save() {
+    if with(|state| state.now.context.is_clip()) == Some(true) {
+        return;
+    }
     let there = with(|state| {
         let item = state.now.item.as_ref()?;
         let uri = item.uri.clone();

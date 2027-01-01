@@ -428,7 +428,7 @@ export component App inherits Window {
                 return accept;
             }
             if (back && Notes.open) {
-                Notes.open = false;
+                if (Notes.page == NotePage.songs) { Notes.back(); } else { Notes.open = false; }
                 return accept;
             }
             if (back && Social.open) {

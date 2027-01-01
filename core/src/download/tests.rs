@@ -301,3 +301,26 @@ async fn stopping_ends_a_wait() {
         .await
         .is_ok());
 }
+
+#[test]
+fn takes_the_file_of_another_list() {
+    let mut options = Options {
+        format: FormatPreference::Best,
+        quality: Quality::default(),
+        write_tags: true,
+        pace: None,
+        existing: Some(Arc::new(|_, _, _, _| None)),
+        lyrics: true,
+        pattern: String::new(),
+    };
+    let offer = Offer::sample(200_000);
+    assert!(options.takes("flac", Some(&offer)));
+    // There is a better one now.
+    assert!(!options.takes("ogg", Some(&offer)));
+    assert!(options.takes("ogg", None));
+    options.format = FormatPreference::Ogg;
+    assert!(options.takes("ogg", Some(&offer)) && !options.takes("flac", None));
+    // The user wants each of them again.
+    options.existing = None;
+    assert!(!options.takes("ogg", Some(&offer)));
+}

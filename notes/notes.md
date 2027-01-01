@@ -7,6 +7,18 @@ knows the friends, and an account of spotiplayer, which stores the note.
 `gui/src/notes.rs` and `gui/ui/notes.slint` are the app, `core/src/notes.rs` is the client,
 `supabase/migrations/20261231110000_notes.sql` has the tables and functions.
 
+## The song
+
+Any song of Spotify can be searched for. 30 seconds of it are heard (`CLIP_MS`), as many
+as at Instagram. The server only has the start. `gui/src/clip.rs` plays that part when a
+note opens and while one is written, with the line that is sung.
+
+Meanwhile the queue and the place in the own song wait in the player (`Command::Clip` in
+`player/src/machine.rs`), and go on once the part is over, the sheet closes or anything
+else is played. A clip does not count for the statistics, scrobbles or the history, and
+Spotify is not told of it. There is none in a Jam, on other devices or while several
+devices play together.
+
 ## Who sees what
 
 - Friends are who the user follows at Spotify and who follows back. A note comes with the

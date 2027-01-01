@@ -13,7 +13,7 @@ use super::{current, with};
 use crate::{account, canvas, covers, library, tempo, App, Controller, Playback};
 
 /// Gets the words and the artist, but only while the big player shows them.
-pub(super) const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+pub const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 pub fn find_tempo(uri: &str) {
     with(|state| state.engine.find_tempo(uri.into()));

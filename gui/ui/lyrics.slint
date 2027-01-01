@@ -163,12 +163,13 @@ component LyricsWord inherits Rectangle {
 
 // A line made of words. Lines look like this before and after they are sung, too,
 // so that they always break at the same places.
-component LyricsWords inherits Rectangle {
+export component LyricsWords inherits Rectangle {
     in property <[SungWord]> words;
     in property <bool> now;
     in property <length> size;
     in property <float> strength;
     in property <float> at;
+    in property <bool> centered;
     property <length> space: wide.preferred-width - narrow.preferred-width;
     height: flow.preferred-height;
     wide := Text { visible: false; text: "n n"; font-size: root.size; font-weight: 900; }
@@ -181,6 +182,7 @@ component LyricsWords inherits Rectangle {
         height: self.preferred-height;
         spacing: 0px;
         padding: 0px;
+        alignment: root.centered ? center : start;
         for word in root.words: LyricsWord { size: root.size; word: word; now: root.now; strength: root.strength; at: root.at; space: root.space; }
     }
 }

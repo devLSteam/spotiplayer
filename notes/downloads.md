@@ -51,6 +51,11 @@ Tracks whose file is already there are skipped, so running a playlist again only
 fetches what is new. A file counts as the same track if name, format and length
 match; the quality is not compared (`-a` downloads anyway).
 
+A song that is in several lists, such as an album and the Liked Songs, is only
+downloaded once by the apps. The other lists use the file of the first, in its
+folder, if it still exists and has the format from the settings. Turning off
+*Skip existing tracks* downloads it for each list.
+
 Playlists also get a `.m3u8` file with the tracks in their order. Lyrics, if
 Spotify or [LRCLIB](https://lrclib.net) has any, are written into the tags, and time-synced ones also into a
 `.lrc` file next to the audio. On Android both files need a chosen folder, too.
