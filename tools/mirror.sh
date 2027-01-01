@@ -48,7 +48,7 @@ release() {
     local tag=$1 version=${1#v} files info links='[]' name url body
     [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$tag is no release of the app"; return; }
     files=$(mktemp -d)
-    info=$(gh release view "$tag" --json name,body,isDraft)
+    info=$(gh release view "$tag" --json name,body,isDraft,targetCommitish)
     [ "$(jq .isDraft <<<"$info")" = false ] || { echo "$tag is a draft"; return; }
     gh release download "$tag" --dir "$files"
     for file in "$files"/*; do
@@ -65,7 +65,7 @@ release() {
     done
     # Last, so that the app never finds a release without files.
     body=$(jq -c --arg tag "$tag" --argjson links "$links" \
-        '{tag_name: $tag, name: .name, description: .body, assets: {links: $links}}' <<<"$info")
+        '{tag_name: $tag, ref: .targetCommitish, name: .name, description: .body, assets: {links: $links}}' <<<"$info")
     if curl -fsS "$api/releases/$tag" >/dev/null 2>&1; then
         gitlab -X PUT --json "$(jq -c '{name, description}' <<<"$body")" "$api/releases/$tag" >/dev/null
     else

@@ -54,9 +54,11 @@ the account into the commit.
 
 ## Release
 
-GitLab pipelines do not run for this project; build and upload the files yourself. `gh release
-create` on GitHub is enough, as the mirror does the rest. Where that is not allowed, release on
-GitLab as below and start `import.yml`.
+With the version and the news on main (step 2), start `.github/workflows/release.yml` on
+GitHub. It checks, builds everything at once, releases and copies that to GitLab. A pull
+request that changes this file only tries the builds.
+
+By hand, if GitHub is not available:
 
 1. Finish all checks first. A release build takes about 5 GB of memory and more than
    10 minutes per system, so do not run it next to the tests.
