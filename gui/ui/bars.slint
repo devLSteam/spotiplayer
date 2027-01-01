@@ -2,10 +2,10 @@
 // wide windows, and as a window of its own.
 
 import { Feel, Haptics } from "look.slint";
-import { LikeButton, ModeButton, PlayButton, PlayIcon, Playback, ShuffleButton, SmallButton } from "playback.slint";
+import { LikeButton, ModeButton, PlayButton, Playback, ShuffleButton, SmallButton } from "playback.slint";
 import { Sheet } from "sheet.slint";
 import { Studio } from "studio.slint";
-import { Beat, Cover, Icon, Label, RoundButton, Slider, Theme, Ticker } from "theme.slint";
+import { Cover, Icon, Label, RoundButton, Slider, Theme, Ticker } from "theme.slint";
 
 // Above the tabs of phones.
 // Moves something sideways with the finger. Once let go, it leaves to that side,
@@ -27,7 +27,7 @@ export component Slide inherits Rectangle {
     // Counts up, like in Reveal.
     property <int> run;
     property <float> phase;
-    animate phase { duration: root.to == 0px ? Theme.glide : 200ms; easing: root.to == 0px ? Theme.soft : Theme.ease; }
+    animate phase { duration: 200ms; easing: Theme.ease; }
     property <float> done: clamp(1 - (root.run - root.phase), 0, 1);
     function go(from: length, to: length) {
         root.from = from;
@@ -46,15 +46,11 @@ export component Slide inherits Rectangle {
         Haptics.play(root.forward ? Feel.next : Feel.previous);
         if (root.forward) { Playback.next(); } else { Playback.back(); }
     }
-    // Another track also comes in from its side if no finger sent the old one away.
-    in property <bool> always;
     property <int> key: Playback.uri-hash;
     changed key => {
         if (root.away) {
             root.away = false;
             root.go(root.forward ? root.way : -root.way, 0px);
-        } else if (root.always) {
-            root.go(Playback.backwards ? -root.way / 2 : root.way / 2, 0px);
         }
     }
     // There is no other track, or it takes long.
@@ -97,12 +93,9 @@ export component MiniPlayer inherits Rectangle {
             padding-left: 8px;
             padding-right: 4px;
             spacing: 12px;
-            Rectangle {
-                width: 40px;
-                property <int> key: Playback.uri-hash;
-                changed key => { turns.play(); }
-                turns := Beat { takes: 420ms; }
-                Cover { size: 40px * (0.5 + 0.5 * turns.pop); source: Playback.cover; }
+            VerticalLayout {
+                alignment: center;
+                Cover { size: 40px; source: Playback.cover; }
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -111,7 +104,6 @@ export component MiniPlayer inherits Rectangle {
                     held: swipe.swiping && abs(swipe.dx) > abs(swipe.dy);
                     dx: swipe.dx;
                     way: parent.width;
-                    always: true;
                 }
                 VerticalLayout {
                     x: slide.offset;
@@ -141,9 +133,10 @@ export component MiniPlayer inherits Rectangle {
                         accessible-role: button;
                         accessible-label: Playback.playing ? "Pause" : "Play";
                         accessible-action-default => { Playback.toggle(); }
-                        PlayIcon {
-                            size: toggle.pressed ? 20px : 26px;
-                            animate size { duration: Theme.bounce; easing: Theme.spring; }
+                        Icon {
+                            source: Playback.playing ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                            width: 26px;
+                            height: 26px;
                             opacity: toggle.pressed || Playback.loading ? 0.6 : 1;
                         }
                         toggle := TouchArea { clicked => { Haptics.play(Playback.playing ? Feel.pause : Feel.play); Playback.toggle(); } }

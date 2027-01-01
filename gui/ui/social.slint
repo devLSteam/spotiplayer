@@ -8,7 +8,7 @@ import { Notes, Quiet, SongRow } from "notes.slint";
 import { Friend, People } from "people.slint";
 import { Chip } from "entries.slint";
 import { SearchInput } from "search.slint";
-import { Beat, Empty, Field, Icon, Label, Motion, Pill, Reveal, RoundButton, SheetGrip, SideScroll, Theme } from "theme.slint";
+import { Empty, Field, Icon, Label, Pill, RoundButton, SheetGrip, SideScroll, Theme } from "theme.slint";
 import { Entry } from "types.slint";
 
 export enum SocialPage { chats, today, week, pick, chat, more }
@@ -118,15 +118,10 @@ export component InboxButton inherits Rectangle {
         clicked => { Social.show(); }
     }
     if Social.unread > 0: Rectangle {
-        // Jumps when there is more.
-        property <int> many: Social.unread;
-        changed many => { hops.play(); }
-        init => { hops.play(); }
-        hops := Beat { takes: 420ms; }
-        x: 35px - self.width / 2;
-        y: 4px + (1 - min(1, hops.done)) * 4px - hops.hop * 6px;
-        width: max(18px, count.preferred-width + 10px) * (0.5 + 0.5 * hops.pop);
-        height: 18px * (0.5 + 0.5 * hops.pop);
+        x: 26px;
+        y: 4px;
+        width: max(18px, count.preferred-width + 10px);
+        height: 18px;
         border-radius: 9px;
         background: Theme.accent;
         count := Label { text: Social.unread; color: Theme.on-accent; font-size: 11px; font-weight: 700; horizontal-alignment: center; }
@@ -146,26 +141,12 @@ component PersonRow inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
-    in property <int> order;
-    property <bool> enters;
-    property <float> there: 0;
-    animate there {
-        duration: root.enters ? Theme.glide : 0ms;
-        delay: root.enters ? clamp(root.order, 0, 10) * 35ms : 0ms;
-        easing: Theme.soft;
-    }
-    init => { root.enters = Motion.fresh; root.there = 1; }
-    // Gives way below the finger.
-    property <float> give: touch.pressed ? 1 : 0;
-    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
     HorizontalLayout {
-        y: (1 - root.there) * 32px;
-        opacity: root.there;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
         if root.number != "": Label { width: 20px; text: root.number; font-size: 16px; font-weight: 700; color: Theme.muted; horizontal-alignment: center; }
-        Rectangle { width: 56px; Face { size: 56px * (1 - 0.1 * root.give); source: root.data.cover; } }
+        VerticalLayout { alignment: center; Face { size: 56px; source: root.data.cover; } }
         VerticalLayout {
             alignment: center;
             spacing: 2px;
@@ -231,7 +212,6 @@ component Stories inherits Rectangle {
             clicked => { Haptics.play(Feel.tick); Notes.show-own(); }
         }
         for friend[i] in People.friends: Friend {
-            order: i + 1;
             x: 0px + (i + 1) * 96px;
             name: friend.title;
             song: friend.subtitle;
@@ -250,15 +230,12 @@ component Stories inherits Rectangle {
 }
 
 component Chats inherits Scrolled {
-    // Arrived only now, so they come in now.
-    property <bool> waits: Social.chats.length == 0;
-    changed waits => { if (!root.waits) { Motion.opens(); } }
     Stories { }
     // Says so only once they had the time to arrive.
     property <bool> patient: true;
     Timer { interval: 1500ms; running: root.patient; triggered => { root.patient = false; } }
     if Social.chats.length == 0 && !root.patient: Empty { icon: @image-url("icons/message-circle.svg"); text: "No messages yet"; }
-    for chat[i] in Social.chats: PersonRow { order: i; data: chat; clicked => { Social.write-to(chat); } }
+    for chat in Social.chats: PersonRow { data: chat; clicked => { Social.write-to(chat); } }
 }
 
 component Pick inherits Scrolled {
@@ -270,8 +247,8 @@ component Pick inherits Scrolled {
         SearchInput { placeholder: "Search"; edited(text) => { root.words = text; } }
     }
     if Social.friends.length == 0: Empty { icon: @image-url("icons/people.svg"); text: "No friends yet"; }
-    for friend[i] in Social.friends: VerticalLayout {
-        if root.words == "" || Social.finds(friend.title, root.words): PersonRow { order: i; data: friend; clicked => { Social.write-to(friend); } }
+    for friend in Social.friends: VerticalLayout {
+        if root.words == "" || Social.finds(friend.title, root.words): PersonRow { data: friend; clicked => { Social.write-to(friend); } }
     }
     if Social.blocked.length > 0: HorizontalLayout {
         padding: 16px;
@@ -369,7 +346,6 @@ component Week inherits Scrolled {
     }
     if Social.compares: VerticalLayout {
         for person[i] in Social.ranking: PersonRow {
-            order: i;
             data: person;
             number: i + 1;
             badge: Social.matches[i];
@@ -752,12 +728,12 @@ export component SocialSheet inherits Rectangle {
                     padding-top: 0px;
                     Text { text: Social.problem; color: Theme.error; font-size: 13px; wrap: word-wrap; }
                 }
-                if Social.page == SocialPage.chats: Reveal { vertical-stretch: 1; page: true; from-x: 24px; Chats { width: 100%; height: 100%; } }
-                if Social.page == SocialPage.today: Reveal { vertical-stretch: 1; page: true; from-x: 24px; Today { width: 100%; height: 100%; } }
-                if Social.page == SocialPage.week: Reveal { vertical-stretch: 1; page: true; from-x: 24px; Week { width: 100%; height: 100%; } }
-                if Social.page == SocialPage.pick: Reveal { vertical-stretch: 1; page: true; from-x: 40px; Pick { width: 100%; height: 100%; } }
-                if Social.page == SocialPage.chat: Reveal { vertical-stretch: 1; page: true; from-x: 40px; Chat { width: 100%; height: 100%; } }
-                if Social.page == SocialPage.more: Reveal { vertical-stretch: 1; page: true; from-x: 40px; More { width: 100%; height: 100%; } }
+                if Social.page == SocialPage.chats: Chats { }
+                if Social.page == SocialPage.today: Today { }
+                if Social.page == SocialPage.week: Week { }
+                if Social.page == SocialPage.pick: Pick { }
+                if Social.page == SocialPage.chat: Chat { vertical-stretch: 1; }
+                if Social.page == SocialPage.more: More { vertical-stretch: 1; }
             }
         }
     }

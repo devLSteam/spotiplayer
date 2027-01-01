@@ -31,19 +31,11 @@ export component DrawerRow inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
-    // Comes in from the side, together with the drawer.
-    in property <float> shown: 1;
-    in property <int> order;
-    property <float> late: 1 - root.shown;
-    // Gives way below the finger.
-    property <float> give: touch.pressed ? 1 : 0;
-    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
     HorizontalLayout {
-        x: (Theme.wide ? 0px : -root.late * (24px + root.order * 14px)) + root.give * 6px;
         padding-left: root.inset;
         padding-right: root.inset;
         spacing: root.gap;
-        Rectangle { width: Theme.wide ? 20px : 24px; Icon { source: root.icon; tint: root.ink; width: parent.width * (1 + 0.15 * root.give); height: self.width; } }
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.ink; width: Theme.wide ? 20px : 24px; height: self.width; } }
         Label { text: root.text; color: root.ink; font-size: Theme.wide ? 14px : 16px; horizontal-stretch: 1; }
         if root.dot: VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; } }
         if root.switches: VerticalLayout { alignment: center; Switch { checked: root.on; } }
@@ -116,16 +108,16 @@ export component Drawer inherits Rectangle {
                     }
                     Rectangle { height: 1px; background: Theme.divider; }
                     Rectangle { height: 8px; }
-                    if Client.signed-in || YouTube.alone: DrawerRow { shown: root.shown; order: 1; enabled: Client.signed-in; icon: @image-url("icons/people.svg"); text: "Friends"; clicked => { Client.drawer = false; Client.open-page("app:friends"); } }
-                    if Notes.on: DrawerRow { shown: root.shown; order: 2; icon: @image-url("icons/message-circle.svg"); text: "Messages"; dot: Social.unread > 0; clicked => { Client.drawer = false; Social.show(); } }
-                    DrawerRow { shown: root.shown; order: 3; icon: @image-url("icons/history.svg"); text: "Recently played"; clicked => { Client.drawer = false; root.recent(); } }
-                    DrawerRow { shown: root.shown; order: 4; icon: @image-url("icons/audio-lines.svg"); text: "Your listening"; clicked => { Client.drawer = false; root.listening(); } }
-                    DrawerRow { shown: root.shown; order: 5; icon: @image-url("icons/disc-3.svg"); text: "DJ desk"; clicked => { Client.drawer = false; Desk.show(); } }
-                    DrawerRow { shown: root.shown; order: 6; enabled: !YouTube.alone; icon: @image-url("icons/lock.svg"); text: "Private session"; switches: true; on: Client.private; clicked => { Client.toggle-private(); } }
-                    DrawerRow { shown: root.shown; order: 7; icon: @image-url("icons/circle-arrow-down.svg"); text: "Downloads"; clicked => { Client.drawer = false; root.downloads(); } }
-                    DrawerRow { shown: root.shown; order: 8; icon: @image-url("icons/refresh-cw.svg"); text: root.checking || Client.syncing ? "Checking…" : "Check for new tracks"; clicked => { Client.drawer = false; root.check-new(); } }
-                    DrawerRow { shown: root.shown; order: 9; icon: @image-url("icons/settings.svg"); text: "Settings"; clicked => { Client.drawer = false; root.settings(); } }
-                    if Frame.stays: DrawerRow { shown: root.shown; order: 10; icon: @image-url("icons/log-out.svg"); text: "Quit"; clicked => { Frame.quit(); } }
+                    if Client.signed-in || YouTube.alone: DrawerRow { enabled: Client.signed-in; icon: @image-url("icons/people.svg"); text: "Friends"; clicked => { Client.drawer = false; Client.open-page("app:friends"); } }
+                    if Notes.on: DrawerRow { icon: @image-url("icons/message-circle.svg"); text: "Messages"; dot: Social.unread > 0; clicked => { Client.drawer = false; Social.show(); } }
+                    DrawerRow { icon: @image-url("icons/history.svg"); text: "Recently played"; clicked => { Client.drawer = false; root.recent(); } }
+                    DrawerRow { icon: @image-url("icons/audio-lines.svg"); text: "Your listening"; clicked => { Client.drawer = false; root.listening(); } }
+                    DrawerRow { icon: @image-url("icons/disc-3.svg"); text: "DJ desk"; clicked => { Client.drawer = false; Desk.show(); } }
+                    DrawerRow { enabled: !YouTube.alone; icon: @image-url("icons/lock.svg"); text: "Private session"; switches: true; on: Client.private; clicked => { Client.toggle-private(); } }
+                    DrawerRow { icon: @image-url("icons/circle-arrow-down.svg"); text: "Downloads"; clicked => { Client.drawer = false; root.downloads(); } }
+                    DrawerRow { icon: @image-url("icons/refresh-cw.svg"); text: root.checking || Client.syncing ? "Checking…" : "Check for new tracks"; clicked => { Client.drawer = false; root.check-new(); } }
+                    DrawerRow { icon: @image-url("icons/settings.svg"); text: "Settings"; clicked => { Client.drawer = false; root.settings(); } }
+                    if Frame.stays: DrawerRow { icon: @image-url("icons/log-out.svg"); text: "Quit"; clicked => { Frame.quit(); } }
                 }
                 own := TouchArea {
                     x: 0;
@@ -154,20 +146,13 @@ component CreateRow inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
-    // Comes up after those above it.
-    in property <float> shown: 1;
-    in property <int> order;
-    // Gives way below the finger.
-    property <float> give: touch.pressed ? 1 : 0;
-    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
     HorizontalLayout {
-        y: Theme.wide ? 0px : (1 - root.shown) * root.order * 36px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        Rectangle {
-            width: Theme.wide ? 40px : 48px;
-            Rectangle { width: parent.width * (1 - 0.12 * root.give); height: self.width; border-radius: self.width / 2; background: Theme.grey(#3f3f3f); Icon { source: root.icon; width: parent.width / 2; height: self.width; tint: Theme.muted; } }
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: Theme.wide ? 40px : 48px; height: self.width; border-radius: self.width / 2; background: Theme.grey(#3f3f3f); Icon { source: root.icon; width: parent.width / 2; height: self.width; tint: Theme.muted; } }
         }
         VerticalLayout {
             alignment: center;
@@ -204,11 +189,11 @@ export component CreateSheet inherits Rectangle {
                 content-height: parent.all;
                 VerticalLayout {
                     padding-top: 8px;
-                    CreateRow { shown: root.shown; order: 1; icon: @image-url("icons/list-music.svg"); text: "Playlist"; clicked => { Client.create = false; Client.new-playlist(); } }
-                    CreateRow { shown: root.shown; order: 2; icon: @image-url("icons/folder.svg"); text: "Folder"; clicked => { Client.create = false; Client.new-folder(); } }
-                    CreateRow { shown: root.shown; order: 3; enabled: !YouTube.alone; icon: @image-url("icons/people.svg"); text: "Jam"; clicked => { Client.create = false; Client.start-jam(); } }
-                    CreateRow { shown: root.shown; order: 4; enabled: !YouTube.alone; icon: @image-url("icons/shuffle.svg"); text: "Blend"; clicked => { Client.create = false; Client.start-blend(); } }
-                    CreateRow { shown: root.shown; order: 5; icon: @image-url("icons/link.svg"); text: "Link"; clicked => { Client.create = false; Client.paste-link(); } }
+                    CreateRow { icon: @image-url("icons/list-music.svg"); text: "Playlist"; clicked => { Client.create = false; Client.new-playlist(); } }
+                    CreateRow { icon: @image-url("icons/folder.svg"); text: "Folder"; clicked => { Client.create = false; Client.new-folder(); } }
+                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/people.svg"); text: "Jam"; clicked => { Client.create = false; Client.start-jam(); } }
+                    CreateRow { enabled: !YouTube.alone; icon: @image-url("icons/shuffle.svg"); text: "Blend"; clicked => { Client.create = false; Client.start-blend(); } }
+                    CreateRow { icon: @image-url("icons/link.svg"); text: "Link"; clicked => { Client.create = false; Client.paste-link(); } }
                 }
             }
         }

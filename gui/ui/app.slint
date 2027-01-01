@@ -30,7 +30,7 @@ import { Studio } from "studio.slint";
 import { Update, UpdatePage } from "update.slint";
 import { Usage, UsagePage } from "usage.slint";
 import { Scrobble } from "scrobble.slint";
-import { Beat, Icon, Label, Motion, Pill, Reveal, RoundButton, SheetGrip, Theme } from "theme.slint";
+import { Icon, Label, Motion, Pill, Reveal, RoundButton, SheetGrip, Theme } from "theme.slint";
 import { Action, Collection, Entry, Shelf, Track, TrackState } from "types.slint";
 import { Jump, JumpBox, JumpRow } from "jump.slint";
 
@@ -81,7 +81,7 @@ component BottomMenu inherits Rectangle {
         if root.sheet: Label { x: 16px; y: 20px; height: 44px; text: root.title; font-size: 16px; font-weight: 700; }
         for choice[i] in root.choices: Rectangle {
             x: 0;
-            y: root.top + i * root.entry-height + (root.sheet ? (1 - root.shown) * min(i, 8) * 18px : 0px);
+            y: root.top + i * root.entry-height;
             width: 100%;
             height: root.entry-height;
             background: entry-touch.pressed || entry-touch.has-hover ? Theme.text.with-alpha(0.102) : transparent;
@@ -120,35 +120,25 @@ component Tab inherits Rectangle {
     preferred-width: 0px;
     property <color> tint: root.active ? Theme.text : Theme.muted;
     animate tint { duration: Theme.fade; }
-    // Gives way below the finger.
-    property <float> give: tab-touch.pressed ? 1 : 0;
-    animate give { duration: tab-touch.pressed ? 100ms : Theme.bounce; easing: tab-touch.pressed ? ease-out : Theme.spring; }
-    // The icon leaps when its page opens.
-    changed active => { if (root.active) { leaps.play(); } }
-    leaps := Beat { takes: 420ms; }
+    opacity: tab-touch.pressed ? 0.6 : 1;
+    animate opacity { duration: Theme.fade; }
     accessible-role: tab;
     accessible-label: root.text;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
     if root.circled: Rectangle {
-        width: 40px * (0.5 + 0.5 * leaps.pop);
-        height: self.width;
-        border-radius: self.width / 2;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
         background: Theme.text;
-        Icon { source: root.icon; tint: Theme.on-accent; width: 24px * (0.5 + 0.5 * leaps.pop); height: self.width; }
+        Icon { source: root.icon; tint: Theme.on-accent; width: 24px; height: 24px; }
     }
     if !root.circled: VerticalLayout {
         alignment: center;
         spacing: 4px;
-        Rectangle {
-            height: 24px;
-            Icon {
-                y: 12px - self.height / 2 - 5px * leaps.hop;
-                source: root.icon;
-                tint: root.tint;
-                width: 24px * (1 - 0.2 * root.give) * (1 + 0.15 * leaps.hop);
-                height: self.width;
-            }
+        HorizontalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.tint; width: 24px; height: 24px; }
         }
         Label { text: root.text; font-size: 11px; horizontal-alignment: center; color: root.tint; }
     }
@@ -294,30 +284,26 @@ export component App inherits Window {
     property <length> library-width: Frame.library == 0px ? (root.width < 1000px ? 260px : 320px) : clamp(Frame.library, 220px, max(220px, root.library-most));
     // The player on the whole screen. Phones always have it like that.
     property <bool> full: Playback.full && root.folder-is-path;
-    // Afterwards, rows are simply there when they are scrolled into view.
-    property <int> opened: Motion.opened;
-    changed opened => { if (settles.running) { settles.restart(); } }
-    settles := Timer { interval: 900ms; running: Motion.fresh; triggered => { Motion.fresh = false; Motion.way = 1; } }
     // What the menu at the bottom of phones offers.
     property <Menu> menu: Menu.none;
     // Stays until the menu is gone from the screen.
     property <Menu> last-menu: Menu.none;
     property <float> menu-shown: root.menu != Menu.none ? 1 : 0;
-    animate menu-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate menu-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     // What plays, above the tabs of phones.
     property <float> mini-shown: !Client.create && Playback.active ? 1 : 0;
-    animate mini-shown { duration: Theme.glide; easing: Theme.soft; }
+    animate mini-shown { duration: Theme.motion; easing: Theme.soft; }
     property <float> sheet-shown: Sheet.open ? 1 : 0;
     changed sheet-shown => { if (root.sheet-shown == 0) { Sheet.forget-place(); } }
-    animate sheet-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate sheet-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     property <float> artists-shown: People.choosing ? 1 : 0;
-    animate artists-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate artists-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     property <float> jam-shown: JamState.open ? 1 : 0;
-    animate jam-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate jam-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     property <float> note-shown: Notes.open ? 1 : 0;
-    animate note-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate note-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     property <float> social-shown: Social.open ? 1 : 0;
-    animate social-shown { duration: root.compact ? Theme.glide : Theme.fade; easing: Theme.soft; }
+    animate social-shown { duration: root.compact ? Theme.motion : Theme.fade; easing: Theme.soft; }
     // Above what plays.
     property <float> jam-bar: !Client.create && JamState.running ? 1 : 0;
     animate jam-bar { duration: Theme.motion; easing: Theme.ease; }
@@ -325,7 +311,7 @@ export component App inherits Window {
     property <bool> player-at-top: true;
     property <length> pulled: pull-player.swiping ? max(0px, pull-player.current-position.y - pull-player.pressed-position.y) : 0px;
     property <length> player-y: Playback.open && root.compact ? root.pulled : root.height;
-    animate player-y { duration: pull-player.swiping ? 0ms : 420ms; easing: Theme.soft; }
+    animate player-y { duration: pull-player.swiping ? 0ms : 320ms; easing: Theme.soft; }
     Timer {
         interval: Playback.show-lyrics || Visualizer.on || Playback.has-canvas ? 200ms : 500ms;
         running: Playback.playing;
@@ -334,9 +320,9 @@ export component App inherits Window {
     Timer { interval: 16ms; running: Studio.beats && Playback.playing && !Studio.asleep; triggered => { Studio.feel(); } }
     Timer { interval: 2s; running: Studio.asleep; triggered => { Studio.wake(); } }
     property <float> drawer-shown: Client.drawer ? 1 : 0;
-    animate drawer-shown { duration: Theme.glide; easing: Theme.soft; }
+    animate drawer-shown { duration: Theme.motion; easing: Theme.soft; }
     property <float> create-shown: Client.create ? 1 : 0;
-    animate create-shown { duration: Theme.glide; easing: Theme.soft; }
+    animate create-shown { duration: Theme.motion; easing: Theme.soft; }
     property <float> prompt-shown: Prompt.open ? 1 : 0;
     animate prompt-shown { duration: Theme.fade; }
     property <length> menu-x;
@@ -591,19 +577,13 @@ export component App inherits Window {
                     background: Theme.background;
                     clip: true;
                     if root.page == Page.home: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: root.compact ? 56px : 0px;
-                        from-y: root.compact ? 0px : 16px;
                         HomePage { beside: !root.compact; inset-top: root.page-top; inset-bottom: root.bars; paste => { Client.paste-link(); } }
                     }
                     if root.page == Page.search: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: root.compact ? 56px : 0px;
-                        from-y: root.compact ? 0px : 16px;
                         SearchPage {
                             beside: !root.compact;
                             inset-top: root.page-top;
@@ -614,11 +594,8 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.library && root.compact: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: root.compact ? 56px : 0px;
-                        from-y: root.compact ? 0px : 16px;
                         LibraryPage {
                             inset-top: root.page-top;
                             inset-bottom: root.bars;
@@ -628,11 +605,10 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.artist: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
                         key: Motion.visits;
-                        from-x: 72px;
+                        from-x: 24px * Motion.way;
                         ArtistPage {
                             inset-top: root.page-top;
                             inset-bottom: root.bars;
@@ -641,11 +617,10 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.board: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
                         key: Motion.visits;
-                        from-x: 72px;
+                        from-x: 24px * Motion.way;
                         BoardPage {
                             inset-top: root.page-top;
                             inset-bottom: root.bars;
@@ -653,26 +628,23 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.recent: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: 72px;
+                        from-x: 24px * Motion.way;
                         RecentPage { inset-top: root.page-top; inset-bottom: root.bars; back => { Client.back(); } }
                     }
                     if root.page == Page.listening: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: 72px;
+                        from-x: 24px * Motion.way;
                         ListeningPage { inset-top: root.page-top; inset-bottom: root.bars; back => { Client.back(); } }
                     }
                     if root.page == Page.collection: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
                         key: root.open.id;
-                        from-x: root.compact ? 72px : 0px;
-                        from-y: root.compact ? 0px : 16px;
+                        from-x: root.compact ? 24px * Motion.way : 0px;
+                        from-y: root.compact ? 0px : 8px;
                         CollectionPage {
                             width: 100%;
                             height: 100%;
@@ -702,11 +674,10 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.downloads: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
-                        from-x: root.compact ? 72px : 0px;
-                        from-y: root.compact ? 0px : 16px;
+                        from-x: root.compact ? 24px * Motion.way : 0px;
+                        from-y: root.compact ? 0px : 8px;
                         DownloadsPage {
                             width: 100%;
                             height: 100%;
@@ -723,7 +694,6 @@ export component App inherits Window {
                         }
                     }
                     if root.page == Page.settings: Reveal {
-                        page: true;
                         width: 100%;
                         height: 100%;
                         from-y: 16px;
@@ -841,7 +811,7 @@ export component App inherits Window {
             if root.mini-shown > 0: MiniPlayer {
                 opacity: root.mini-shown;
                 x: 8px;
-                y: 24px + root.jam-bar * 42px + (1 - root.mini-shown) * 32px;
+                y: 24px + root.jam-bar * 42px;
                 width: parent.width - 16px;
                 open => { Playback.open = true; }
             }
@@ -906,14 +876,14 @@ export component App inherits Window {
         }
         if root.notice != "": Rectangle {
             x: (root.width - self.width) / 2;
-            y: root.height - (root.full ? 24px : !root.compact ? 88px : Playback.open ? root.bottom + 24px : root.bars + 12px) - self.height + (1 - comes.pop) * 32px;
+            y: root.height - (root.full ? 24px : !root.compact ? 88px : Playback.open ? root.bottom + 24px : root.bars + 12px) - self.height;
             width: min(root.width - 24px, 736px);
             height: 48px;
             border-radius: 6px;
             background: Theme.text;
-            opacity: comes.done;
-            init => { comes.play(); }
-            comes := Beat { }
+            opacity: 0;
+            animate opacity { duration: Theme.fade; }
+            init => { self.opacity = 1; }
             Label { x: 16px; width: parent.width - 32px; text: root.notice; color: Theme.background; font-weight: 700; }
             TouchArea { clicked => { Haptics.play(Feel.tick); root.notice = ""; } }
             Timer { interval: 2800ms; running: true; triggered => { root.notice = ""; } }

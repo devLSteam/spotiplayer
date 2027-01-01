@@ -1,5 +1,10 @@
 Notes, chats and a song of the day with your friends.
 
+## New in 2.15.1
+- Much calmer: nothing bounces, hops or comes in one after another any more
+- What stays is quiet: pages fade in with a short way from their side, tabs only fade, menus and the player glide softly, and covers give way a little below the finger
+- The cover of an album or playlist still becomes smaller while you scroll, but less
+
 ## New in 2.15.0
 - The whole app moves: pages glide in from the side they lie on, and go back to where they came from
 - Songs, covers, tiles and menus come in one after another when something opens

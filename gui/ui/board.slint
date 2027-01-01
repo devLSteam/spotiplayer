@@ -1,5 +1,5 @@
 // Categories, profiles, friends and credits. Set from Rust.
-import { BackButton, Headline, Icon, Label, Motion, PageScroll, Pill, Pulse, Theme } from "theme.slint";
+import { BackButton, Headline, Icon, Label, PageScroll, Pill, Pulse, Theme } from "theme.slint";
 import { Entry } from "types.slint";
 import { Board } from "client.slint";
 import { Sheet } from "sheet.slint";
@@ -17,9 +17,6 @@ export component BoardPage inherits Rectangle {
     property <int> pills: root.wide ? 4 : 2;
     // The same for rows of people.
     property <int> columns: max(1, floor(root.width / 360px));
-    // Arrived only now, so it comes in now.
-    property <bool> waits: Board.loading;
-    changed waits => { if (!root.waits) { Motion.opens(); } }
     // The arrow back lies there.
     property <length> head: root.inset-top + (Theme.wide ? 16px : 56px);
     // Without a picture or a color, it has the same top as other lists.
@@ -92,7 +89,7 @@ export component BoardPage inherits Rectangle {
             for shelf in Board.shelves: part := VerticalLayout {
                 padding-top: 12px;
                 if shelf.style == "grid": CardGrid { width: root.width; entries: shelf.entries; passed: -scroll.content-y - part.y; seen: root.height; }
-                if shelf.style != "rows" && shelf.style != "grid": ShelfRow { data: shelf; order: 2; }
+                if shelf.style != "rows" && shelf.style != "grid": ShelfRow { data: shelf; }
                 if shelf.style == "rows" && shelf.title != "": HorizontalLayout {
                     height: 44px;
                     padding-left: 16px;
@@ -105,7 +102,6 @@ export component BoardPage inherits Rectangle {
                         x: mod(i, root.columns) * self.width;
                         y: floor(i / root.columns) * 64px;
                         width: root.width / root.columns;
-                        order: 2 + i;
                         data: entry;
                         cover-size: 48px;
                     }

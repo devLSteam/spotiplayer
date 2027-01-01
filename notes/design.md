@@ -132,17 +132,11 @@ settings; rows 48 high with icons of 24.
 
 ## Motion
 
-The parts are in `theme.slint`, so that everything moves alike.
+Little and quiet. It shows where something comes from, and never draws attention.
 
-- Pages: `Reveal` with `page: true`. They glide in from the side they lie on: the
-  right to go on, the left to go back, tabs from where the tab is (`Motion.way`).
-- Rows, cards and tiles: `Rise`, or `order` of a row. They come up one after
-  another, 35 ms apart, only while `Motion.fresh`. What is created by scrolling is
-  simply there.
-- What is touched gives way in 100 ms and springs back (`Theme.spring`).
-- What changes plays a `Beat`: icons pop, badges and tabs hop, a like bursts.
-- Sheets: rows further down follow later. It depends on how far the sheet is open,
-  so it also works on the way back.
+- Pages fade in over 280 ms and come 24 px from the side: the right to go on, the
+  left to go back (`Motion.way`). Tabs only fade.
+- Sheets, the drawer and the player glide with `Theme.soft`.
+- Covers of cards become 3 % smaller below the finger. Nothing springs back, hops
+  or comes in one after another; that was tried in 2.15.0 and looked restless.
 - Nothing moves while nothing happens. Loops cost battery.
-- Sizes and places move, not scales or rotations: the renderer of computers has
-  neither.
