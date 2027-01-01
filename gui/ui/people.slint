@@ -74,7 +74,7 @@ export component ArtistSheet inherits Rectangle {
                 content-height: root.all + (root.phone ? 12px + root.inset-bottom : 0px);
                 flicked => { Haptics.moved(); }
                 for artist[i] in People.artists: Rectangle {
-                    y: i * root.pitch;
+                    y: i * root.pitch + (root.phone ? (1 - root.shown) * min(i, 8) * 18px : 0px);
                     height: root.pitch;
                     background: touch.pressed || (touch.has-hover && Theme.wide) ? Theme.text.with-alpha(0.078) : transparent;
                     accessible-role: button;
@@ -154,20 +154,27 @@ export component Friend inherits TouchArea {
     accessible-role: button;
     accessible-label: root.name + ", " + root.song + (root.note.text + root.note.song == "" ? "" : ", " + root.note.song + " " + root.note.text);
     accessible-action-default => { root.clicked(); }
+    // Its place in the row. The notes pop up one after another.
+    in property <int> order;
+    property <float> there: 0;
+    animate there { duration: 420ms; delay: 120ms + clamp(root.order, 0, 8) * 60ms; easing: Theme.spring; }
+    init => { root.there = 1; }
+    // Gives way below the finger.
+    property <float> give: root.pressed ? 1 : 0;
+    animate give { duration: root.pressed ? 100ms : Theme.bounce; easing: root.pressed ? ease-out : Theme.spring; }
     Rectangle {
-        opacity: root.pressed ? 0.6 : 1;
         Rectangle {
-            x: 16px;
-            y: 40px;
-            width: 64px;
-            height: 64px;
-            border-radius: 32px;
+            x: 48px - self.width / 2;
+            y: 72px - self.height / 2;
+            width: 64px * (1 - 0.1 * root.give);
+            height: self.width;
+            border-radius: self.width / 2;
             border-width: root.now ? 2px : 0px;
             border-color: Theme.accent;
             Rectangle {
-                width: 56px;
-                height: 56px;
-                border-radius: 28px;
+                width: 56px * (1 - 0.1 * root.give);
+                height: self.width;
+                border-radius: self.width / 2;
                 clip: true;
                 background: #4c5fd5;
                 if root.picture.width == 0: Icon { source: @image-url("icons/user.svg"); tint: #ffffff; width: 26px; height: 26px; }
@@ -176,7 +183,7 @@ export component Friend inherits TouchArea {
         }
         if root.cover.width > 0: Cover { x: 56px; y: 78px; size: 28px; source: root.cover; }
         Label { x: 2px; y: 110px; width: parent.width - 4px; height: 18px; text: root.name; font-size: 13px; horizontal-alignment: center; }
-        if root.note.text != "" || root.note.song != "": NoteBubble { x: (parent.width - self.width) / 2; y: 44px - self.height; most: parent.width - 6px; note: root.note; }
+        if root.note.text != "" || root.note.song != "": NoteBubble { x: (parent.width - self.width) / 2; y: 44px - self.height + (1 - root.there) * 18px; opacity: clamp(root.there, 0, 1); most: parent.width - 6px; note: root.note; }
         // Bars and the song, in the middle together.
         HorizontalLayout {
             x: 2px;

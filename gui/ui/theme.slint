@@ -49,6 +49,80 @@ export global Theme {
     // For things that move. They start fast, so the app feels quick.
     out property <duration> motion: 280ms;
     out property <easing> ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+    // For whole pages and rows that come up: fast at first, then a long rest.
+    out property <duration> glide: 380ms;
+    out property <easing> soft: cubic-bezier(0.2, 0.9, 0.25, 1);
+    // For what is touched. It goes a little too far and comes back.
+    out property <duration> bounce: 320ms;
+    out property <easing> spring: cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+// What the parts of a page know about its entrance.
+export global Motion {
+    // A page or a list was just opened, so what is on it comes in one after
+    // another. What is created later, such as by scrolling, is simply there.
+    in-out property <bool> fresh;
+    // Counts up, so that the time starts over.
+    in-out property <int> opened;
+    // 1 to go on, -1 to go back. Pages come from that side.
+    in-out property <int> way: 1;
+    // Counts the pages that were shown, as two in a row can be of one kind.
+    in-out property <int> visits;
+    public function opens() {
+        root.fresh = true;
+        root.opened += 1;
+    }
+}
+
+// Plays once whenever it is told to. Has no size and shows nothing.
+export component Beat inherits Rectangle {
+    in property <duration> takes: Theme.bounce;
+    // Counts up, like in Reveal.
+    property <int> target;
+    property <float> steady;
+    property <float> sprung;
+    animate steady { duration: root.takes; easing: ease-out; }
+    animate sprung { duration: root.takes; easing: Theme.spring; }
+    // From 0 to 1, where it rests.
+    out property <float> done: clamp(1 - (root.target - root.steady), 0, 1);
+    // The same, but it goes beyond 1 before it rests.
+    out property <float> pop: max(0, 1 - (root.target - root.sprung));
+    // Up to 1 and back to 0.
+    out property <float> hop: sin(180deg * root.done);
+    out property <bool> runs: root.done < 1;
+    public function play() {
+        root.target += 1;
+        root.steady = root.target;
+        root.sprung = root.target;
+    }
+    width: 0px;
+    height: 0px;
+}
+
+// Something in a list. Comes up from below after those before it, but only
+// while the page is new.
+export component Rise inherits Rectangle {
+    in property <int> order;
+    in property <length> from-x;
+    in property <length> from-y: 32px;
+    // Also when the page is there for long.
+    in property <bool> always;
+    property <bool> enters;
+    property <float> there: 0;
+    animate there {
+        duration: root.enters ? Theme.glide : 0ms;
+        delay: root.enters ? clamp(root.order, 0, 10) * 35ms : 0ms;
+        easing: Theme.soft;
+    }
+    init => { root.enters = root.always || Motion.fresh; root.there = 1; }
+    opacity: root.there;
+    Rectangle {
+        x: (1 - root.there) * root.from-x;
+        y: (1 - root.there) * root.from-y;
+        width: 100%;
+        height: 100%;
+        @children
+    }
 }
 
 // Fades and moves its content in, when it is created and when the key changes.
@@ -56,13 +130,16 @@ export component Reveal inherits Rectangle {
     in property <int> key;
     in property <length> from-x;
     in property <length> from-y;
+    // It is a whole page, which comes from where it lies.
+    in property <bool> page;
     // Runs after the target, which only ever counts up. So it can start over
     // without having to go back first.
     property <int> target;
     property <float> phase;
-    animate phase { duration: Theme.motion; easing: Theme.ease; }
+    animate phase { duration: Theme.glide; easing: Theme.soft; }
     property <float> shown: clamp(1 - (root.target - root.phase), 0, 1);
     function play() {
+        if (root.page) { Motion.opens(); }
         root.target += 1;
         root.phase = root.target;
     }
@@ -72,7 +149,7 @@ export component Reveal inherits Rectangle {
     in property <bool> at-once;
     opacity: root.at-once ? 1 : root.shown;
     Rectangle {
-        x: (1 - root.shown) * root.from-x;
+        x: (1 - root.shown) * root.from-x * (root.page ? Motion.way : 1);
         y: (1 - root.shown) * root.from-y;
         width: 100%;
         height: 100%;
@@ -179,13 +256,15 @@ export component Pill inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 
     property <float> press: touch.pressed ? 1 : 0;
-    animate press { duration: 100ms; easing: ease-out; }
+    animate press { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
+    changed selected => { chosen.play(); }
+    chosen := Beat { }
 
     // The touch target is taller than the visible pill.
     Rectangle {
-        width: parent.width - root.press * 4px;
-        height: 32px - root.press * 2px;
-        opacity: 1 - root.press * 0.25;
+        width: parent.width - root.press * 6px + chosen.hop * 4px;
+        height: 32px - root.press * 3px + chosen.hop * 2px;
+        opacity: min(1, 1 - root.press * 0.25);
         border-radius: 16px;
         background: root.selected ? (touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
             : root.primary ? (touch.has-hover ? Theme.primary-hover : Theme.text)
@@ -260,8 +339,11 @@ export component RoundButton inherits Rectangle {
     opacity: root.enabled || root.working ? 1 : 0.4;
     animate opacity { duration: Theme.fade; }
     // Grows a little below the mouse and shrinks when pressed.
-    property <float> scale: touch.pressed ? 0.9 : root.primary && touch.has-hover ? 1.05 : 1;
-    animate scale { duration: 120ms; easing: ease-out; }
+    property <float> scale: touch.pressed ? 0.86 : root.primary && touch.has-hover ? 1.05 : 1;
+    animate scale { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
+    // Another icon pops up in place of the old one.
+    changed icon => { turns.play(); }
+    turns := Beat { }
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -279,7 +361,7 @@ export component RoundButton inherits Rectangle {
     if !root.working: Icon {
         source: root.icon;
         tint: root.primary ? Theme.on-accent : touch.has-hover && root.tint == Theme.muted ? Theme.text : root.tint;
-        width: root.primary ? root.size * 0.42 : root.icon-size;
+        width: (root.primary ? root.size * 0.42 : root.icon-size) * root.scale * (0.4 + 0.6 * turns.pop);
         height: self.width;
         opacity: touch.pressed ? 0.7 : 1;
         animate opacity { duration: Theme.fade; }
@@ -329,8 +411,9 @@ export component Cover inherits Rectangle {
     if root.source.width > 0: Image {
         source: root.source;
         opacity: root.loaded;
-        width: 100%;
-        height: 100%;
+        // Settles into its place.
+        width: root.size * (1.12 - 0.12 * root.loaded);
+        height: self.width;
         image-fit: cover;
     }
 }
@@ -405,7 +488,8 @@ export component Empty inherits VerticalLayout {
     padding-top: 64px;
     spacing: 16px;
     alignment: start;
-    HorizontalLayout { alignment: center; Icon { source: root.icon; tint: Theme.muted; width: 48px; height: 48px; } }
+    init => { comes.play(); }
+    HorizontalLayout { height: 48px; alignment: center; VerticalLayout { alignment: center; comes := Beat { takes: 500ms; } Icon { source: root.icon; tint: Theme.muted; width: 48px * (0.3 + 0.7 * comes.pop); height: self.width; } } }
     Text { text: root.text; color: Theme.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
 }
 
@@ -426,13 +510,17 @@ export component Switch inherits Rectangle {
     border-radius: 12px;
     background: root.checked ? Theme.accent : Theme.light ? #8a8a8a : #535353;
     animate background { duration: Theme.fade; }
+    changed checked => { slides.play(); }
+    slides := Beat { }
+    property <float> side: root.checked ? 1 : 0;
+    animate side { duration: Theme.bounce; easing: Theme.soft; }
+    // Stretches on its way.
     Rectangle {
-        x: root.checked ? 22px : 2px;
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
+        x: 2px + root.side * (root.width - 4px - self.width);
+        width: 20px + slides.hop * 8px;
+        height: 20px - slides.hop * 2px;
+        border-radius: self.height / 2;
         background: #ffffff;
-        animate x { duration: 200ms; easing: Theme.ease; }
     }
 }
 
@@ -497,8 +585,9 @@ export component Slider inherits Rectangle {
     accessible-action-decrement => { root.changed-to(max(0, root.value - 0.05)); }
     Rectangle {
         y: (parent.height - self.height) / 2;
-        height: 4px;
-        border-radius: 2px;
+        height: touch.pressed ? 6px : 4px;
+        animate height { duration: Theme.fade; }
+        border-radius: self.height / 2;
         background: Theme.text.with-alpha(0.302);
         Rectangle {
             x: 0;
@@ -525,11 +614,11 @@ export component Slider inherits Rectangle {
     }
     if !root.questions && (root.knob || touch.has-hover || touch.pressed): Rectangle {
         x: root.shown * parent.width - self.width / 2;
-        width: touch.pressed ? 14px : 10px;
+        width: touch.pressed ? 18px : 10px;
         height: self.width;
         border-radius: self.width / 2;
         background: Theme.text;
-        animate width { duration: 100ms; }
+        animate width { duration: Theme.bounce; easing: Theme.spring; }
     }
     // Taller than what is seen, as fingers are wide.
     touch := TouchArea {
@@ -560,10 +649,12 @@ export component BackButton inherits Rectangle {
     border-radius: 20px;
     background: root.plain ? transparent : Theme.shade.with-alpha(0.4);
     opacity: touch.pressed ? 0.6 : 1;
+    property <float> give: touch.pressed ? 0.75 : 1;
+    animate give { duration: touch.pressed ? 100ms : Theme.bounce; easing: touch.pressed ? ease-out : Theme.spring; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    Icon { source: root.icon; width: 24px; height: 24px; }
+    Icon { source: root.icon; width: 24px * root.give; height: self.width; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { Haptics.play(Feel.tick); root.clicked(); } }
 }
 
@@ -646,8 +737,19 @@ export component QueueSwipe inherits Rectangle {
     callback queued();
     // There the system goes back.
     property <bool> from-edge: swipe.absolute-position.x + swipe.pressed-position.x < 24px;
+    // Its place among those that come up with the page. None if it is negative.
+    in property <int> order: -1;
+    property <bool> enters;
+    property <float> there: 0;
+    animate there {
+        duration: root.enters ? Theme.glide : 0ms;
+        delay: root.enters ? min(root.order, 10) * 35ms : 0ms;
+        easing: Theme.soft;
+    }
+    init => { root.enters = Motion.fresh && root.order >= 0; root.there = 1; }
     property <bool> far: root.offset > 88px;
-    changed far => { if (root.far && swipe.swiping) { Haptics.play(Feel.step); } }
+    changed far => { ready.play(); if (root.far && swipe.swiping) { Haptics.play(Feel.step); } }
+    ready := Beat { }
     animate offset { duration: swipe.swiping ? 0ms : 200ms; easing: Theme.ease; }
     clip: root.offset > 0px;
     if root.offset > 0px: Rectangle {
@@ -655,7 +757,7 @@ export component QueueSwipe inherits Rectangle {
         width: root.offset;
         background: root.far ? Theme.accent : Theme.accent.darker(40%);
         clip: true;
-        Icon { x: 24px; source: @image-url("icons/list-end.svg"); tint: Theme.on-accent; width: 24px; height: 24px; }
+        Icon { x: 36px - self.width / 2; source: @image-url("icons/list-end.svg"); tint: Theme.on-accent; width: 24px * (1 + 0.4 * ready.hop); height: self.width; }
     }
     swipe := SwipeGestureHandler {
         enabled: root.enabled && !Theme.wide;
@@ -667,8 +769,10 @@ export component QueueSwipe inherits Rectangle {
         }
         Rectangle {
             x: root.offset;
+            y: (1 - root.there) * 32px;
             width: 100%;
             height: 100%;
+            opacity: root.there;
             @children
         }
     }
@@ -751,6 +855,7 @@ export component AboutText inherits VerticalLayout {
     function toggle() { Haptics.play(Feel.tick); root.whole = !root.whole; }
     Rectangle {
         height: root.whole ? all.preferred-height : min(all.preferred-height, root.short);
+        animate height { duration: Theme.motion; easing: Theme.soft; }
         clip: true;
         line := Text { visible: false; text: "A"; font-size: 14px; }
         all := Text { x: 0; y: 0; width: 100%; height: parent.height; text: root.text; font-size: 14px; color: Theme.muted; wrap: word-wrap; overflow: elide; }

@@ -6,7 +6,7 @@ import { Mix, MixChips, MixPill } from "mix.slint";
 import { Playback, ShuffleButton } from "playback.slint";
 import { Choices, EpisodeRow, TrackRow } from "rows.slint";
 import { Sheet } from "sheet.slint";
-import { BackButton, Cover, Headline, Icon, Label, PageScroll, Pill, Pulse, RoundButton, Theme } from "theme.slint";
+import { BackButton, Cover, Headline, Icon, Label, Motion, PageScroll, Pill, Pulse, RoundButton, Theme } from "theme.slint";
 import { Collection, Track } from "types.slint";
 
 component HeroCover inherits Rectangle {
@@ -47,6 +47,9 @@ component Hero inherits Rectangle {
     in property <bool> wide;
     in property <bool> podcast;
     in property <length> cover-size;
+    // How far the page has moved up. The cover becomes smaller with it.
+    in property <length> passed;
+    property <float> gone: clamp(root.passed / (root.cover-size * 1.1), 0, 1);
 
     if root.wide || root.podcast: HorizontalLayout {
         padding: root.wide ? 24px : 16px;
@@ -71,7 +74,15 @@ component Hero inherits Rectangle {
         padding-bottom: 0px;
         alignment: end;
         spacing: 6px;
-        HorizontalLayout { alignment: center; HeroCover { size: root.cover-size; data: root.data; } }
+        Rectangle {
+            height: root.cover-size;
+            HeroCover {
+                y: parent.height - self.height;
+                size: root.cover-size * (1 - 0.45 * root.gone);
+                opacity: 1 - root.gone * root.gone;
+                data: root.data;
+            }
+        }
         Rectangle { height: 14px; }
         Label { text: root.data.title; font-size: 24px; font-weight: 700; }
         if root.data.artist != "": HeroArtist { data: root.data; }
@@ -188,6 +199,9 @@ export component CollectionPage inherits Rectangle {
     changed first-row => { root.rows-shown(root.first-row, root.last-row); }
     changed last-row => { root.rows-shown(root.first-row, root.last-row); }
 
+    // Arrived only now, so it comes in now.
+    property <bool> waits: root.tracks.length == 0;
+    changed waits => { if (!root.waits) { Motion.opens(); } }
     property <bool> can-press: root.data.selecting ? root.data.selected-count > 0 : root.tracks.length > 0;
     // This list is what plays.
     property <bool> current: Playback.active && root.data.uri != "" && Playback.context-uri == root.data.uri;
@@ -251,6 +265,7 @@ export component CollectionPage inherits Rectangle {
             wide: root.wide;
             podcast: root.podcast;
             cover-size: root.cover-size;
+            passed: max(0px, -flick.content-y);
         }
         Rectangle {
             x: root.side;
@@ -532,6 +547,7 @@ export component CollectionPage inherits Rectangle {
         }
         for slot in root.podcast && !root.about ? min(root.slots, root.tracks.length) : 0: EpisodeRow {
             property <int> index: root.first-slot + mod(slot - root.first-slot, root.slots);
+            order: 2 + self.index - root.first-slot;
             property <Track> item: root.tracks[self.index];
             visible: self.index < root.tracks.length;
             x: root.side;
@@ -545,6 +561,7 @@ export component CollectionPage inherits Rectangle {
         }
         for slot in root.podcast ? 0 : min(root.slots, root.tracks.length): TrackRow {
             property <int> index: root.first-slot + mod(slot - root.first-slot, root.slots);
+            order: 2 + self.index - root.first-slot;
             property <Track> item: root.tracks[self.index];
             visible: self.index < root.tracks.length;
             x: root.side;

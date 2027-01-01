@@ -129,6 +129,8 @@ fn show(c: &Rc<Controller>, app: &App, place: &Place) {
         Place::Downloads => Page::Downloads,
         Place::Settings => Page::Settings,
     };
+    let motion = app.global::<crate::Motion>();
+    motion.set_visits(motion.get_visits().wrapping_add(1));
     app.set_page(page);
 }
 
@@ -191,6 +193,7 @@ pub fn leave_folder(c: &Rc<Controller>, app: &App, uri: &str) {
 fn go(c: &Rc<Controller>, app: &App, place: Place) {
     push(place.clone());
     uncover(app);
+    app.global::<crate::Motion>().set_way(1);
     show(c, app, &place);
 }
 
@@ -245,6 +248,7 @@ fn back(c: &Rc<Controller>, app: &App) {
     if let Place::Tab(tab) = place {
         client(app).set_tab(tab);
     }
+    app.global::<crate::Motion>().set_way(-1);
     show(c, app, &place);
 }
 

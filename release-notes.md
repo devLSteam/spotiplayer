@@ -1,5 +1,17 @@
 Notes, chats and a song of the day with your friends.
 
+## New in 2.15.0
+- The whole app moves: pages glide in from the side they lie on, and go back to where they came from
+- Songs, covers, tiles and menus come in one after another when something opens
+- Everything gives way below the finger and springs back: covers, rows, chips, buttons and switches
+- A like bursts, icons at the bottom leap, play and pause grow into each other, and the buttons for the next and previous song lean to their side
+- In the player, title and cover of the next song come in from the side, and the cover leans back while the music rests. The small player does the same
+- The cover of an album or playlist becomes smaller while you scroll
+- Notes pop up above your friends one after another, and the number of new messages hops when there are more
+- Profiles are right again: since 2.14.0, the artists lay on top of the picture and the name
+- The best result of a search shows again what it is, which was missing on computers since 2.14.0
+- "No messages yet" no longer flashes up while your chats are still on their way
+
 ## New in 2.14.0
 - Messages have a new look: a message flies out of the field when you send it, and a ring, a check or the face of your friend shows whether it was sent and read. Tap it for the time
 - Messages that belong together stand together, songs and Jam invites are cards, and single emoji are large
