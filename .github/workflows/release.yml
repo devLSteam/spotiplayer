@@ -196,3 +196,13 @@ jobs:
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: tools/mirror.sh release "$TAG"
+      # As in core/src/update.rs, without signing in.
+      - name: The app finds it
+        run: |
+          api=$(sed -n 's/^const GITHUB: &str = "\(.*\)";$/\1/p' core/src/update.rs)
+          found=$(curl -fsSL --retry 5 --retry-all-errors "$api/releases/latest")
+          [ "$(jq -r .tag_name <<<"$found")" = "$TAG" ]
+          for file in out/*; do
+              url=$(jq -r --arg name "$(basename "$file")" '.assets[] | select(.name == $name) | .browser_download_url' <<<"$found")
+              curl -fsSL --retry 3 "$url" | cmp - "$file"
+          done
