@@ -40,6 +40,20 @@ pub struct Context {
     pub title: String,
 }
 
+impl Context {
+    /// Of a part of a song that is only heard in between, see [`Command::Clip`].
+    fn clip() -> Self {
+        Self {
+            uri: "spotiplayer:clip".into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn is_clip(&self) -> bool {
+        self.uri == "spotiplayer:clip"
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Status {
     #[default]
@@ -102,6 +116,10 @@ pub enum Command {
     /// Pause at the end of the current track.
     StopAfterTrack(bool),
     Stop,
+    /// Plays this from a place in it. Everything else waits until
+    /// [`Command::EndClip`] and then goes on where it was.
+    Clip(Item, u32),
+    EndClip,
 }
 
 /// What the output has to say, always about one track.
@@ -144,8 +162,18 @@ pub enum Action {
     Error(String),
 }
 
+/// What waits while a clip plays.
+struct Aside {
+    queue: Queue<Item>,
+    context: Context,
+    position_ms: u32,
+    played: bool,
+    stop_after: bool,
+}
+
 #[derive(Default)]
 pub struct Machine {
+    aside: Option<Aside>,
     queue: Queue<Item>,
     context: Context,
     status: Status,
@@ -195,7 +223,39 @@ impl Machine {
     /// `position_ms` is where the output is right now.
     pub fn command(&mut self, command: Command, position_ms: u32) -> Vec<Action> {
         self.position_ms = position_ms;
+        match &command {
+            Command::Clip(..)
+            | Command::EndClip
+            | Command::Play
+            | Command::Pause
+            | Command::Toggle
+            | Command::Seek(_)
+            | Command::SetFile(..)
+            | Command::Describe(_) => {}
+            Command::Open { .. } | Command::Restore { .. } | Command::Stop => self.put_back(false),
+            // All others are about what waits.
+            _ => self.put_back(true),
+        }
         match command {
+            Command::Clip(item, from_ms) => {
+                let played = self.wants_sound();
+                if self.aside.is_none() {
+                    self.aside = Some(Aside {
+                        queue: std::mem::take(&mut self.queue),
+                        context: std::mem::take(&mut self.context),
+                        position_ms,
+                        played,
+                        stop_after: std::mem::take(&mut self.stop_after),
+                    });
+                }
+                self.queue = Queue::default();
+                self.queue.open(vec![item], Some(0));
+                self.context = Context::clip();
+                self.failures = 0;
+                self.load(true, from_ms, true);
+                self.actions.push(Action::QueueChanged);
+            }
+            Command::EndClip => self.put_back(true),
             Command::Open {
                 context,
                 items,
@@ -404,6 +464,7 @@ impl Machine {
                         .extend(self.queue.peek().cloned().map(Action::Preload));
                 }
             }
+            News::Ended if self.aside.is_some() => self.put_back(true),
             News::Ended => {
                 let stop = std::mem::take(&mut self.stop_after);
                 if self.queue.advance(true).is_some() {
@@ -437,7 +498,32 @@ impl Machine {
             News::Broken(reason) => self.fail(reason),
             News::Barred => self.skip_barred(),
         }
+        // A clip that cannot be played is over, too.
+        if self.aside.is_some() && self.status == Status::Paused && !self.loaded {
+            self.put_back(true);
+        }
         std::mem::take(&mut self.actions)
+    }
+
+    /// Ends a clip, if there is one. What waited goes on if it played before
+    /// and `play` allows it.
+    fn put_back(&mut self, play: bool) {
+        let Some(aside) = self.aside.take() else {
+            return;
+        };
+        self.queue = aside.queue;
+        self.context = aside.context;
+        self.stop_after = aside.stop_after;
+        self.failures = 0;
+        if self.item().is_some() {
+            self.load(play && aside.played, aside.position_ms, true);
+        } else {
+            self.status = Status::Stopped;
+            self.loaded = false;
+            self.position_ms = 0;
+            self.actions.extend([Action::Stop, Action::Changed]);
+        }
+        self.actions.push(Action::QueueChanged);
     }
 
     /// Goes on to the next song that may be cast.
@@ -608,6 +694,65 @@ mod tests {
         machine.command(Command::Play, 0);
         machine.news(&item(0).uri, News::Unavailable);
         assert_eq!(machine.status(), Status::Paused);
+    }
+
+    #[test]
+    fn goes_on_after_a_clip() {
+        let mut machine = playing(1);
+        machine.command(Command::Enqueue(vec![item(9)]), 10);
+        machine.command(Command::StopAfterTrack(true), 10);
+        let next: Vec<_> = machine.queue.upcoming().cloned().collect();
+        let actions = machine.command(Command::Clip(item(7), 30_000), 42_000);
+        assert_eq!(loaded(&actions), Some(("7", true, 30_000)));
+        assert!(machine.context().is_clip() && !machine.stops_after_track());
+        // Another one does not change what waits.
+        machine.command(Command::Clip(item(8), 5000), 31_000);
+        machine.news(&item(8).uri, News::Playing(5000));
+        machine.command(Command::Seek(9000), 6000);
+        assert_eq!(machine.item(), Some(&item(8)));
+        let actions = machine.command(Command::EndClip, 12_000);
+        assert_eq!(loaded(&actions), Some(("1", true, 42_000)));
+        assert!(!machine.context().is_clip() && machine.stops_after_track());
+        assert!(machine.queue.upcoming().eq(&next));
+        assert!(machine.command(Command::EndClip, 50_000).is_empty());
+    }
+
+    #[test]
+    fn stays_quiet_after_a_clip_if_it_was() {
+        let mut machine = playing(1);
+        machine.command(Command::Pause, 42_000);
+        machine.command(Command::Clip(item(7), 0), 42_000);
+        machine.news(&item(7).uri, News::Playing(0));
+        let actions = machine.news(&item(7).uri, News::Ended);
+        assert_eq!(loaded(&actions), None);
+        assert!(actions.contains(&Action::Stop));
+        assert_eq!(
+            (machine.status(), machine.position_ms()),
+            (Status::Paused, 42_000)
+        );
+        // Without anything before.
+        let mut machine = Machine::default();
+        machine.command(Command::Clip(item(7), 0), 0);
+        machine.command(Command::EndClip, 0);
+        assert!(machine.item().is_none());
+        assert_eq!(machine.status(), Status::Stopped);
+    }
+
+    #[test]
+    fn other_commands_end_a_clip() {
+        let mut machine = playing(1);
+        machine.command(Command::Clip(item(7), 0), 42_000);
+        let actions = machine.command(Command::Next, 3000);
+        assert!(actions.contains(&Action::QueueChanged));
+        assert_eq!(machine.item(), Some(&item(2)));
+        machine.command(Command::Clip(item(7), 0), 42_000);
+        machine.command(open(3), 0);
+        assert_eq!(machine.item(), Some(&item(3)));
+        // One that cannot be played does not hold up the music.
+        machine.command(Command::Clip(item(7), 0), 1000);
+        machine.news(&item(7).uri, News::Unavailable);
+        assert_eq!(machine.item(), Some(&item(3)));
+        assert_eq!(machine.status(), Status::Loading);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use slint::Image;
@@ -48,6 +48,8 @@ pub struct Queued {
     pub job: Job,
     /// Enough to look for an earlier download, if there is any.
     pub known: Option<(Known, Offer)>,
+    /// The file of another list with the same song.
+    pub file: Option<String>,
 }
 
 /// Returns once there is Wi-Fi, or none if `wanted` is false.
@@ -159,10 +161,37 @@ impl Shared {
 
     /// Returns whether Spotify was asked for a file.
     pub(super) async fn download(&self, track: Queued, batch: &Downloads) -> bool {
-        let Queued { id, job, known } = track;
+        let Queued {
+            id,
+            job,
+            known,
+            file,
+        } = track;
         if batch.cancel.is_cancelled() || self.halted.load(Ordering::Relaxed) {
             self.ui.fail(id, &Error::Cancelled);
             return false;
+        }
+        let uri = job.uri.to_uri();
+        // Another list may have got it since this one began to wait.
+        let file = self
+            .fetched
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&uri)
+            .cloned()
+            .or(file);
+        let offer = known.as_ref().map(|(_, offer)| offer);
+        if let Some(file) = file.filter(|file| fits(file, &batch.options, offer)) {
+            if is_there(batch.output_dir.clone(), file.clone()).await {
+                self.ui.log(format!("Already there: {file}"));
+                self.ui.track(id, move |track| {
+                    track.state = TrackState::Done;
+                    track.progress = 1.0;
+                    track.detail = "Already downloaded".into();
+                    track.file = file.into();
+                });
+                return false;
+            }
         }
         if let Some((folder, name)) = find_known(&job, known, &batch.options).await {
             self.ui.log(format!("Already there: {name}"));
@@ -229,6 +258,10 @@ impl Shared {
         };
         match delivered {
             Ok((detail, file)) => {
+                self.fetched
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(uri, file.clone());
                 self.refused.store(0, Ordering::Relaxed);
                 self.ui.track(id, move |track| {
                     track.state = TrackState::Done;
@@ -263,6 +296,18 @@ impl Shared {
         }
         !existing
     }
+}
+
+/// Whether this file is in the format the user wants.
+fn fits(file: &str, options: &Options, offer: Option<&Offer>) -> bool {
+    let extension = file.rsplit_once('.').map_or("", |(_, extension)| extension);
+    options.takes(&extension.to_lowercase(), offer)
+}
+
+/// The user may have deleted it or chosen another folder.
+async fn is_there(chosen: Option<PathBuf>, file: String) -> bool {
+    let open = move || platform::open_audio(chosen.as_deref(), &file).is_ok();
+    tokio::task::spawn_blocking(open).await.unwrap_or(false)
 }
 
 async fn find_known(

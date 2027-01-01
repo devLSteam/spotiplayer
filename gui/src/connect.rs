@@ -204,7 +204,7 @@ async fn watch_player(client: &Client, engine: &Engine, now: &watch::Sender<Now>
 fn to_now(player: &Player) -> Now {
     let now = &player.now;
     let item = now.item.clone().unwrap_or_default();
-    if youtube::is(&item.uri) {
+    if youtube::is(&item.uri) || now.context.is_clip() {
         // None of Spotify's business.
         return Now::default();
     }

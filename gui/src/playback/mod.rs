@@ -39,7 +39,7 @@ use crate::{
     recap, scrobble, tempo, together, widgets, wishes, App, Controller, Playback,
 };
 
-pub use about::find_tempo;
+pub use about::{find_tempo, MONTH as LYRICS_STAY};
 pub use casts::Row as CastRow;
 pub use cover::{cover_ready, show_again, show_cover};
 pub use devices::{
@@ -47,7 +47,7 @@ pub use devices::{
     remote_item, set_device_volume, show_along, show_devices, shows_playing,
 };
 pub use facts::facts;
-pub use lyrics::show_lyrics_outside;
+pub use lyrics::{line_at, show_lyrics_outside, shown as shown_words};
 pub use saved::save;
 pub use shuffle::{is_smart, modes};
 pub use sleep::{plays_elsewhere, sleep, sleep_at_end, tells_story};
@@ -206,6 +206,42 @@ pub fn stage() -> Option<(Snapshot, u32, Vec<Item>, usize)> {
     })
 }
 
+/// Plays a part of a song in between. Returns false where that would disturb
+/// others or another device plays.
+pub fn play_clip(item: Item, from_ms: u32) -> bool {
+    if sleep::plays_elsewhere()
+        || casts::is_casting()
+        || along().is_some()
+        || jam::is_running()
+        || crate::together::is_hosting()
+    {
+        return false;
+    }
+    save();
+    with(|state| state.engine.send(Command::Clip(item, from_ms)));
+    true
+}
+
+pub fn seek_clip(to_ms: u32) {
+    with(|state| state.engine.send(Command::Seek(to_ms)));
+}
+
+pub fn end_clip() {
+    with(|state| state.engine.send(Command::EndClip));
+}
+
+/// While this plays as a clip: whether it is heard already, and where it is.
+pub fn clip(uri: &str) -> Option<(bool, u32)> {
+    let late = lyrics::late_ms();
+    with(|state| {
+        let playing = state.now.status == Status::Playing;
+        let heard = state.position_ms().saturating_add_signed(-late);
+        let this = state.now.item.as_ref().is_some_and(|item| item.uri == uri);
+        (this && state.now.context.is_clip()).then_some((playing, heard))
+    })
+    .flatten()
+}
+
 /// Where the song is.
 pub fn position_ms() -> u32 {
     with(|state| state.position_ms()).unwrap_or_default()
@@ -299,6 +335,16 @@ pub fn remote(command: Remote) {
     jam::pass(command)
         .into_iter()
         .for_each(|command| engine.send(command));
+}
+
+/// What plays and what follows, unless a clip does.
+pub fn around(count: usize) -> Option<Vec<Item>> {
+    with(|state| {
+        let songs = state.now.item.iter().chain(&state.next);
+        let songs = songs.take(count).cloned().collect();
+        (!state.now.context.is_clip()).then_some(songs)
+    })
+    .flatten()
 }
 
 pub fn current() -> Option<Item> {
@@ -603,6 +649,7 @@ pub fn count_heard() {
         let counts = state.elsewhere.is_none() && state.now.status == Status::Playing;
         let ms = state.counted.elapsed().as_millis() as u64;
         state.counted = Instant::now();
+        let counts = counts && !state.now.context.is_clip();
         let item = state.now.item.clone().filter(|_| counts);
         item.map(|item| (item, state.now.context.clone(), ms))
     });
@@ -653,11 +700,14 @@ fn show(app: &App, mut now: Snapshot) {
     playback.set_context_kind(now.context.kind.to_lowercase().into());
     playback.set_context_title(now.context.title.as_str().into());
     let changed = old.item.as_ref().map(|old| &old.uri) != now.item.as_ref().map(|new| &new.uri);
-    if let Some(item) = old.item.as_ref().filter(|_| here) {
+    // Clips are not what the user listens to.
+    let clip = now.context.is_clip();
+    let counted = here && !old.context.is_clip();
+    if let Some(item) = old.item.as_ref().filter(|_| counted) {
         recap::heard(item, &old.context, heard, changed);
         scrobble::heard(item, &old.context, heard, changed);
     }
-    if let Some(item) = now.item.as_ref().filter(|_| here) {
+    if let Some(item) = now.item.as_ref().filter(|_| here && !clip) {
         if now.status == Status::Playing {
             scrobble::playing(item, &now.context);
         }
@@ -679,7 +729,7 @@ fn show(app: &App, mut now: Snapshot) {
         playback.set_open(false);
     }
     let context = now.context.uri != old.context.uri;
-    if here && (changed || context) && now.status != Status::Paused && now.item.is_some() {
+    if here && !clip && (changed || context) && now.status != Status::Paused && now.item.is_some() {
         pages::played(&now.context, item.cover_url.clone());
     }
     let cover_changed = old.item.and_then(|old| old.cover_url) != item.cover_url;

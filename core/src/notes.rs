@@ -14,6 +14,9 @@ use crate::{youtube, Error, Result};
 
 /// How many letters a note can have.
 pub const LONGEST: usize = 60;
+/// How much of a song is heard with a note, in milliseconds. As long as
+/// elsewhere.
+pub const CLIP_MS: u32 = 30_000;
 /// And an answer to one.
 pub const LONGEST_ANSWER: usize = 100;
 /// How many friends can be mentioned.

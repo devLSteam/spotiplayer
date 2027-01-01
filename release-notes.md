@@ -1,5 +1,14 @@
 Notes, chats and a song of the day with your friends.
 
+## New in 2.13.0
+- Lyrics are in time again. On Android all of them, also spicy lyrics, were a second late since 2.12.0, and so was what moves with the music
+- Songs in several lists, such as an album and your Liked Songs, are only downloaded once. All lists use the same file
+- Notes: add any song, found by search, not only what is playing
+- Notes: listen to the part of the song before you share it. It is 30 seconds long, as at Instagram, and a window over the song moves it
+- Notes open in a new look and play their part at once, with the line that is sung lighting up word by word. "Whole song" plays all of it
+- While you write a note, you see it as your friends will. "Stop using notes and chats" asks before it deletes everything
+- Your own music waits while a note is heard, and goes on at the same place afterwards. What you hear in notes does not count for your statistics
+
 ## New in 2.12.1
 - Confirming at Spotify that it is you, for notes and chats, works. It also does in 2.12.0
 - Large buttons no longer cut off the end of their text

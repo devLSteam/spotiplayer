@@ -10,9 +10,9 @@ use std::time::Duration;
 use slint::{ComponentHandle, ModelRc, SharedString};
 use spotiplayer_core::browse::{Entry, Kind};
 use spotiplayer_core::cloud::Cloud as Server;
-use spotiplayer_core::notes::{self as core, can_share, Answer, Draft, Note};
+use spotiplayer_core::notes::{self as core, can_share, Answer, Draft, Note, CLIP_MS};
 use spotiplayer_core::people::{profile_of, user_name};
-use spotiplayer_core::{CancellationToken, Error, Job, Result};
+use spotiplayer_core::{CancellationToken, Details, Error, Job, Result};
 use spotiplayer_player::Item;
 
 use crate::account::{load, now, save};
@@ -20,8 +20,8 @@ use crate::covers::{self, EntryModel, Row};
 use crate::source::Source;
 use crate::worker::duration;
 use crate::{
-    account, boards, cloud, demo, look, menu, pages, people, platform, playback, social, App,
-    Bubble, Client, Cloud, Controller, Feel, NotePage, Notes,
+    account, boards, clip, cloud, demo, look, menu, pages, people, platform, playback, recap,
+    social, App, Bubble, Client, Cloud, Controller, Feel, NotePage, Notes,
 };
 
 /// Mentions the user was told about.
@@ -35,6 +35,10 @@ const FRESH: i64 = 30;
 const FOLLOWED: i64 = 30 * 60;
 /// Friends to choose from for a mention.
 const SHOWN: usize = 100;
+/// While the user types.
+const SEARCH_DELAY: Duration = Duration::from_millis(350);
+/// Songs to choose from.
+const MOST_FOUND: usize = 30;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Song {
@@ -64,6 +68,13 @@ struct State {
     song: Option<Song>,
     start_ms: u32,
     tags: Vec<String>,
+    /// Those the user can choose from.
+    found: Vec<Song>,
+    /// What plays and follows, for before the user searches.
+    near: Vec<Song>,
+    /// Counts searches, so that late answers are left out.
+    search: u64,
+    typing: slint::Timer,
     cancel: CancellationToken,
 }
 
@@ -73,6 +84,7 @@ thread_local! {
     static PERSON: Rc<EntryModel> = EntryModel::new(covers::ROW);
     static SONG: Rc<EntryModel> = EntryModel::new(covers::ROW);
     static DRAFT: Rc<EntryModel> = EntryModel::new(covers::ROW);
+    static FOUND: Rc<EntryModel> = EntryModel::new(covers::ROW);
     static ANSWERS: Rc<EntryModel> = EntryModel::new(covers::ROW);
 }
 
@@ -278,15 +290,18 @@ fn show_note(app: &App, state: &State, note: &Note) {
             false => format!("@{}", state.friend(tag).title),
         });
     ui.set_tags(names.collect::<Vec<_>>().join("  ").into());
-    ui.set_start(match note.start_ms {
-        0..1000 => SharedString::default(),
-        start => duration(start).into(),
-    });
     let song = state.song_of(note).map(song_row);
     SONG.with(|model| model.set(song.into_iter().collect()));
 }
 
 fn turn(app: &App, page: NotePage) {
+    let near = playback::around(MOST_FOUND);
+    // While one is chosen, these are those on screen.
+    if let Some(near) = near.filter(|_| page != NotePage::Songs) {
+        let near = near.iter().filter(|item| can_share(&item.uri)).map(as_song);
+        let near = near.collect();
+        with(|state| state.near = near);
+    }
     let ui = app.global::<Notes>();
     ui.set_page(page);
     ui.set_account(demo::active() || cloud::server().is_some());
@@ -298,7 +313,10 @@ fn show_own(app: &App) {
     let answers = with(|state| {
         let note = state.own()?.clone();
         show_note(app, state, &note);
-        let time = left(note.until - now());
+        let time = format!(
+            "Shared with friends • {}",
+            boards::ago(now() - note.made_at)
+        );
         app.global::<Notes>().set_time(time.into());
         let answers = state.answers.iter();
         let answers = answers.map(|a| row(state.friend(&a.by), a.text.clone(), a.heart));
@@ -325,6 +343,7 @@ fn show_friend(app: &App, name: &str, fresh: bool) -> bool {
         if fresh {
             ui.set_answer(note.answer.as_str().into());
         }
+        ui.set_replied(!note.answer.is_empty());
         ui.set_answered(!note.answer.is_empty() && ui.get_answer() == note.answer.as_str());
         show_note(app, state, &note);
         PERSON.with(|model| model.set(vec![row(friend, String::new(), false)]));
@@ -338,27 +357,183 @@ pub fn open(app: &App, uri: &str) -> bool {
     let there = show_friend(app, &user_name(uri), true);
     if there {
         turn(app, NotePage::Friend);
+        listen(app);
     }
     there
 }
 
 fn show_draft(app: &App) {
     let ui = app.global::<Notes>();
-    let playing = playback::current().filter(|item| can_share(&item.uri));
-    ui.set_playing(playing.map(|item| item.title).unwrap_or_default().into());
     let (friends, song) = with(|state| {
         let people = state.friends.iter().take(SHOWN);
         let friends = people.map(|friend| {
             let tagged = state.tags.contains(&user_name(&friend.uri));
             row(friend.clone(), String::new(), tagged)
         });
-        ui.set_start(duration(state.start_ms).into());
         let length = state.song.as_ref().map_or(0, |song| song.duration_ms);
+        ui.set_start(duration(state.start_ms).into());
+        ui.set_draft_part(CLIP_MS as f32 / length.max(CLIP_MS) as f32);
         ui.set_draft_start(state.start_ms as f32 / length.max(1) as f32);
         (friends.collect(), state.song.clone().map(song_row))
     });
     FRIENDS.with(|model| model.set(friends));
     DRAFT.with(|model| model.set(song.into_iter().collect()));
+    let (song, start_ms) = with(|state| (state.song.clone(), state.start_ms));
+    playback::with_controller(|c| clip::show(c, app, song.as_ref(), start_ms));
+}
+
+/// The song of the note that is open, and where it starts.
+fn heard(page: NotePage) -> Option<(Song, u32)> {
+    with(|state| {
+        let note = match page {
+            NotePage::Write => return Some((state.song.clone()?, state.start_ms)),
+            NotePage::Own => state.own()?,
+            NotePage::Friend => state.notes.iter().find(|note| note.id == state.open)?,
+            _ => return None,
+        };
+        Some((state.song_of(note)?, note.start_ms))
+    })
+}
+
+/// A note that was just opened is heard at once.
+fn listen(app: &App) {
+    let Some((song, start_ms)) = heard(app.global::<Notes>().get_page()) else {
+        return;
+    };
+    playback::with_controller(|c| clip::show(c, app, Some(&song), start_ms));
+    clip::play(app, &song, start_ms);
+}
+
+/// Lets the user choose any song.
+fn choose(app: &App) {
+    let ui = app.global::<Notes>();
+    ui.set_query(SharedString::default());
+    with(|state| {
+        state.search += 1;
+        state.near = unique(std::mem::take(&mut state.near), latest(), MOST_FOUND);
+    });
+    show_near(app);
+    turn(app, NotePage::Songs);
+}
+
+/// What the user listened to last. How long these are is asked for once one is
+/// chosen.
+fn latest() -> Vec<Song> {
+    let diary = recap::own();
+    let songs = diary.latest(MOST_FOUND).into_iter();
+    let songs = songs.filter(|(uri, song)| can_share(uri) && !song.title.is_empty());
+    let songs = songs.map(|(uri, song)| Song {
+        entry: Entry {
+            uri: uri.clone(),
+            kind: Kind::Track,
+            title: song.title.clone(),
+            subtitle: song.artist.clone(),
+            cover_url: song.cover_url.clone(),
+            added_at: 0,
+        },
+        duration_ms: 0,
+    });
+    songs.collect()
+}
+
+/// Each song once, in this order.
+fn unique(first: Vec<Song>, more: Vec<Song>, count: usize) -> Vec<Song> {
+    let mut seen = BTreeSet::new();
+    let songs = first.into_iter().chain(more);
+    let songs = songs.filter(|song| seen.insert(song.entry.uri.clone()));
+    songs.take(count).collect()
+}
+
+fn show_near(app: &App) {
+    let near = with(|state| state.near.clone());
+    show_found(app, near, "");
+}
+
+fn show_found(app: &App, songs: Vec<Song>, note: &str) {
+    FOUND.with(|model| model.set(songs.iter().cloned().map(song_row).collect()));
+    with(|state| state.found = songs);
+    app.global::<Notes>().set_found_note(note.into());
+}
+
+fn search(c: &Rc<Controller>, app: &App, text: &str) {
+    let text = text.trim().to_string();
+    let number = with(|state| {
+        state.typing.stop();
+        state.search += 1;
+        state.search
+    });
+    if text.is_empty() {
+        return show_near(app);
+    }
+    let worker = c.worker.handle();
+    let ask = move || {
+        let asked = text.clone();
+        worker.ask(
+            move |source| async move { source.search(&asked).await },
+            move |app, answer| {
+                if with(|state| state.search) != number {
+                    return;
+                }
+                let found = match answer {
+                    Ok(found) => found.tracks,
+                    Err(e) => return show_found(app, Vec::new(), &e),
+                };
+                let songs = found
+                    .into_iter()
+                    .map(|(job, details)| to_song(&job, details));
+                let songs = songs.filter(|song| can_share(&song.entry.uri));
+                let songs: Vec<Song> = songs.take(MOST_FOUND).collect();
+                let note = if songs.is_empty() {
+                    "Nothing found"
+                } else {
+                    ""
+                };
+                show_found(app, songs, note);
+            },
+        );
+    };
+    with(|state| {
+        let once = slint::TimerMode::SingleShot;
+        state.typing.start(once, SEARCH_DELAY, ask);
+    });
+}
+
+/// Asks how long the chosen song is, so that its part can be moved.
+fn measure(c: &Rc<Controller>, uri: &str) {
+    let tracks = [uri.to_string()];
+    c.worker.ask(
+        move |source| async move { Ok(find_songs(&source, &tracks).await) },
+        move |app, found| {
+            let found = found.ok().and_then(|found| found.into_iter().next());
+            let Some((uri, full)) = found else { return };
+            let current = with(|state| {
+                let mut song = state.song.as_mut().filter(|song| song.entry.uri == uri);
+                if let Some(song) = &mut song {
+                    song.duration_ms = full.duration_ms;
+                }
+                song.is_some()
+            });
+            if current {
+                show_draft(app);
+            }
+        },
+    );
+}
+
+fn pick(c: &Rc<Controller>, app: &App, uri: &str) {
+    let short = with(|state| {
+        let mut found = state.found.iter();
+        let song = found.find(|song| song.entry.uri == uri).cloned()?;
+        let short = song.duration_ms == 0;
+        (state.song, state.start_ms) = (Some(song), 0);
+        Some(short)
+    });
+    if short == Some(true) {
+        measure(c, uri);
+    }
+    show_draft(app);
+    turn(app, NotePage::Write);
+    listen(app);
 }
 
 /// Whether the server has said who the user is.
@@ -582,16 +757,10 @@ fn disconnect(c: &Rc<Controller>, app: &App) {
 }
 
 fn play(c: &Rc<Controller>, app: &App) {
-    let own = app.global::<Notes>().get_page() == NotePage::Own;
-    let song = with(|state| {
-        let note = match own {
-            true => state.own()?,
-            false => state.notes.iter().find(|note| note.id == state.open)?,
-        };
-        Some((state.song_of(note)?.entry, note.start_ms))
-    });
-    if let Some((song, start_ms)) = song {
+    if let Some((song, start_ms)) = heard(app.global::<Notes>().get_page()) {
         crate::usage::used("notes");
+        clip::stop(app);
+        let song = song.entry;
         pages::play_address_from(c, app, &song.uri, &song.title, start_ms);
     }
 }
@@ -682,22 +851,25 @@ pub async fn find_songs(source: &Source, tracks: &[String]) -> Vec<(String, Song
         true => Vec::new(),
         false => source.details(&jobs).await.unwrap_or_default(),
     };
-    let songs = jobs.iter().zip(details).filter_map(|(job, details)| {
-        let (uri, details) = (job.uri.to_uri(), details?);
-        let song = Song {
-            entry: Entry {
-                uri: uri.clone(),
-                kind: Kind::Track,
-                title: details.known.title,
-                subtitle: details.known.artist,
-                cover_url: details.cover_url,
-                added_at: 0,
-            },
-            duration_ms: details.duration_ms,
-        };
-        Some((uri, song))
-    });
+    let songs = jobs
+        .iter()
+        .zip(details)
+        .filter_map(|(job, details)| Some((job.uri.to_uri(), to_song(job, details?))));
     songs.collect()
+}
+
+fn to_song(job: &Job, details: Details) -> Song {
+    Song {
+        entry: Entry {
+            uri: job.uri.to_uri(),
+            kind: Kind::Track,
+            title: details.known.title,
+            subtitle: details.known.artist,
+            cover_url: details.cover_url,
+            added_at: 0,
+        },
+        duration_ms: details.duration_ms,
+    }
 }
 
 /// Looks for notes, unless that was done within this many seconds.
@@ -823,6 +995,7 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
         if with(|state| state.own().is_some()) {
             show_own(&app);
             turn(&app, NotePage::Own);
+            listen(&app);
         } else {
             write(&app);
         }
@@ -830,29 +1003,40 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     on!(ui.on_write, controller, |_c, app| write(&app));
     on!(ui.on_share, controller, |c, app| share(&c, &app));
     on!(ui.on_remove, controller, |c, app| remove(&c, &app));
-    on!(ui.on_add_playing, controller, |_c, app| {
-        if let Some(item) = playback::current().filter(|item| can_share(&item.uri)) {
-            with(|state| {
-                state.song = Some(as_song(&item));
-                state.start_ms = 0;
-            });
-            show_draft(&app);
+    ui.set_found(ModelRc::from(FOUND.with(Rc::clone)));
+    on!(ui.on_choose, controller, |_c, app| choose(&app));
+    on!(ui.on_back, controller, |_c, app| turn(
+        &app,
+        NotePage::Write
+    ));
+    on!(ui.on_search, controller, |c, app, text| search(
+        &c, &app, &text
+    ));
+    on!(ui.on_pick, controller, |c, app, song| pick(
+        &c, &app, &song.uri
+    ));
+    on!(ui.on_toggle_clip, controller, |_c, app| {
+        if let Some((song, start_ms)) = heard(app.global::<Notes>().get_page()) {
+            clip::toggle(&app, &song, start_ms);
         }
     });
     on!(ui.on_drop_song, controller, |_c, app| {
+        clip::stop(&app);
         with(|state| state.song = None);
         show_draft(&app);
     });
     on!(ui.on_set_start, controller, |_c, app, at| {
-        let start = with(|state| {
+        let (start, length) = with(|state| {
             let length = state.song.as_ref().map_or(0, |song| song.duration_ms);
             // Something has to be left to hear.
-            let last = length.saturating_sub(10_000);
+            let last = length.saturating_sub(CLIP_MS);
             state.start_ms = ((at * length as f32) as u32 / 1000 * 1000).min(last);
-            state.start_ms
+            (state.start_ms, length)
         });
+        clip::move_to(&app, start);
         app.global::<Notes>().set_start(duration(start).into());
-        app.global::<Notes>().set_draft_start(at);
+        app.global::<Notes>()
+            .set_draft_start(start as f32 / length.max(1) as f32);
     });
     on!(ui.on_tag, controller, |_c, app, friend| {
         let name = user_name(&friend.uri);
@@ -957,6 +1141,20 @@ mod tests {
         };
         state.others.insert("ida".into(), ida);
         assert_eq!(state.friend("ida").title, "Ida");
+    }
+
+    #[test]
+    fn offers_each_song_once() {
+        let song = |uri: &str| Song {
+            entry: nameless(uri),
+            ..Default::default()
+        };
+        let all = unique(
+            vec![song("a"), song("b"), song("a")],
+            vec![song("b"), song("c"), song("d")],
+            3,
+        );
+        assert_eq!(all, [song("a"), song("b"), song("c")]);
     }
 
     #[test]

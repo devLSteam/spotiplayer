@@ -84,6 +84,19 @@ fn date(day: i64) -> NaiveDate {
 }
 
 impl Diary {
+    /// The songs that were heard last, the longest of each day first.
+    pub fn latest(&self, count: usize) -> Vec<(&String, &Song)> {
+        let mut seen = HashSet::new();
+        let days = self.days.values().rev().flat_map(|songs| {
+            let mut songs: Vec<_> = songs.iter().filter(|(_, heard)| heard.plays > 0).collect();
+            songs.sort_by(|(a, x), (b, y)| y.ms.cmp(&x.ms).then(a.cmp(b)));
+            songs
+        });
+        let songs = days.filter(|(uri, _)| seen.insert(*uri));
+        let songs = songs.filter_map(|(uri, _)| self.songs.get_key_value(uri));
+        songs.take(count).collect()
+    }
+
     pub fn add(&mut self, day: i64, item: &Item, artists: &[Link], heard: Heard) {
         let song = self.songs.entry(item.uri.clone()).or_default();
         if !item.title.is_empty() {
@@ -677,6 +690,20 @@ mod tests {
             uri: format!("spotify:artist:{name}"),
             name: name.into(),
         }
+    }
+
+    #[test]
+    fn knows_the_latest_songs() {
+        let mut diary = Diary::default();
+        for (day, uri, minutes) in [(1, "a", 9), (2, "b", 2), (2, "c", 3), (2, "a", 1)] {
+            diary.add(day, &item(uri, "X"), &[], played(minutes));
+        }
+        let uris = |count| -> Vec<String> {
+            let latest = diary.latest(count).into_iter();
+            latest.map(|(uri, _)| uri.clone()).collect()
+        };
+        assert_eq!(uris(9), ["c", "b", "a"]);
+        assert_eq!(uris(1), ["c"]);
     }
 
     fn played(minutes: u64) -> Heard {

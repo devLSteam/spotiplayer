@@ -738,9 +738,29 @@ fn open(along: &Arc<Along>) -> Result<cpal::Stream, String> {
 
 /// How long it takes until something is heard, as far as the system knows.
 pub(crate) fn latency(info: &cpal::OutputCallbackInfo) -> Duration {
+    since_callback(info).min(LONGEST)
+}
+
+const LONGEST: Duration = Duration::from_secs(1);
+
+fn since_callback(info: &cpal::OutputCallbackInfo) -> Duration {
     let times = info.timestamp();
     let latency = times.playback.duration_since(&times.callback);
-    latency.unwrap_or_default().min(Duration::from_secs(1))
+    latency.unwrap_or_default()
+}
+
+/// The same for what is shown with the sound. On Android the two times count
+/// from different moments, so the difference says nothing and is as long as the
+/// device runs.
+pub(crate) fn shown_latency(info: &cpal::OutputCallbackInfo) -> Duration {
+    believable(since_callback(info))
+}
+
+fn believable(latency: Duration) -> Duration {
+    match latency < LONGEST {
+        true => latency,
+        false => Duration::ZERO,
+    }
 }
 
 fn build<T: SizedSample + FromSample<f32>>(
