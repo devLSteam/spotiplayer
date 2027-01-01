@@ -44,9 +44,21 @@ who are sensitive to flashing light: never loosen or skip it.
 also the way to look at changes. The programs for Android and Linux are built with
 `--no-default-features --features rustls`, so try network code with these, too.
 
+## GitHub and GitLab
+
+Code goes to https://github.com/devLSteam/spotiplayer. From there
+`.github/workflows/mirror.yml` copies every push and release to GitLab, so do not push to
+GitLab by hand. `import.yml`, started by hand, gets releases that only GitLab has. Both run
+`tools/mirror.sh`. Merge with a push, not on the website, which may put the e-mail address of
+the account into the commit.
+
 ## Release
 
-GitLab pipelines do not run for this project; build and upload the files yourself.
+With the version and the news on main (step 2), start `.github/workflows/release.yml` on
+GitHub. It checks, builds everything at once, releases and copies that to GitLab. A pull
+request that changes this file only tries the builds.
+
+By hand, if GitHub is not available:
 
 1. Finish all checks first. A release build takes about 5 GB of memory and more than
    10 minutes per system, so do not run it next to the tests.

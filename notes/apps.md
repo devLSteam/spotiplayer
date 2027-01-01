@@ -182,8 +182,11 @@ needs. librespot stores no sign-in.
 
 ## Updates
 
-`gui/src/update.rs` asks GitLab for the latest release 8 seconds after the start and every
-hour, on phones also when the user comes back, and sends nothing but the question. "Later" lasts a day.
+`gui/src/update.rs` asks for the latest release 8 seconds after the start and every hour, on
+phones also when the user comes back, and sends nothing but the question. "Later" lasts a day.
+It asks GitHub first, by the number of the repository, which stays the same when it is renamed
+and which nobody else can take over. If that gives no answer, such as when the repository is
+gone, it asks GitLab. Files come from the same two places in the same order.
 
 - Windows and the AppImage: the file is fetched next to the program, takes its place and
   starts. Windows keeps the old one as `.old` until the next start.
@@ -191,8 +194,8 @@ hour, on phones also when the user comes back, and sends nothing but the questio
   first time it wants to know whether the app may install anything.
 - Programs that somebody built themselves open the page of the release.
 
-Files have to keep their names in the release and lie in the package `spotiplayer` with the
-number of the version. The release has to be published last. The popup shows the points below
+Files have to keep their names in the release and, at GitLab, lie in the package `spotiplayer`
+with the number of the version. The release has to be published last. The popup shows the points below
 the first `##` of its notes, up to the first colon or full stop.
 
 ## ListenBrainz

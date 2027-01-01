@@ -460,9 +460,10 @@ pub fn long_note(entry: &Entry) -> String {
     }
 }
 
-/// Only the name, as below cards.
+/// Only the name, as below cards. Round pictures say that it is an artist.
 pub fn short_note(entry: &Entry) -> String {
     match entry.subtitle.as_str() {
+        "" if entry.kind == Kind::Artist => String::new(),
         "" => entry.kind.name().to_string(),
         by => by.to_string(),
     }

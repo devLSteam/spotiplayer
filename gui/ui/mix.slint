@@ -58,19 +58,16 @@ export component MixChips inherits HorizontalLayout {
     }
 }
 
-// Tempo, key and, on phones, the length at the end of a row.
+// Tempo and key at the end of a row.
 export component MixFacts inherits VerticalLayout {
     in property <string> uri;
-    in property <string> duration;
     in property <bool> compact;
     property <MixSong> song: Mix.song(root.uri, Mix.version);
     alignment: center;
-    spacing: 4px;
-    if root.compact: Label { text: root.song.bpm; font-size: 13px; horizontal-alignment: right; }
     HorizontalLayout {
         alignment: end;
         spacing: 6px;
-        if !root.compact: Label { text: root.song.bpm; color: Theme.muted; }
+        Label { text: root.song.bpm; font-size: root.compact ? 13px : 14px; color: Theme.muted; }
         if root.song.key != "": Rectangle {
             width: 28px;
             height: 20px;
@@ -78,7 +75,6 @@ export component MixFacts inherits VerticalLayout {
             background: root.song.tint;
             Label { width: 100%; height: 100%; text: root.song.key; font-size: 12px; font-weight: 700; color: #000000; horizontal-alignment: center; overflow: clip; }
         }
-        if root.compact: Label { text: root.duration; font-size: 13px; color: Theme.muted; }
     }
 }
 

@@ -301,7 +301,7 @@ component Code inherits VerticalLayout {
         }
         TouchArea { clicked => { input.focus(); } }
     }
-    if Desk.wrong-code: Label { text: "Wrong code. The computer shows a new one."; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+    if Desk.wrong-code: Label { text: "Wrong code"; color: Theme.danger; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
     if Desk.connecting: HorizontalLayout { alignment: center; Spinner { } }
     init => { input.focus(); }
     property <bool> wrong: Desk.wrong-code;
@@ -322,7 +322,6 @@ export component PairPage inherits Rectangle {
             spacing: 16px;
             Label { text: Desk.guest + " wants to work this player"; font-size: 18px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
             Label { text: Desk.own-code; font-size: 44px; font-weight: 900; letter-spacing: 4px; horizontal-alignment: center; }
-            Label { text: "Only enter this code on your own device."; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
             HorizontalLayout { alignment: center; Pill { text: "Refuse"; clicked => { Desk.refuse(); } } }
         }
     }

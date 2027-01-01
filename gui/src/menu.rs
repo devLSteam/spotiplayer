@@ -153,11 +153,12 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
 /// Before the device that is to download something.
 const AWAY: &str = "away:";
 
-const IN_TIME: &str = "Play in time with other devices (beta)";
+const IN_TIME: &str = "Play in time (beta)";
 
 /// What cannot be done with YouTube Music.
-const ONLY_SPOTIFY: [&str; 14] = [
+const ONLY_SPOTIFY: [&str; 15] = [
     "radio",
+    "friends",
     "note",
     "send",
     "moment",
@@ -172,6 +173,26 @@ const ONLY_SPOTIFY: [&str; 14] = [
     "jam",
     together::HOST,
 ];
+
+/// The place of an action in a long menu.
+fn group_of(id: &str) -> u8 {
+    match id {
+        "like" | "unlike" | "save" | "unsave" | "list" | "take" | "friend-song" | "friend-list" => {
+            0
+        }
+        "next" | "queue" | "radio" | "friends" | "share" | "message" | "profile" | "send"
+        | "moment" | "note" | "day-song" => 1,
+        "find" | "sort" | "select" | "visualizer" | "effects" | "sleep" => 2,
+        "album" | "credits" => 3,
+        "download" | "all" | "follow" | "format" | "quality" | "folder" | "keep-cover" => 4,
+        "pin" | "unpin" | "ignore" | "count" | "drama" | "stow" | "edit" | "invite" | "access"
+        | "rename" | "cover" | "tidy" => 5,
+        "block" | "allow" | "drop" | "remove" | "delete" => 6,
+        id if id.starts_with(AWAY) => 4,
+        // Artists have their address here.
+        _ => 3,
+    }
+}
 
 #[derive(Default)]
 pub struct Menu(Vec<Action>);
@@ -197,6 +218,7 @@ impl Menu {
             active: false,
             danger: false,
             off: false,
+            apart: false,
             id: id.into(),
             icon,
             text: text.into(),
@@ -225,9 +247,18 @@ impl Menu {
         }
         if Kind::of(uri) == Some(Kind::Playlist) && uri != LIKED_SONGS {
             match marks::is(Mark::Ignored, uri) {
-                true => self.add("count", icons.get_artist(), "Let it count for your taste"),
+                true => self.add("count", icons.get_artist(), "Count for your taste"),
                 false => self.add("ignore", icons.get_block(), "Leave out of your taste"),
             }
+        }
+    }
+
+    /// Puts what belongs together below each other, with a line in between.
+    fn group(&mut self) {
+        self.0.sort_by_key(|action| group_of(&action.id));
+        let groups: Vec<u8> = self.0.iter().map(|a| group_of(&a.id)).collect();
+        for (action, pair) in self.0.iter_mut().skip(1).zip(groups.windows(2)) {
+            action.apart = pair[0] != pair[1];
         }
     }
 
@@ -236,6 +267,12 @@ impl Menu {
             for action in &mut self.0 {
                 action.off = ONLY_SPOTIFY.contains(&action.id.as_str());
             }
+        }
+        if matches!(
+            target,
+            Target::Track(..) | Target::Collection(_) | Target::Entry(_)
+        ) {
+            self.group();
         }
         TARGET.set(target);
         let sheet = app.global::<Sheet>();
@@ -356,24 +393,28 @@ fn song_menu(app: &App, row: Option<i32>, item: Item) {
         menu.add(&artist.uri, icons.get_artist(), &text);
     }
     if song {
-        menu.add("credits", icons.get_people(), "Credits");
+        menu.add("credits", icons.get_info(), "Credits");
     }
     if can_share(&item.uri) {
-        menu.add("send", icons.get_message(), "Send to a friend");
-        if playing_now(&item) {
-            menu.add("moment", icons.get_message(), "Comment on this moment");
-        }
-        menu.add("note", icons.get_note(), "Share as a note");
-        menu.add(
-            "day-song",
-            icons.get_auto(),
-            "Make this your song of the day",
-        );
+        menu.add("friends", icons.get_message(), "Share with friends");
     }
     if !is_local(&item.uri) {
         menu.add("keep-cover", icons.get_picture(), "Save cover as picture");
         menu.add("share", icons.get_share(), "Share");
     }
+    menu.show(app, Target::Track(row, item));
+}
+
+/// What friends can get of this song.
+fn friends_menu(app: &App, row: Option<i32>, item: Item) {
+    let icons = app.global::<Icons>();
+    let mut menu = Menu(Vec::new());
+    menu.add("send", icons.get_message(), "Send to a friend");
+    if playing_now(&item) {
+        menu.add("moment", icons.get_timer(), "Comment on this moment");
+    }
+    menu.add("note", icons.get_note(), "Share as a note");
+    menu.add("day-song", icons.get_auto(), "Song of the day");
     menu.show(app, Target::Track(row, item));
 }
 
@@ -438,6 +479,7 @@ fn for_track(c: &Rc<Controller>, app: &App, row: Option<i32>, item: &Item, actio
         }
         "list" => playlist_menu(app, vec![item.uri.clone()]),
         "note" => notes::write_with(app, item),
+        "friends" => friends_menu(app, row, item.clone()),
         "send" => social::send_song(app, item, None),
         "moment" => social::send_song(app, item, Some(playback::position_ms())),
         "day-song" => social::share_day_song(c, app, notes::as_song(item)),
@@ -546,11 +588,7 @@ pub fn folder_menu(app: &App, uri: &str) {
     let mut menu = Menu(Vec::new());
     menu.add("fill", icons.get_add_to_list(), "Add playlists");
     menu.add("rename", icons.get_edit(), "Rename");
-    menu.add(
-        "delete",
-        icons.get_remove(),
-        "Delete folder, keep playlists",
-    );
+    menu.add("delete", icons.get_remove(), "Delete folder");
     let sheet = app.global::<Sheet>();
     sheet.set_cover(Default::default());
     sheet.set_title(folder.name.as_str().into());
@@ -667,7 +705,7 @@ pub fn sleep_menu(app: &App) {
     let sheet = app.global::<Sheet>();
     sheet.set_cover(app.global::<crate::Playback>().get_cover());
     sheet.set_title("Sleep timer".into());
-    sheet.set_subtitle("Stop the music in".into());
+    sheet.set_subtitle(Default::default());
     menu.show(app, Target::Sleep);
 }
 
@@ -677,6 +715,8 @@ pub fn device_menu(app: &App, devices: Vec<Device>, casts: Vec<playback::CastRow
     let mut menu = Menu(Vec::new());
     for device in &devices {
         let icon = match device.kind {
+            _ if device.this && platform::IS_PHONE => icons.get_phone(),
+            _ if device.this => icons.get_computer(),
             connect::Kind::Computer => icons.get_computer(),
             connect::Kind::Phone => icons.get_phone(),
             connect::Kind::Tv => icons.get_tv(),
@@ -701,14 +741,9 @@ pub fn device_menu(app: &App, devices: Vec<Device>, casts: Vec<playback::CastRow
         menu.mark_last(cast.active);
     }
     let sheet = app.global::<Sheet>();
-    sheet.set_cover(app.global::<crate::Playback>().get_cover());
+    sheet.set_cover(Default::default());
     sheet.set_title("Connect".into());
-    let alone = app.global::<crate::YouTube>().get_alone();
-    sheet.set_subtitle(match devices.len() + casts.len() {
-        0 if alone => "Looking for devices".into(),
-        0 | 1 => "Open Spotify on another device to see it here".into(),
-        _ => "Where the music plays".into(),
-    });
+    sheet.set_subtitle(Default::default());
     menu.add("jam", icons.get_people(), "Jam");
     menu.add(together::HOST, icons.get_speaker(), IN_TIME);
     menu.show(app, Target::Devices(devices));
@@ -773,7 +808,7 @@ pub fn day_menu(app: &App, days: &[String]) {
     let sheet = app.global::<Sheet>();
     sheet.set_cover(icons.get_logo());
     sheet.set_title("Restore an earlier day".into());
-    sheet.set_subtitle("As it was in the morning".into());
+    sheet.set_subtitle(Default::default());
     menu.show(app, Target::Day);
 }
 
@@ -793,6 +828,6 @@ pub fn delete_menu(app: &App, sure: bool) {
     let sheet = app.global::<Sheet>();
     sheet.set_cover(icons.get_logo());
     sheet.set_title(title.into());
-    sheet.set_subtitle("What is on this device stays".into());
+    sheet.set_subtitle(Default::default());
     menu.show(app, Target::DeleteAccount(sure));
 }

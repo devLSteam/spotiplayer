@@ -1,5 +1,21 @@
 Notes, chats and a song of the day with your friends.
 
+## New in 2.14.0
+- Messages have a new look: a message flies out of the field when you send it, and a ring, a check or the face of your friend shows whether it was sent and read. Tap it for the time
+- Messages that belong together stand together, songs and Jam invites are cards, and single emoji are large
+- What you wrote comes back into the field if it could not be sent
+- Notes have new speech bubbles, which show what your friends say in up to two lines. Tap a friend with a note to open it
+- Messages, Song of the day and This week are chips at the top. Song of the day can share any song, found by search
+- Menus are sorted into groups, with "Share with friends" for everything that has to do with them
+- Settings are tidier: groups with titles, cards for your accounts, and the bands of the equalizer only with "Custom"
+- Texts that only explain what you see anyway are gone everywhere
+- Tapping beside a sheet or menu closes it
+- Search: new colours and covers on the tiles, and arrows at what opens a page
+- Artists: songs only name others who take part. Lists on computers: the Mix button stands with the other buttons
+- Your listening, downloads, the queue, lyrics and the player have been brought in line with the rest, and empty pages show a picture instead of a sentence
+- The menu at the left opens your profile, shows new messages, and has a switch for the private session
+- Updates come from GitHub, and from GitLab if GitHub does not have them
+
 ## New in 2.13.0
 - Lyrics are in time again. On Android all of them, also spicy lyrics, were a second late since 2.12.0, and so was what moves with the music
 - Songs in several lists, such as an album and your Liked Songs, are only downloaded once. All lists use the same file

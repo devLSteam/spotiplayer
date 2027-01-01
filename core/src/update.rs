@@ -10,7 +10,11 @@ use serde::Deserialize;
 
 use crate::{http, CancellationToken, Error, Result};
 
-const PROJECT: &str = "https://gitlab.com/api/v4/projects/lsdevteam%2Fspotiplayer";
+/// Asked first. By its number, which nobody else can get: a name is free for
+/// others once the repository is gone.
+const GITHUB: &str = "https://api.github.com/repositories/1520355454";
+/// Has copies of everything, for when GitHub has nothing.
+const GITLAB: &str = "https://gitlab.com/api/v4/projects/lsdevteam%2Fspotiplayer";
 /// Where people can see and get it themselves.
 pub const PAGE: &str = "https://gitlab.com/lsdevteam/spotiplayer/-/releases/permalink/latest";
 const MOST_BYTES: u64 = 300 * 1024 * 1024;
@@ -57,20 +61,49 @@ fn news(notes: &str) -> Vec<String> {
     points.take(MOST_NEWS).map(short).collect()
 }
 
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    /// GitHub calls it the body.
+    #[serde(default, alias = "body")]
+    description: Option<String>,
+    /// Only read from GitHub. GitLab has something else by this name.
+    #[serde(default)]
+    assets: serde_json::Value,
+}
+
+impl Release {
+    fn at(url: &str) -> Result<Self> {
+        let (status, answer) = http::json(url, &[], None)?;
+        if status != 200 {
+            return Err(Error::Other(format!("no answer about versions: {status}")));
+        }
+        serde_json::from_str(&answer)
+            .map_err(|_| Error::Other("unreadable answer about versions".into()))
+    }
+
+    /// Where GitHub has a file of it.
+    fn file(&self, name: &str) -> Option<&str> {
+        let mut files = self.assets.as_array()?.iter();
+        let file = files.find(|file| file["name"] == name)?;
+        let url = file["browser_download_url"].as_str()?;
+        url.starts_with("https://github.com/").then_some(url)
+    }
+}
+
+/// What the first place says, or else the second.
+fn either<T>(first: Result<T>, second: impl FnOnce() -> Result<T>) -> Result<T> {
+    first.or_else(|e| {
+        log::info!("GitHub has no new version, asking GitLab: {e}");
+        second()
+    })
+}
+
 /// The latest version, if it is newer than this one.
 pub fn look(current: &str) -> Result<Option<Update>> {
-    #[derive(Deserialize)]
-    struct Release {
-        tag_name: String,
-        #[serde(default)]
-        description: Option<String>,
-    }
-    let (status, answer) = http::json(&format!("{PROJECT}/releases/permalink/latest"), &[], None)?;
-    if status != 200 {
-        return Err(Error::Other(format!("no answer about versions: {status}")));
-    }
-    let release: Release = serde_json::from_str(&answer)
-        .map_err(|_| Error::Other("unreadable answer about versions".into()))?;
+    let release = either(Release::at(&format!("{GITHUB}/releases/latest")), || {
+        Release::at(&format!("{GITLAB}/releases/permalink/latest"))
+    })?;
     let tag = release.tag_name.trim_start_matches('v');
     let (Some(latest), Some(own)) = (version(tag), version(current)) else {
         return Ok(None);
@@ -92,8 +125,14 @@ pub fn fetch(
     if version(of).is_none() {
         return Err(Error::Other("this is no version".into()));
     }
-    let url = format!("{PROJECT}/packages/generic/spotiplayer/{of}/{name}");
-    let (length, reader) = http::open(&url, LONGEST)?;
+    let github = Release::at(&format!("{GITHUB}/releases/tags/v{of}")).and_then(|release| {
+        let missing = || Error::Other(format!("no {name} there"));
+        http::open(release.file(name).ok_or_else(missing)?, LONGEST)
+    });
+    let (length, reader) = either(github, || {
+        let url = format!("{GITLAB}/packages/generic/spotiplayer/{of}/{name}");
+        http::open(&url, LONGEST)
+    })?;
     let result = File::create(to)
         .map_err(Error::from)
         .and_then(|file| copy(reader, file, length, cancel, progress));
@@ -183,6 +222,30 @@ mod tests {
         assert_eq!(news("- One: a\n- Two\n\n## Files\n- app"), ["One", "Two"]);
         assert_eq!(news("## New\n- One\n## Old\n- Two"), ["One"]);
         assert!(news("Nothing").is_empty());
+    }
+
+    #[test]
+    fn reads_both_places() {
+        let github = r#"{"tag_name": "v2.6.0", "body": "- One", "assets": [
+            {"name": "a", "browser_download_url": "https://github.com/x/y/a"},
+            {"name": "b", "browser_download_url": "https://example.com/b"}]}"#;
+        let release: Release = serde_json::from_str(github).unwrap();
+        assert_eq!(release.description.as_deref(), Some("- One"));
+        assert_eq!(release.file("a"), Some("https://github.com/x/y/a"));
+        assert_eq!(release.file("b"), None);
+        assert_eq!(release.file("c"), None);
+        let gitlab = r#"{"tag_name": "v2.6.0", "description": "- Two", "assets": {"count": 0}}"#;
+        let release: Release = serde_json::from_str(gitlab).unwrap();
+        assert_eq!(release.description.as_deref(), Some("- Two"));
+        assert_eq!(release.file("a"), None);
+    }
+
+    #[test]
+    fn asks_the_second_place_only_if_the_first_fails() {
+        let gone = || Err(Error::Other("404".into()));
+        assert_eq!(either(Ok(1), || unreachable!()).unwrap(), 1);
+        assert_eq!(either(gone(), || Ok(2)).unwrap(), 2);
+        assert!(either::<i32>(gone(), gone).is_err());
     }
 
     #[test]

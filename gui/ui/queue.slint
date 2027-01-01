@@ -33,7 +33,7 @@ component QueueRow inherits Rectangle {
                 Label { text: root.data.title; font-size: 16px; }
                 Label { text: root.data.subtitle; font-size: 13px; color: Theme.muted; }
             }
-            if root.removable: VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/minus.svg"); label: "Remove from queue"; clicked => { root.remove(); } } }
+            if root.removable: VerticalLayout { alignment: center; RoundButton { width: 40px; icon: @image-url("icons/x.svg"); label: "Remove from queue"; clicked => { root.remove(); } } }
             if root.movable: grip := TouchArea {
                 width: 48px;
                 Icon { source: @image-url("icons/menu.svg"); tint: grip.pressed ? Theme.text : Theme.muted; width: 22px; height: 22px; }

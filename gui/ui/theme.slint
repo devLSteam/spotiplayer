@@ -164,8 +164,10 @@ export component Pill inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
 
+    // For what cannot be undone.
+    in property <bool> danger: false;
     property <bool> filled: root.primary || root.selected;
-    property <color> foreground: root.filled ? Theme.on-accent : Theme.text;
+    property <color> foreground: root.filled ? Theme.on-accent : root.danger ? Theme.danger : Theme.text;
 
     height: Theme.touch;
     min-width: layout.min-width;
@@ -185,7 +187,8 @@ export component Pill inherits Rectangle {
         height: 32px - root.press * 2px;
         opacity: 1 - root.press * 0.25;
         border-radius: 16px;
-        background: root.filled ? (touch.has-hover ? Theme.primary-hover : Theme.text)
+        background: root.selected ? (touch.has-hover ? Theme.accent.brighter(12%) : Theme.accent)
+            : root.primary ? (touch.has-hover ? Theme.primary-hover : Theme.text)
             : Theme.grey(touch.has-hover ? #333333 : #2a2a2a);
         border-width: focus.has-focus ? 2px : 0px;
         border-color: root.filled ? Theme.muted : Theme.text;
@@ -306,9 +309,11 @@ export component RoundButton inherits Rectangle {
 export component Cover inherits Rectangle {
     in property <image> source;
     in property <length> size: 40px;
+    // Of somebody instead of music.
+    in property <bool> person;
     width: root.size;
     height: root.size;
-    border-radius: root.size > 80px ? 8px : 4px;
+    border-radius: root.person ? root.size / 2 : root.size > 80px ? 8px : 4px;
     background: Theme.grey(#333333);
     clip: true;
     // Fades in when it was loaded after the rest, but not when it was there
@@ -316,7 +321,7 @@ export component Cover inherits Rectangle {
     property <float> loaded: root.source.width > 0 ? 1 : 0;
     animate loaded { duration: Theme.motion; easing: ease-out; }
     if root.loaded < 1: Icon {
-        source: @image-url("icons/music.svg");
+        source: root.person ? @image-url("icons/user.svg") : @image-url("icons/music.svg");
         tint: Theme.muted;
         width: root.size * 0.4;
         height: self.width;
@@ -385,6 +390,52 @@ export component Field inherits Rectangle {
     }
 }
 
+// A title within a page or a list.
+export component GroupTitle inherits VerticalLayout {
+    in property <string> text;
+    padding-top: 12px;
+    Label { height: 24px; text: root.text; font-size: 16px; font-weight: 700; }
+}
+
+// In place of a list that has nothing in it.
+export component Empty inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> text;
+    padding: 32px;
+    padding-top: 64px;
+    spacing: 16px;
+    alignment: start;
+    HorizontalLayout { alignment: center; Icon { source: root.icon; tint: Theme.muted; width: 48px; height: 48px; } }
+    Text { text: root.text; color: Theme.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+// On top of sheets on phones, which are pulled down there.
+export component SheetGrip inherits Rectangle {
+    y: 8px;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.grey(#7c7c7c);
+}
+
+// Only looks like a switch. What it is in takes the taps.
+export component Switch inherits Rectangle {
+    in property <bool> checked;
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? Theme.accent : Theme.light ? #8a8a8a : #535353;
+    animate background { duration: Theme.fade; }
+    Rectangle {
+        x: root.checked ? 22px : 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #ffffff;
+        animate x { duration: 200ms; easing: Theme.ease; }
+    }
+}
+
 export component Toggle inherits Rectangle {
     in property <string> text;
     // Read aloud where no text is shown.
@@ -404,21 +455,7 @@ export component Toggle inherits Rectangle {
         Label { text: root.text; horizontal-stretch: 1; }
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 44px;
-                height: 24px;
-                border-radius: 12px;
-                background: root.checked ? Theme.accent : Theme.light ? #8a8a8a : #535353;
-                animate background { duration: Theme.fade; }
-                Rectangle {
-                    x: root.checked ? 22px : 2px;
-                    width: 20px;
-                    height: 20px;
-                    border-radius: 10px;
-                    background: #ffffff;
-                    animate x { duration: 200ms; easing: Theme.ease; }
-                }
-            }
+            Switch { checked: root.checked; }
         }
     }
     TouchArea { enabled: root.enabled;

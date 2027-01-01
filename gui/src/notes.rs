@@ -72,6 +72,8 @@ struct State {
     found: Vec<Song>,
     /// What plays and follows, for before the user searches.
     near: Vec<Song>,
+    /// The chosen song is for the day, not for a note.
+    for_day: bool,
     /// Counts searches, so that late answers are left out.
     search: u64,
     typing: slint::Timer,
@@ -250,6 +252,8 @@ fn count(answers: usize) -> String {
 fn show(app: &App) {
     let ui = app.global::<Notes>();
     ui.set_on(app.get_signed_in());
+    let name = own_name();
+    ui.set_connected(with(|state| state.is_linked(&name)));
     let (own, state) = with(|state| match state.own() {
         Some(note) => {
             let below = match state.answers.len() {
@@ -405,10 +409,11 @@ fn listen(app: &App) {
 }
 
 /// Lets the user choose any song.
-fn choose(app: &App) {
+fn choose(app: &App, for_day: bool) {
     let ui = app.global::<Notes>();
     ui.set_query(SharedString::default());
     with(|state| {
+        state.for_day = for_day;
         state.search += 1;
         state.near = unique(std::mem::take(&mut state.near), latest(), MOST_FOUND);
     });
@@ -521,6 +526,14 @@ fn measure(c: &Rc<Controller>, uri: &str) {
 }
 
 fn pick(c: &Rc<Controller>, app: &App, uri: &str) {
+    let song = with(|state| {
+        let mut found = state.found.iter().filter(|_| state.for_day);
+        found.find(|song| song.entry.uri == uri).cloned()
+    });
+    if let Some(song) = song {
+        app.global::<Notes>().set_open(false);
+        return crate::social::share_day_song(c, app, song);
+    }
     let short = with(|state| {
         let mut found = state.found.iter();
         let song = found.find(|song| song.entry.uri == uri).cloned()?;
@@ -588,7 +601,7 @@ pub fn explain(error: &Error) -> String {
         error => match error.to_string() {
             // The server does not say which it is, as that would tell of a block.
             text if text.contains("they cannot be reached here") => {
-                "They may not have set up chats in spotiplayer yet".into()
+                "They do not use chats yet".into()
             }
             text => text,
         },
@@ -1004,11 +1017,14 @@ pub fn connect(app: &App, controller: &Rc<Controller>) {
     on!(ui.on_share, controller, |c, app| share(&c, &app));
     on!(ui.on_remove, controller, |c, app| remove(&c, &app));
     ui.set_found(ModelRc::from(FOUND.with(Rc::clone)));
-    on!(ui.on_choose, controller, |_c, app| choose(&app));
-    on!(ui.on_back, controller, |_c, app| turn(
-        &app,
-        NotePage::Write
-    ));
+    on!(ui.on_choose, controller, |_c, app| choose(&app, false));
+    on!(ui.on_choose_day, controller, |_c, app| choose(&app, true));
+    on!(ui.on_back, controller, |_c, app| {
+        match with(|state| state.for_day) {
+            true => app.global::<Notes>().set_open(false),
+            false => turn(&app, NotePage::Write),
+        }
+    });
     on!(ui.on_search, controller, |c, app, text| search(
         &c, &app, &text
     ));

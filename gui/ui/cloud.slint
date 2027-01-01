@@ -253,7 +253,7 @@ component SignIn inherits VerticalLayout {
 export component RecoveryCode inherits VerticalLayout {
     spacing: 12px;
     alignment: start;
-    Label { text: "Keep this recovery code. Only it gets you back in without your password."; color: Theme.muted; wrap: word-wrap; }
+    Label { text: "Your recovery code"; font-size: 16px; font-weight: 700; }
     Rectangle {
         height: 56px;
         border-radius: 6px;
@@ -433,12 +433,6 @@ component Tour inherits Rectangle {
     property <int> page;
     property <int> last: 3;
     property <[string]> titles: ["Your phone is the DJ desk", "Download from anywhere", "The same on all devices", "Every day is backed up"];
-    property <[string]> texts: [
-        "Scratch, loop and filter what plays on your computer",
-        "Choose it on your phone, and your computer downloads it",
-        "Settings, mixes, statistics and your place in audio dramas",
-        "Go back to any of the last 14 days",
-    ];
     callback done();
     callback skip();
     function go(to: int) {
@@ -468,11 +462,7 @@ component Tour inherits Rectangle {
         }
         VerticalLayout {
             spacing: 8px;
-            // All pages are equally high.
-            height: 84px;
-            alignment: start;
             Title { text: root.titles[root.page]; horizontal-alignment: center; }
-            Label { text: root.texts[root.page]; color: Theme.muted; font-size: 15px; horizontal-alignment: center; wrap: word-wrap; }
         }
         HorizontalLayout {
             alignment: center;

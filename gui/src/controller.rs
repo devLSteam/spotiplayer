@@ -162,7 +162,7 @@ impl Controller {
         let lists = library::growing();
         app.set_message(Default::default());
         if lists.is_empty() {
-            app.set_notice("There are no playlists, artists or podcasts to check".into());
+            app.set_notice("Nothing to check".into());
             return;
         }
         app.set_notice(Default::default());
@@ -180,7 +180,7 @@ impl Controller {
         if list.follow {
             app.set_notice("New songs are not downloaded any more".into());
         } else {
-            app.set_notice("New songs are downloaded twice a day while the app runs".into());
+            app.set_notice("New songs will be downloaded".into());
             self.download_from(app, id, None);
         }
     }
